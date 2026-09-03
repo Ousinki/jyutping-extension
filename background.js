@@ -924,7 +924,7 @@ chrome.action.onClicked.addListener(async (tab) => {
 
 // 啟動或安裝時初始化
 chrome.runtime.onStartup.addListener(initState);
-chrome.runtime.onInstalled.addListener(() => {
+chrome.runtime.onInstalled.addListener((details) => {
   // 創建右鍵選單
   chrome.contextMenus.create({
     id: "jyutping-parent",
@@ -1021,6 +1021,23 @@ chrome.runtime.onInstalled.addListener(() => {
   });
   
   initState();
+
+  // 自動在新標籤頁彈出安裝/更新通知頁面
+  try {
+    const currentVersion = chrome.runtime.getManifest().version;
+    if (details && details.reason === 'install') {
+      // 首次安裝：自動打開設定與功能引導頁
+      chrome.tabs.create({ url: chrome.runtime.getURL('options.html') });
+    } else if (details && details.reason === 'update') {
+      const prevVersion = details.previousVersion;
+      // 僅在實際版本升級時彈出更新說明公告板
+      if (prevVersion && prevVersion !== currentVersion) {
+        chrome.tabs.create({ url: chrome.runtime.getURL('options.html') });
+      }
+    }
+  } catch (err) {
+    console.error('Failed to open options tab on install/update:', err);
+  }
 });
 
 // 監聽右鍵選單點擊
