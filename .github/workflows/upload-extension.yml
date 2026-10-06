@@ -1,9 +1,13 @@
-name: Upload Chrome Extension
+name: Upload Chrome Extension (manual, draft)
+
+# 不再在推送 v* 標籤時自動發佈：
+#   * dictionary.json 不在 git 中（.gitignore），CI 只靠 checkout 無法打出完整的擴展；
+#   * 之前的黑名單打包會把 src/ 等開發檔案一起上傳，且 publish: true 會直接上架。
+# 現在只能手動觸發，以 scripts/package.sh（白名單 + manifest 引用校驗）打包，
+# 並只上傳為草稿（publish: false），需在 Chrome Web Store 後台確認後再提交審核。
+# 平常請在本機執行 ./scripts/package.sh 打包並手動上傳。
 
 on:
-  push:
-    tags:
-      - 'v*'
   workflow_dispatch:
 
 jobs:
@@ -12,40 +16,34 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Pack extension into ZIP
-        run: |
-          zip -r extension.zip . \
-            -x ".git/*" \
-            -x ".github/*" \
-            -x "node_modules/*" \
-            -x "data/*" \
-            -x "wordshk-tools/*" \
-            -x "server_deploy/*" \
-            -x "scripts/*.py" \
-            -x "scripts/*.sh" \
-            -x "scripts/*.csv" \
-            -x "scripts/merge-wordshk.js" \
-            -x "scripts/parse-cccanto.js" \
-            -x "docs/*" \
-            -x ".DS_Store" \
-            -x "*.zip" \
-            -x "*.bak" \
-            -x "*.log" \
-            -x "test.js" \
-            -x "test.html" \
-            -x "temp.html" \
-            -x "render_svg.mjs" \
-            -x ".gitignore" \
-            -x "README.md" \
-            -x "README_EN.md" \
-            -x "QUICKSTART.md"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
 
-      - name: Upload to Chrome Web Store
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Require the dictionary (not stored in git)
+        run: |
+          if [ ! -s dictionary.json ]; then
+            echo "::error::dictionary.json is not in the repository, so CI cannot build a complete extension. Package locally with ./scripts/package.sh and upload the zip manually."
+            exit 1
+          fi
+
+      - name: Package (whitelist + manifest reference checks)
+        id: package
+        run: |
+          ./scripts/package.sh
+          VERSION=$(node -p "require('./manifest.json').version")
+          echo "zip=jyutping-extension-v${VERSION}.zip" >> "$GITHUB_OUTPUT"
+
+      - name: Upload to Chrome Web Store as a draft
         uses: mnao305/chrome-extension-upload@v6.0.0
         with:
-          file-path: 'extension.zip'
+          file-path: ${{ steps.package.outputs.zip }}
           extension-id: ${{ secrets.EXTENSION_ID }}
           client-id: ${{ secrets.CLIENT_ID }}
           client-secret: ${{ secrets.CLIENT_SECRET }}
           refresh-token: ${{ secrets.REFRESH_TOKEN }}
-          publish: true
+          publish: false

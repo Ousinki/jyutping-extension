@@ -60,6 +60,20 @@ zip -r "$OUTPUT" \
     scripts/google-analytics.js \
     -x "*.DS_Store"
 
+# manifest.json 引用、但上面清單沒有列出的檔案（例如新增的 content script、assets/ 圖片）自動補進 zip
+MANIFEST_FILES=$(node scripts/manifest-files.mjs)
+EXTRA=()
+for ref in $MANIFEST_FILES; do
+    case "$ref" in *'*'*) continue ;; esac   # 萬用字元由目錄打包涵蓋，打包後再校驗
+    if [ -f "$ref" ] && ! unzip -l "$OUTPUT" "$ref" >/dev/null 2>&1; then
+        EXTRA+=("$ref")
+    fi
+done
+if [ ${#EXTRA[@]} -gt 0 ]; then
+    echo "  ➕ 補入 manifest 引用的檔案：${EXTRA[*]}"
+    zip "$OUTPUT" "${EXTRA[@]}" >/dev/null
+fi
+
 echo "✅ 打包完成: $OUTPUT ($(du -h "$OUTPUT" | cut -f1))"
 
 # ── 打包後校驗 ──────────────────────────────────────────
@@ -75,6 +89,20 @@ MANIFEST_ICONS=$(grep -oE '"[^"]+\.(png|svg)"' manifest.json | tr -d '"' | sort 
 for icon in $MANIFEST_ICONS; do
     if ! echo "$ZIP_LIST" | grep -qx "$icon"; then
         echo "  ❌ manifest.json 引用的 $icon 不在 zip 中！"
+        ERRORS=$((ERRORS + 1))
+    fi
+done
+
+# 1b) 校驗 manifest.json 引用的每個檔案（content scripts、web_accessible_resources、背景、頁面…）
+echo "  📋 校驗 manifest.json 檔案引用..."
+for ref in $(node scripts/manifest-files.mjs); do
+    MATCHED=0
+    while IFS= read -r entry; do
+        # shellcheck disable=SC2053 — 右側刻意不加引號，讓 * 作為萬用字元比對
+        if [[ "$entry" == $ref ]]; then MATCHED=1; break; fi
+    done <<< "$ZIP_LIST"
+    if [ $MATCHED -eq 0 ]; then
+        echo "  ❌ manifest.json 引用的 $ref 不在 zip 中！"
         ERRORS=$((ERRORS + 1))
     fi
 done
