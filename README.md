@@ -105,7 +105,7 @@
 
 ## 隱私政策 (Privacy Policy)
 
-本擴展恪守用戶數據安全，不收集、不出售任何用戶個人信息。所有 AI 查詢直接在用戶本地與用戶自定義的 API 端點之間通信，不經過任何中間伺服器。詳見 [隱私政策 (Privacy Policy)](privacy-policy.html)。
+懸停查詞在本機完成，不上傳瀏覽的網頁內容；翻譯、朗讀和 AI 只在用戶主動操作時傳送所選文字，AI 查詢直接發往用戶自定義的 API 端點。帳號為可選功能，登入後生詞本及翻譯設定（包括 AI API Key）會同步到 JYUT.HK 帳號；另以 Google Analytics 記錄匿名的功能使用統計。不出售資料、不顯示廣告。詳見 [隱私政策 (Privacy Policy)](privacy-policy.html)。
 
 ## 貢獻與反饋
 

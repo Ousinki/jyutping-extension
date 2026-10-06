@@ -112,7 +112,7 @@ This extension integrates and attributes vocabulary from the following open-sour
 
 ## Privacy Policy
 
-This extension respects user privacy and does not collect or transmit personal data. AI translation requests communicate directly between your browser and your configured API endpoint without intermediate servers. See [Privacy Policy](privacy-policy.html).
+Hover lookups run locally and page content is never uploaded. Translation, speech and AI send the selected text only when you trigger them, and AI requests go directly to the API endpoint you configure. Accounts are optional; when signed in, your word book and translation settings (including your AI API key) sync to your JYUT.HK account. Anonymous feature-usage statistics are collected with Google Analytics. No data is sold and no ads are shown. See [Privacy Policy](privacy-policy.html).
 
 
 ## Contributing & Feedback

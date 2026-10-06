@@ -18,329 +18,355 @@
     h3 { color: #555; margin-top: 20px; }
     .update-date { color: #666; font-size: 14px; }
     table { border-collapse: collapse; width: 100%; margin: 15px 0; }
-    th, td { border: 1px solid #ddd; padding: 10px 12px; text-align: left; }
+    th, td { border: 1px solid #ddd; padding: 10px 12px; text-align: left; vertical-align: top; }
     th { background: #f5f5f5; }
+    .table-wrap { overflow-x: auto; }
     .highlight { background: #fff3cd; padding: 12px; border-radius: 6px; margin: 15px 0; }
+    /* 語言切換只用 CSS：擴展頁面（MV3）不允許內聯腳本 */
     .lang-toggle { text-align: right; margin-bottom: 20px; }
-    .lang-toggle a { color: #1a73e8; cursor: pointer; text-decoration: underline; }
-    .en { display: none; }
+    .lang-toggle label { color: #1a73e8; cursor: pointer; text-decoration: underline; margin-left: 12px; }
+    #lang-en:checked ~ .zh, #lang-zh:checked ~ .en { display: none; }
   </style>
-  <script>
-    function toggleLang() {
-      document.querySelectorAll('.zh').forEach(el => el.style.display = el.style.display === 'none' ? '' : 'none');
-      document.querySelectorAll('.en').forEach(el => el.style.display = el.style.display === 'none' ? '' : 'none');
-    }
-  </script>
 </head>
 <body>
 
-<div class="lang-toggle"><a onclick="toggleLang()">English / 中文</a></div>
+<input type="radio" name="lang" id="lang-zh" checked hidden>
+<input type="radio" name="lang" id="lang-en" hidden>
+<div class="lang-toggle"><label for="lang-zh">中文</label><label for="lang-en">English</label></div>
 
 <!-- ==================== 中文版 ==================== -->
-<div class="zh">
+<div class="zh" lang="zh-Hant">
   <h1>粵語懸浮詞典 - 隱私政策</h1>
-  <p class="update-date">最後更新：2026年2月26日</p>
+  <p class="update-date">最後更新：2026年10月6日</p>
 
   <h2>概述</h2>
-  <p>「粵語懸浮詞典」（以下簡稱「本擴展」）是一個 Chrome 瀏覽器擴展，幫助用戶學習粵語發音和詞義。本擴展高度重視用戶隱私，本政策詳細說明了數據的收集、使用、存儲和共享方式。</p>
+  <p>「粵語懸浮詞典」（以下簡稱「本擴展」）是 JYUT.HK 開發的瀏覽器擴展，幫助用戶學習粵語發音和詞義。本政策說明本擴展會處理哪些資料、送到哪裡、保存多久，以及你可以怎樣控制或刪除這些資料。</p>
 
-  <h2>數據收集概覽</h2>
   <div class="highlight">
-    <strong>核心原則：</strong>本擴展的詞典查詢功能完全在本地離線運行，不向任何服務器發送數據。僅在用戶主動觸發翻譯或語音功能時，才會與外部服務通信。
+    <strong>重點：</strong>
+    <ul>
+      <li>懸停查詞在你的裝置上完成，不會把你瀏覽的網頁內容送到任何伺服器。</li>
+      <li>翻譯、朗讀、AI 解釋只在你主動操作時，把你選取的文字送到對應的服務。</li>
+      <li>帳號是可選的。登入後，你的生詞本和部分設定（包括 AI 設定中的 API Key）會同步到你的 JYUT.HK 帳號。</li>
+      <li>本擴展使用 Google Analytics 記錄匿名的功能使用次數（不含網址、不含你選取的文字）。</li>
+      <li>我們不出售資料，也不顯示廣告。</li>
+    </ul>
   </div>
 
+  <h2>一覽表</h2>
+  <div class="table-wrap">
   <table>
-    <tr>
-      <th>功能</th>
-      <th>是否發送數據</th>
-      <th>數據內容</th>
-      <th>目標服務</th>
-    </tr>
-    <tr>
-      <td>懸停查詞</td>
-      <td>❌ 否（本地離線）</td>
-      <td>—</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td>Bing 翻譯</td>
-      <td>✅ 是（用戶主動觸發）</td>
-      <td>選中的文本</td>
-      <td>Microsoft Bing 翻譯 API</td>
-    </tr>
-    <tr>
-      <td>AI 語境翻譯</td>
-      <td>✅ 是（用戶主動觸發）</td>
-      <td>選中的詞彙及所在段落</td>
-      <td>用戶自行配置的 AI API</td>
-    </tr>
-    <tr>
-      <td>語音朗讀 (TTS)</td>
-      <td>✅ 是（用戶主動觸發）</td>
-      <td>要朗讀的文本</td>
-      <td>Edge TTS / Azure Speech 等</td>
-    </tr>
+    <tr><th>功能</th><th>何時傳送</th><th>傳送的資料</th><th>接收方</th></tr>
+    <tr><td>懸停查詞</td><td>不傳送</td><td>—</td><td>—（本機詞典）</td></tr>
+    <tr><td>翻譯</td><td>你雙擊 / 點擊文字，或使用段落翻譯快捷鍵時</td><td>你選取的文字或段落</td><td>Microsoft Bing（預設）；失敗時改用 Google 翻譯或 MyMemory</td></tr>
+    <tr><td>語音朗讀</td><td>你點擊朗讀時</td><td>要朗讀的詞語或句子</td><td>依你選擇的語音引擎（見下文）</td></tr>
+    <tr><td>AI 解釋 / 翻譯（預設關閉）</td><td>你長按詞語或使用 AI 翻譯時</td><td>選取的詞語及所在段落</td><td>你自行設定的 AI 服務</td></tr>
+    <tr><td>帳號與同步（可選）</td><td>登入後，生詞本或設定變更時</td><td>電郵地址、生詞本、同步的設定</td><td>JYUT.HK 帳號服務（Supabase）</td></tr>
+    <tr><td>反饋 / 報錯</td><td>你提交表單時</td><td>你填寫的內容、可選的電郵與截圖、報錯的詞語及上下文</td><td>JYUT.HK（jyut.hk）</td></tr>
+    <tr><td>使用統計</td><td>使用部分功能或更改設定時</td><td>匿名安裝 ID 及事件名稱（見下文）</td><td>Google Analytics</td></tr>
   </table>
+  </div>
 
-  <h2>詳細數據說明</h2>
+  <h2>1. 懸停查詞（本機處理）</h2>
+  <p>本擴展需要讀取網頁上的中文字，才能在你游標所在位置顯示粵拼和釋義。詞典資料隨擴展安裝在本機，查詞在你的裝置上完成，<strong>不會把網頁內容、網址或瀏覽記錄傳送到任何伺服器</strong>。</p>
 
-  <h3>1. 詞典查詢（離線）</h3>
-  <p>本擴展的核心功能——懸停查詞——完全在您的設備上本地運行。詞典數據（超過 23 萬條詞條）隨擴展安裝在本地，查詞過程不涉及任何網絡請求，不會向任何服務器發送您正在瀏覽的網頁內容。</p>
-
-  <h3>2. Bing 翻譯</h3>
+  <h2>2. 翻譯</h2>
   <ul>
-    <li><strong>觸發方式：</strong>用戶手動雙擊選中文本時觸發</li>
-    <li><strong>發送的數據：</strong>用戶選中的文本片段</li>
-    <li><strong>數據接收方：</strong>Microsoft Bing 翻譯服務 (bing.com)</li>
-    <li><strong>數據用途：</strong>僅用於獲取翻譯結果，本擴展不保存翻譯記錄</li>
-    <li><strong>第三方隱私政策：</strong><a href="https://privacy.microsoft.com/privacystatement" target="_blank">Microsoft 隱私聲明</a></li>
+    <li><strong>觸發方式：</strong>預設在你雙擊文字時觸發（可在設定中改為單擊）；段落翻譯在你按下設定的快捷鍵時觸發；「自動翻譯粵語釋義」（預設關閉）會翻譯詞典自身的釋義文字。</li>
+    <li><strong>傳送的資料：</strong>需要翻譯的文字。</li>
+    <li><strong>接收方：</strong>Microsoft Bing 翻譯；若 Bing 無法使用，會改用 Google 翻譯或 MyMemory（Translated）。如你選擇 AI 引擎，則送到你設定的 AI 服務。</li>
+    <li>本擴展不保存翻譯記錄。</li>
   </ul>
 
-  <h3>3. AI 語境翻譯（可選功能）</h3>
+  <h2>3. 語音朗讀（TTS）</h2>
+  <p>點擊朗讀時，要朗讀的文字會依你選擇的引擎處理：</p>
   <ul>
-    <li><strong>觸發方式：</strong>用戶手動長按選中的詞彙時觸發</li>
-    <li><strong>發送的數據：</strong>選中的詞彙及其所在段落（用於提供上下文語境）</li>
-    <li><strong>數據接收方：</strong>用戶自行在設定頁面配置的 AI 服務提供商（如 OpenAI、DeepSeek、火山引擎等）</li>
-    <li><strong>數據用途：</strong>僅用於獲取 AI 解釋，本擴展不保存 AI 回覆</li>
-    <li><strong>用戶控制：</strong>此功能預設關閉，需用戶在設定中手動開啟並自行填寫 API 配置</li>
-    <li><strong>API 密鑰存儲：</strong>用戶提供的 API Key 僅存儲在本地 (chrome.storage.local)，不會上傳至任何服務器</li>
+    <li><strong>Edge 粵語語音（預設）：</strong>文字送到 JYUT.HK 的語音伺服器，由它向 Microsoft 語音服務取得音頻；如你設定了自訂伺服器，則送到你設定的地址。</li>
+    <li><strong>Google 粵語語音：</strong>文字送到 Google 翻譯的語音服務。</li>
+    <li><strong>Azure 語音：</strong>使用你自己的 Azure 金鑰，文字送到 Microsoft Azure。</li>
+    <li><strong>自訂語音伺服器（如 Bert-VITS2）：</strong>送到你設定的地址。</li>
+    <li><strong>系統語音（Web Speech / Chrome TTS）：</strong>由瀏覽器或作業系統在本機處理。</li>
   </ul>
 
-  <h3>4. 語音朗讀 (TTS)</h3>
+  <h2>4. AI 解釋與翻譯（可選，預設關閉）</h2>
   <ul>
-    <li><strong>觸發方式：</strong>用戶手動點擊高亮文字或音標圖標時觸發</li>
-    <li><strong>發送的數據：</strong>要朗讀的文本內容（詞語或短句）</li>
-    <li><strong>數據接收方：</strong>取決於用戶選擇的 TTS 引擎：
-      <ul>
-        <li>Web Speech API / Chrome TTS：本地處理，不發送數據</li>
-        <li>Edge TTS：Microsoft Edge 語音服務</li>
-        <li>Azure Speech：Microsoft Azure 認知服務</li>
-        <li>Bert-VITS2：用戶自行配置的語音服務器</li>
-      </ul>
-    </li>
-    <li><strong>數據用途：</strong>僅用於生成語音音頻</li>
+    <li>需要你在設定中開啟，並自行填寫 AI 服務地址、API Key 和模型（例如 OpenAI、DeepSeek，或在本機運行的 Ollama）。</li>
+    <li>使用時，選取的詞語及其所在段落會直接從你的瀏覽器送到該服務，不經過 JYUT.HK。該服務如何處理資料，取決於其隱私政策。</li>
+    <li>AI 設定（包括 API Key）保存在你的瀏覽器中。<strong>如你登入了 JYUT.HK 帳號，這些設定會同步到你的帳號</strong>（見第 5 節）。</li>
   </ul>
 
-  <h2>本地存儲</h2>
-  <p>本擴展使用 Chrome 的本地存儲來保存：</p>
+  <h2>5. JYUT.HK 帳號與同步（可選）</h2>
+  <p>不登入也可以使用所有查詞、翻譯和朗讀功能。登入是為了在擴展、網站（jyut.hk）和 JYUT.HK App 之間同步你的資料。</p>
+  <h3>登入</h3>
   <ul>
-    <li>用戶偏好設置（開關狀態、拼音顯示模式、主題等）</li>
-    <li>TTS 引擎配置（引擎選擇、音色、語速）</li>
-    <li>AI 翻譯配置（API 地址、API Key、模型名稱）</li>
+    <li><strong>電郵驗證碼：</strong>我們會向你的電郵地址發送 6 位數驗證碼。</li>
+    <li><strong>Google 登入：</strong>Google 會向我們提供你的姓名、電郵地址和頭像。</li>
+    <li>登入後，擴展在本機保存登入憑證（session），並定期向帳號服務續期；登出時會在伺服器端撤銷該憑證。</li>
   </ul>
-  <p>這些數據僅存儲在用戶設備上，不會傳輸到本擴展開發者的任何服務器。</p>
-
-  <h2>不收集的數據</h2>
-  <p>本擴展<strong>不會</strong>：</p>
+  <h3>同步的資料</h3>
   <ul>
-    <li>收集個人身份信息（姓名、電子郵件等）</li>
-    <li>收集或記錄瀏覽歷史</li>
-    <li>追蹤用戶行為或使用習慣</li>
-    <li>使用 Cookie 或任何追蹤技術</li>
-    <li>顯示廣告或使用廣告追蹤服務</li>
-    <li>將數據出售或共享給本政策未列明的第三方</li>
+    <li><strong>生詞本：</strong>你收藏的詞語、筆記、資料夾及時間。</li>
+    <li><strong>翻譯設定：</strong>翻譯引擎、AI 服務地址、<strong>AI API Key</strong>、模型和提示詞，方便你在其他裝置上使用相同設定。如你不希望 API Key 離開本機，請在登入前清空該欄位，或不要登入。</li>
+  </ul>
+  <p>帳號資料存放在我們使用的雲端資料庫服務 Supabase。資料庫設有權限控制：每個帳號只能讀寫自己的資料。</p>
+  <h3>瀏覽器同步</h3>
+  <p>部分偏好設定（例如顯示模式、主題、快捷鍵）保存在 Chrome 的 <code>storage.sync</code>。如你在瀏覽器開啟了同步，這些設定會經由你的瀏覽器帳號同步到你的其他裝置；這由瀏覽器處理，我們無法讀取。</p>
+
+  <h2>6. 與 jyut.hk 網站及桌面 App 的連接</h2>
+  <ul>
+    <li><strong>網站：</strong>只有 jyut.hk 網站可以與本擴展通訊（瀏覽器會驗證來源），用途是顯示擴展是否已安裝，以及在你點擊「連接擴展」時，把一次性登入憑證交給擴展。其他網站無法讀取你的帳號資料。</li>
+    <li><strong>桌面 App：</strong>如你安裝了 JYUT.HK 桌面 App，擴展會連接你電腦上的 App（127.0.0.1，資料不離開你的電腦），用於同步登入及生詞本。App 會在套用登入前請你確認。</li>
   </ul>
 
-  <h2>權限說明</h2>
+  <h2>7. 反饋與報錯</h2>
+  <p>當你在擴展中提交反饋、問卷、資源推薦或詞條報錯時，我們會收到：</p>
+  <ul>
+    <li>你填寫的內容，以及你選擇提供的電郵地址和截圖；</li>
+    <li>詞條報錯時：報錯的詞語，以及它在網頁上的那一句上下文；</li>
+    <li>擴展版本、瀏覽器語言、介面語言和提交時間。</li>
+  </ul>
+  <p>這些內容會送到 jyut.hk，以電郵通知開發者，並存入我們的反饋處理系統。我們只用它來回覆你和改進詞典。為了防止濫用，伺服器會使用你的 IP 位址計算提交次數；資料庫只保存經過雜湊處理的識別碼，不保存原始 IP。</p>
+
+  <h2>8. 使用統計（Google Analytics）</h2>
+  <p>本擴展使用 Google Analytics 4 了解哪些功能有人使用。會傳送：</p>
+  <ul>
+    <li>一個隨機產生的安裝 ID（與你的身份或帳號無關）和工作階段 ID；</li>
+    <li>事件名稱及少量參數：開啟設定頁、更改設定（設定名稱和選項值，不含 API Key 或網址）、使用朗讀或翻譯（只記錄引擎類型）、開關擴展，以及擴展內部錯誤的錯誤訊息。</li>
+  </ul>
+  <p><strong>不會傳送</strong>你瀏覽的網址、你選取或朗讀的文字、生詞本內容或帳號資料。Google 會收到發出請求時的 IP 位址，並依其政策處理。</p>
+
+  <h2>9. 本機儲存</h2>
+  <p>本擴展在你的瀏覽器中保存：偏好設定、語音及 AI 設定（包括你輸入的 API Key 和 Azure 金鑰）、生詞本的本機副本、登入憑證，以及使用統計的隨機 ID。移除擴展時，瀏覽器會刪除這些資料。</p>
+
+  <h2>10. 我們不會做的事</h2>
+  <ul>
+    <li>不收集你的瀏覽記錄或網頁內容（除非你主動翻譯、朗讀或報錯那段文字）；</li>
+    <li>不出售或出租任何資料；</li>
+    <li>不顯示廣告，不使用廣告追蹤；</li>
+    <li>不把資料用於與本擴展功能無關的用途。</li>
+  </ul>
+
+  <h2>11. 保存期限與刪除</h2>
+  <ul>
+    <li><strong>帳號資料</strong>（生詞本、同步的設定）：保存至你刪除帳號為止。你可以在 JYUT.HK App 的「設定 → 刪除帳號」刪除，或發電郵給我們代為刪除；刪除帳號會一併刪除所有同步資料。</li>
+    <li><strong>反饋：</strong>保存至處理完畢、仍有需要參考為止。刪除帳號後，反饋會與帳號脫鉤；如需刪除反饋內容，請聯絡我們。</li>
+    <li><strong>使用統計：</strong>依 Google Analytics 的資料保留設定處理。</li>
+    <li><strong>本機資料：</strong>移除擴展即刪除。</li>
+  </ul>
+
+  <h2>12. 權限說明</h2>
+  <div class="table-wrap">
   <table>
-    <tr>
-      <th>權限</th>
-      <th>用途</th>
-    </tr>
-    <tr>
-      <td>所有網站訪問權限</td>
-      <td>在網頁上檢測中文字符並顯示粵拼彈窗（本地處理）</td>
-    </tr>
-    <tr>
-      <td>存儲權限 (storage)</td>
-      <td>保存用戶偏好設置和 AI 配置</td>
-    </tr>
-    <tr>
-      <td>TTS 權限</td>
-      <td>使用 Chrome 內建語音合成功能朗讀粵語</td>
-    </tr>
+    <tr><th>權限</th><th>用途</th></tr>
+    <tr><td>讀取網站內容（所有網站）</td><td>在網頁上偵測中文字並顯示粵拼彈窗（本機處理）</td></tr>
+    <tr><td>storage</td><td>保存設定、生詞本和登入憑證</td></tr>
+    <tr><td>tts</td><td>使用 Chrome 內建語音朗讀</td></tr>
+    <tr><td>fontSettings</td><td>列出你電腦上已安裝的字體，供你選擇彈窗字體</td></tr>
+    <tr><td>contextMenus</td><td>右鍵選單中的擴展選項</td></tr>
+    <tr><td>alarms</td><td>定期為登入憑證續期</td></tr>
+    <tr><td>identity</td><td>打開 Google 登入視窗</td></tr>
+    <tr><td>bing.com、google.com</td><td>翻譯及 Google 語音</td></tr>
+    <tr><td>jyut.hk</td><td>反饋、與網站連接</td></tr>
+    <tr><td>JYUT.HK 帳號服務（supabase.co）</td><td>登入及同步</td></tr>
+    <tr><td>localhost / 127.0.0.1</td><td>連接你電腦上的桌面 App，或你自行運行的 AI / 語音伺服器</td></tr>
   </table>
+  </div>
 
-  <h2>第三方服務</h2>
-  <p>本擴展可能與以下第三方服務通信（僅在用戶主動觸發時）：</p>
+  <h2>13. 第三方服務</h2>
   <ul>
-    <li><strong>Microsoft Bing 翻譯</strong> — 提供翻譯服務（<a href="https://privacy.microsoft.com/privacystatement" target="_blank">隱私政策</a>）</li>
-    <li><strong>Microsoft Azure 認知服務</strong> — 提供語音合成服務（<a href="https://privacy.microsoft.com/privacystatement" target="_blank">隱私政策</a>）</li>
-    <li><strong>用戶自選 AI 服務</strong> — 提供語境翻譯（隱私政策取決於用戶選擇的服務提供商）</li>
-  </ul>
-  <p>本擴展不使用任何分析、廣告或追蹤服務。</p>
-
-  <h2>數據安全</h2>
-  <ul>
-    <li>本地存儲的配置數據受 Chrome 瀏覽器的安全機制保護</li>
-    <li>API Key 僅存儲在本地，不會在網絡上明文傳輸（使用 HTTPS）</li>
-    <li>本擴展不設後端服務器，不存儲任何用戶數據</li>
+    <li>Microsoft（Bing 翻譯、Edge 語音、Azure 語音）— <a href="https://privacy.microsoft.com/privacystatement">隱私聲明</a></li>
+    <li>Google（Google 翻譯、Google 語音、Google 登入、Google Analytics）— <a href="https://policies.google.com/privacy">隱私政策</a></li>
+    <li>Translated（MyMemory 翻譯）— <a href="https://www.translated.com/privacy">隱私政策</a></li>
+    <li>Supabase（帳號及資料庫）— <a href="https://supabase.com/privacy">隱私政策</a></li>
+    <li>你自行設定的 AI 或語音服務 — 依該服務的隱私政策</li>
   </ul>
 
-  <h2>兒童隱私</h2>
-  <p>本擴展適合所有年齡段使用，不針對兒童收集任何數據。</p>
-
-  <h2>政策變更</h2>
-  <p>如果本隱私政策有任何重大變更，我們會在此頁面更新並修改「最後更新」日期。建議用戶定期查閱本政策。</p>
-
-  <h2>聯繫方式</h2>
-  <p>如有任何隱私相關問題或疑慮，請通過以下方式聯繫：</p>
+  <h2>14. 資料安全</h2>
   <ul>
-    <li>GitHub Issues: <a href="https://github.com/Ousinki/jyutping-extension/issues" target="_blank">github.com/Ousinki/jyutping-extension/issues</a></li>
+    <li>與 jyut.hk、帳號服務及大部分第三方服務的連線都經 HTTPS 加密。</li>
+    <li>網站只會把一次性、短時間有效的憑證交給擴展；擴展、網站和 App 各自持有自己的登入憑證，不互相共用。</li>
+    <li>雲端資料庫以權限控制確保每個帳號只能存取自己的資料。</li>
+  </ul>
+
+  <h2>15. 兒童</h2>
+  <p>本擴展並非專為兒童設計，我們不會在知情下收集兒童的個人資料。如你認為兒童向我們提供了個人資料，請聯絡我們刪除。</p>
+
+  <h2>16. 政策變更</h2>
+  <p>本政策如有重大變更，我們會更新本頁及「最後更新」日期；涉及新的資料用途時，會在擴展更新說明中註明。</p>
+
+  <h2>17. 聯絡我們</h2>
+  <p>如有私隱相關問題，或希望查閱、更正、刪除你的資料：</p>
+  <ul>
+    <li>電郵：<a href="mailto:contact@jyut.hk">contact@jyut.hk</a></li>
+    <li>GitHub Issues：<a href="https://github.com/Ousinki/jyutping-extension/issues">github.com/Ousinki/jyutping-extension/issues</a></li>
   </ul>
 </div>
 
-<!-- ==================== English Version ==================== -->
-<div class="en">
+<!-- ==================== English ==================== -->
+<div class="en" lang="en">
   <h1>Cantonese Popup Dictionary - Privacy Policy</h1>
-  <p class="update-date">Last Updated: February 26, 2026</p>
+  <p class="update-date">Last updated: October 6, 2026</p>
 
   <h2>Overview</h2>
-  <p>Cantonese Popup Dictionary (the "Extension") is a Chrome browser extension that helps users learn Cantonese pronunciation and vocabulary. This policy describes in detail how data is collected, used, stored, and shared.</p>
+  <p>Cantonese Popup Dictionary (the "Extension") is a browser extension made by JYUT.HK that helps you learn Cantonese pronunciation and vocabulary. This policy explains what data the Extension handles, where it goes, how long it is kept, and how you can control or delete it.</p>
 
-  <h2>Data Collection Summary</h2>
   <div class="highlight">
-    <strong>Core Principle:</strong> The Extension's dictionary lookup feature runs entirely offline on your device. Data is only sent to external services when users actively trigger translation or text-to-speech features.
+    <strong>In short:</strong>
+    <ul>
+      <li>Hover lookups happen on your device. The pages you browse are never sent to any server.</li>
+      <li>Translation, speech and AI explanations send the text you selected to the relevant service only when you trigger them.</li>
+      <li>An account is optional. When signed in, your word book and some settings (including the API key in your AI settings) sync to your JYUT.HK account.</li>
+      <li>The Extension uses Google Analytics to count feature usage anonymously (no URLs, no text you select).</li>
+      <li>We do not sell data and do not show ads.</li>
+    </ul>
   </div>
 
+  <h2>Summary</h2>
+  <div class="table-wrap">
   <table>
-    <tr>
-      <th>Feature</th>
-      <th>Sends Data?</th>
-      <th>Data Sent</th>
-      <th>Destination</th>
-    </tr>
-    <tr>
-      <td>Hover Lookup</td>
-      <td>❌ No (offline)</td>
-      <td>—</td>
-      <td>—</td>
-    </tr>
-    <tr>
-      <td>Bing Translation</td>
-      <td>✅ Yes (user-initiated)</td>
-      <td>Selected text</td>
-      <td>Microsoft Bing Translate API</td>
-    </tr>
-    <tr>
-      <td>AI Context Translation</td>
-      <td>✅ Yes (user-initiated)</td>
-      <td>Selected word + surrounding paragraph</td>
-      <td>User-configured AI API</td>
-    </tr>
-    <tr>
-      <td>Text-to-Speech (TTS)</td>
-      <td>✅ Yes (user-initiated)</td>
-      <td>Text to be spoken</td>
-      <td>Edge TTS / Azure Speech, etc.</td>
-    </tr>
+    <tr><th>Feature</th><th>When data is sent</th><th>Data sent</th><th>Recipient</th></tr>
+    <tr><td>Hover lookup</td><td>Never</td><td>—</td><td>— (local dictionary)</td></tr>
+    <tr><td>Translation</td><td>When you double-click / click text, or use the paragraph translation shortcut</td><td>The selected text or paragraph</td><td>Microsoft Bing (default); Google Translate or MyMemory as fallbacks</td></tr>
+    <tr><td>Text-to-speech</td><td>When you click to play</td><td>The word or sentence to be spoken</td><td>Depends on the voice engine you choose (see below)</td></tr>
+    <tr><td>AI explanation / translation (off by default)</td><td>When you long-press a word or use AI translation</td><td>The selected word and its paragraph</td><td>The AI service you configure</td></tr>
+    <tr><td>Account and sync (optional)</td><td>After sign-in, when your word book or settings change</td><td>Email address, word book, synced settings</td><td>JYUT.HK account service (Supabase)</td></tr>
+    <tr><td>Feedback / error reports</td><td>When you submit a form</td><td>What you write, optional email and screenshots, the reported word and its context</td><td>JYUT.HK (jyut.hk)</td></tr>
+    <tr><td>Usage statistics</td><td>When you use some features or change settings</td><td>Anonymous install ID and event names (see below)</td><td>Google Analytics</td></tr>
   </table>
+  </div>
 
-  <h2>Detailed Data Description</h2>
+  <h2>1. Hover lookup (on your device)</h2>
+  <p>The Extension needs to read Chinese text on web pages to show Jyutping and definitions where your pointer is. The dictionary is installed with the Extension and lookups run on your device. <strong>Page content, URLs and browsing history are never sent to any server.</strong></p>
 
-  <h3>1. Dictionary Lookup (Offline)</h3>
-  <p>The core feature—hover word lookup—runs entirely on your local device. The dictionary data (over 230,000 entries) is installed locally with the Extension. No network requests are made during lookups, and the content of the web pages you browse is never sent to any server.</p>
-
-  <h3>2. Bing Translation</h3>
+  <h2>2. Translation</h2>
   <ul>
-    <li><strong>Trigger:</strong> User manually double-clicks on selected text</li>
-    <li><strong>Data sent:</strong> The user-selected text fragment</li>
-    <li><strong>Recipient:</strong> Microsoft Bing Translation service (bing.com)</li>
-    <li><strong>Purpose:</strong> Solely to obtain translation results; the Extension does not store translation history</li>
-    <li><strong>Third-party privacy:</strong> <a href="https://privacy.microsoft.com/privacystatement" target="_blank">Microsoft Privacy Statement</a></li>
+    <li><strong>Trigger:</strong> double-clicking text by default (single click can be chosen in settings); paragraph translation when you press your configured shortcut; "auto-translate Cantonese definitions" (off by default) translates the dictionary's own definition text.</li>
+    <li><strong>Data sent:</strong> the text to be translated.</li>
+    <li><strong>Recipient:</strong> Microsoft Bing Translator; if Bing is unavailable, Google Translate or MyMemory (Translated). If you choose the AI engine, the text goes to the AI service you configured.</li>
+    <li>The Extension does not keep a translation history.</li>
   </ul>
 
-  <h3>3. AI Context Translation (Optional)</h3>
+  <h2>3. Text-to-speech (TTS)</h2>
+  <p>When you click to play, the text is handled by the engine you choose:</p>
   <ul>
-    <li><strong>Trigger:</strong> User manually long-presses on a selected word</li>
-    <li><strong>Data sent:</strong> The selected word and its surrounding paragraph (for context)</li>
-    <li><strong>Recipient:</strong> AI service provider configured by the user in settings (e.g., OpenAI, DeepSeek, etc.)</li>
-    <li><strong>Purpose:</strong> Solely to obtain AI-generated explanations; the Extension does not store AI responses</li>
-    <li><strong>User control:</strong> This feature is disabled by default and requires manual activation and API configuration by the user</li>
-    <li><strong>API key storage:</strong> User-provided API keys are stored locally only (chrome.storage.local) and are never uploaded to any server</li>
+    <li><strong>Edge Cantonese voice (default):</strong> the text is sent to JYUT.HK's speech server, which obtains the audio from Microsoft's speech service; if you set a custom server, it goes to that address instead.</li>
+    <li><strong>Google Cantonese voice:</strong> the text is sent to Google Translate's speech service.</li>
+    <li><strong>Azure Speech:</strong> uses your own Azure key; the text is sent to Microsoft Azure.</li>
+    <li><strong>Custom speech server (e.g. Bert-VITS2):</strong> sent to the address you configure.</li>
+    <li><strong>System voices (Web Speech / Chrome TTS):</strong> processed locally by your browser or operating system.</li>
   </ul>
 
-  <h3>4. Text-to-Speech (TTS)</h3>
+  <h2>4. AI explanation and translation (optional, off by default)</h2>
   <ul>
-    <li><strong>Trigger:</strong> User manually clicks on highlighted text or phonetic icons</li>
-    <li><strong>Data sent:</strong> The text content to be spoken (words or short phrases)</li>
-    <li><strong>Recipient:</strong> Depends on the TTS engine selected by the user:
-      <ul>
-        <li>Web Speech API / Chrome TTS: processed locally, no data sent</li>
-        <li>Edge TTS: Microsoft Edge Speech service</li>
-        <li>Azure Speech: Microsoft Azure Cognitive Services</li>
-        <li>Bert-VITS2: User-configured speech server</li>
-      </ul>
-    </li>
-    <li><strong>Purpose:</strong> Solely to generate speech audio</li>
+    <li>You turn this on in settings and enter the AI service URL, API key and model yourself (for example OpenAI, DeepSeek, or Ollama running on your computer).</li>
+    <li>When used, the selected word and its paragraph go directly from your browser to that service, not through JYUT.HK. How that service handles the data is governed by its own privacy policy.</li>
+    <li>AI settings (including the API key) are stored in your browser. <strong>If you are signed in to a JYUT.HK account, these settings are synced to your account</strong> (see section 5).</li>
   </ul>
 
-  <h2>Local Storage</h2>
-  <p>The Extension uses Chrome's local storage to save:</p>
+  <h2>5. JYUT.HK account and sync (optional)</h2>
+  <p>All lookup, translation and speech features work without signing in. Signing in syncs your data between the Extension, the website (jyut.hk) and the JYUT.HK app.</p>
+  <h3>Signing in</h3>
   <ul>
-    <li>User preferences (toggle states, phonetic display mode, theme)</li>
-    <li>TTS engine configuration (engine selection, voice, speed)</li>
-    <li>AI translation configuration (API URL, API key, model name)</li>
+    <li><strong>Email code:</strong> we send a 6-digit code to your email address.</li>
+    <li><strong>Google sign-in:</strong> Google provides us with your name, email address and profile picture.</li>
+    <li>After sign-in, the Extension stores its session on your device and renews it periodically with the account service; signing out revokes the session on the server.</li>
   </ul>
-  <p>This data is stored only on the user's device and is not transmitted to the Extension developer's servers.</p>
-
-  <h2>Data We Do NOT Collect</h2>
-  <p>The Extension does <strong>not</strong>:</p>
+  <h3>What is synced</h3>
   <ul>
-    <li>Collect personally identifiable information (name, email, etc.)</li>
-    <li>Collect or record browsing history</li>
-    <li>Track user behavior or usage patterns</li>
-    <li>Use cookies or any tracking technologies</li>
-    <li>Display ads or use advertising tracking services</li>
-    <li>Sell or share data with third parties not listed in this policy</li>
+    <li><strong>Word book:</strong> the words you save, your notes, folders and timestamps.</li>
+    <li><strong>Translation settings:</strong> translation engine, AI service URL, <strong>AI API key</strong>, model and prompt, so you can use the same setup on other devices. If you do not want your API key to leave your device, clear that field before signing in, or do not sign in.</li>
+  </ul>
+  <p>Account data is stored with Supabase, the cloud database service we use. Access rules ensure each account can only read and write its own data.</p>
+  <h3>Browser sync</h3>
+  <p>Some preferences (such as display mode, theme and shortcuts) are stored in Chrome's <code>storage.sync</code>. If browser sync is on, your browser syncs them to your other devices through your browser account. This is handled by the browser and we cannot read it.</p>
+
+  <h2>6. Connection with jyut.hk and the desktop app</h2>
+  <ul>
+    <li><strong>Website:</strong> only the jyut.hk website can talk to the Extension (the browser verifies the origin). It is used to show whether the Extension is installed and, when you click "Connect extension", to hand the Extension a one-time sign-in token. Other websites cannot read your account data.</li>
+    <li><strong>Desktop app:</strong> if you install the JYUT.HK desktop app, the Extension connects to the app on your computer (127.0.0.1; the data never leaves your computer) to sync sign-in and your word book. The app asks you to confirm before applying a sign-in.</li>
   </ul>
 
-  <h2>Permissions</h2>
+  <h2>7. Feedback and error reports</h2>
+  <p>When you submit feedback, a survey, a resource recommendation or a dictionary error report from the Extension, we receive:</p>
+  <ul>
+    <li>what you write, plus the email address and screenshots you choose to include;</li>
+    <li>for error reports: the reported word and the sentence around it on the page;</li>
+    <li>the Extension version, browser language, interface language and the time of submission.</li>
+  </ul>
+  <p>This is sent to jyut.hk, emailed to the developer and stored in our feedback system. We use it only to reply to you and improve the dictionary. To prevent abuse, the server uses your IP address to count submissions; the database stores only a hashed identifier, never the raw IP.</p>
+
+  <h2>8. Usage statistics (Google Analytics)</h2>
+  <p>The Extension uses Google Analytics 4 to understand which features are used. It sends:</p>
+  <ul>
+    <li>a randomly generated install ID (not linked to your identity or account) and a session ID;</li>
+    <li>event names with a few parameters: opening the settings page, changing a setting (the setting's name and chosen option, never API keys or URLs), using speech or translation (the engine type only), turning the Extension on or off, and error messages from the Extension's own code.</li>
+  </ul>
+  <p>It <strong>never sends</strong> the URLs you visit, text you select or play, your word book or account data. Google receives the IP address the request comes from and handles it under its own policy.</p>
+
+  <h2>9. Local storage</h2>
+  <p>The Extension stores in your browser: your preferences, speech and AI settings (including any API key and Azure key you enter), a local copy of your word book, your sign-in session, and the random ID used for usage statistics. Removing the Extension deletes this data from your browser.</p>
+
+  <h2>10. What we do not do</h2>
+  <ul>
+    <li>We do not collect your browsing history or page content (except text you choose to translate, play or report);</li>
+    <li>we do not sell or rent any data;</li>
+    <li>we do not show ads or use advertising trackers;</li>
+    <li>we do not use data for purposes unrelated to the Extension's features.</li>
+  </ul>
+
+  <h2>11. Retention and deletion</h2>
+  <ul>
+    <li><strong>Account data</strong> (word book, synced settings): kept until you delete your account. Delete it in the JYUT.HK app under Settings → Delete account, or email us to do it for you; deleting your account deletes all synced data.</li>
+    <li><strong>Feedback:</strong> kept while it is being handled and while it remains useful for reference. When you delete your account, feedback is unlinked from it; contact us if you want the feedback itself deleted.</li>
+    <li><strong>Usage statistics:</strong> handled under the data retention settings of Google Analytics.</li>
+    <li><strong>Local data:</strong> deleted when you remove the Extension.</li>
+  </ul>
+
+  <h2>12. Permissions</h2>
+  <div class="table-wrap">
   <table>
-    <tr>
-      <th>Permission</th>
-      <th>Purpose</th>
-    </tr>
-    <tr>
-      <td>All URLs access</td>
-      <td>Detect Chinese characters on web pages and display phonetic popups (local processing)</td>
-    </tr>
-    <tr>
-      <td>Storage</td>
-      <td>Save user preferences and AI configuration</td>
-    </tr>
-    <tr>
-      <td>TTS</td>
-      <td>Use Chrome's built-in speech synthesis for Cantonese pronunciation</td>
-    </tr>
+    <tr><th>Permission</th><th>Purpose</th></tr>
+    <tr><td>Read site content (all sites)</td><td>Detect Chinese text on pages and show the Jyutping popup (processed locally)</td></tr>
+    <tr><td>storage</td><td>Save settings, your word book and your sign-in session</td></tr>
+    <tr><td>tts</td><td>Use Chrome's built-in speech</td></tr>
+    <tr><td>fontSettings</td><td>List fonts installed on your computer so you can choose the popup font</td></tr>
+    <tr><td>contextMenus</td><td>Extension options in the right-click menu</td></tr>
+    <tr><td>alarms</td><td>Renew the sign-in session periodically</td></tr>
+    <tr><td>identity</td><td>Open the Google sign-in window</td></tr>
+    <tr><td>bing.com, google.com</td><td>Translation and Google speech</td></tr>
+    <tr><td>jyut.hk</td><td>Feedback and connecting with the website</td></tr>
+    <tr><td>JYUT.HK account service (supabase.co)</td><td>Sign-in and sync</td></tr>
+    <tr><td>localhost / 127.0.0.1</td><td>Connect to the desktop app on your computer, or AI / speech servers you run yourself</td></tr>
   </table>
+  </div>
 
-  <h2>Third-Party Services</h2>
-  <p>The Extension may communicate with the following third-party services (only when user-initiated):</p>
+  <h2>13. Third-party services</h2>
   <ul>
-    <li><strong>Microsoft Bing Translate</strong> — Translation service (<a href="https://privacy.microsoft.com/privacystatement" target="_blank">Privacy Policy</a>)</li>
-    <li><strong>Microsoft Azure Cognitive Services</strong> — Speech synthesis service (<a href="https://privacy.microsoft.com/privacystatement" target="_blank">Privacy Policy</a>)</li>
-    <li><strong>User-selected AI services</strong> — Context translation (privacy policy depends on the provider chosen by the user)</li>
-  </ul>
-  <p>The Extension does not use any analytics, advertising, or tracking services.</p>
-
-  <h2>Data Security</h2>
-  <ul>
-    <li>Locally stored configuration data is protected by Chrome browser's security mechanisms</li>
-    <li>API keys are stored locally only and are transmitted over HTTPS</li>
-    <li>The Extension has no backend server and does not store any user data</li>
+    <li>Microsoft (Bing Translator, Edge speech, Azure Speech) — <a href="https://privacy.microsoft.com/privacystatement">Privacy Statement</a></li>
+    <li>Google (Google Translate, Google speech, Google sign-in, Google Analytics) — <a href="https://policies.google.com/privacy">Privacy Policy</a></li>
+    <li>Translated (MyMemory translation) — <a href="https://www.translated.com/privacy">Privacy Policy</a></li>
+    <li>Supabase (accounts and database) — <a href="https://supabase.com/privacy">Privacy Policy</a></li>
+    <li>AI or speech services you configure — governed by that service's privacy policy</li>
   </ul>
 
-  <h2>Children's Privacy</h2>
-  <p>The Extension is suitable for all ages and does not collect any data from children.</p>
-
-  <h2>Policy Changes</h2>
-  <p>If any significant changes are made to this privacy policy, we will update this page and modify the "Last Updated" date. Users are encouraged to review this policy periodically.</p>
-
-  <h2>Contact</h2>
-  <p>If you have any privacy-related questions or concerns, please contact us via:</p>
+  <h2>14. Security</h2>
   <ul>
-    <li>GitHub Issues: <a href="https://github.com/Ousinki/jyutping-extension/issues" target="_blank">github.com/Ousinki/jyutping-extension/issues</a></li>
+    <li>Connections to jyut.hk, the account service and most third-party services are encrypted with HTTPS.</li>
+    <li>The website only hands the Extension a one-time, short-lived token; the Extension, website and app each hold their own sign-in session and never share it.</li>
+    <li>Access rules in the cloud database ensure each account can only access its own data.</li>
+  </ul>
+
+  <h2>15. Children</h2>
+  <p>The Extension is not designed specifically for children, and we do not knowingly collect personal data from children. If you believe a child has given us personal data, contact us and we will delete it.</p>
+
+  <h2>16. Changes to this policy</h2>
+  <p>If this policy changes materially, we will update this page and the "Last updated" date; new uses of data will also be noted in the Extension's release notes.</p>
+
+  <h2>17. Contact</h2>
+  <p>For privacy questions, or to access, correct or delete your data:</p>
+  <ul>
+    <li>Email: <a href="mailto:contact@jyut.hk">contact@jyut.hk</a></li>
+    <li>GitHub Issues: <a href="https://github.com/Ousinki/jyutping-extension/issues">github.com/Ousinki/jyutping-extension/issues</a></li>
   </ul>
 </div>
 
