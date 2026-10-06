@@ -36,7 +36,7 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
   let ttsEngine = 'edgeTts'; // TTS 引擎: webSpeech, chromeTts, edgeTts, azureTts
   let edgeTtsMode = 'default'; // Edge TTS 模式: default (預設伺服器) / custom (自定義)
   let edgeTtsUrl = ''; // Edge TTS 伺服器地址
-  const EDGE_TTS_DEFAULT_URL = 'http://114.55.243.162:8090';
+  const EDGE_TTS_DEFAULT_URL = 'https://jyut.hk/api/tts'; // 與 edge-tts-client.js 相同；請求由 background 發出
   let azureTtsKey = ''; // Azure Speech API Key
   let azureTtsRegion = ''; // Azure Speech 區域
   let azureTtsVoice = 'zh-HK-HiuMaanNeural'; // Azure Speech 音色

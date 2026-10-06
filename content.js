@@ -675,7 +675,7 @@
     let ttsEngine = "edgeTts";
     let edgeTtsMode = "default";
     let edgeTtsUrl = "";
-    const EDGE_TTS_DEFAULT_URL = "http://114.55.243.162:8090";
+    const EDGE_TTS_DEFAULT_URL = "https://jyut.hk/api/tts";
     let azureTtsKey = "";
     let azureTtsRegion = "";
     let azureTtsVoice = "zh-HK-HiuMaanNeural";

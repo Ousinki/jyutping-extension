@@ -13,7 +13,7 @@
   }
 
   // ==================== Multi-Engine TTS ====================
-  const EDGE_TTS_DEFAULT_URL = 'http://114.55.243.162:8090';
+  const EDGE_TTS_DEFAULT_URL = globalThis.JyutEdgeTts.DEFAULT_URL;
   let speakingBtn = null;
   let speakingTimer = null;
   let currentAudio = null;
@@ -117,15 +117,8 @@
         }
 
         try {
-          const baseUrl = (result.edgeTtsMode === 'custom' ? result.edgeTtsUrl : EDGE_TTS_DEFAULT_URL).replace(/\/$/, '');
-          const resp = await fetch(baseUrl + '/v1/audio/speech', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ input: text, voice: 'zh-HK-HiuMaanNeural', model: 'tts-1', speed: rate })
-          });
-          if (reqId !== currentTtsRequestId) return;
-          if (!resp.ok) throw new Error('Edge TTS error: ' + resp.status);
-          const blob = await resp.blob();
+          const baseUrl = result.edgeTtsMode === 'custom' ? result.edgeTtsUrl : EDGE_TTS_DEFAULT_URL;
+          const blob = await globalThis.JyutEdgeTts.fetchAudio({ text, baseUrl, rate });
           if (reqId !== currentTtsRequestId) return;
           const blobUrl = URL.createObjectURL(blob);
           cacheTtsAudio(cacheKey, blobUrl);

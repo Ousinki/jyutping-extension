@@ -81,7 +81,7 @@
   <h2>3. 語音朗讀（TTS）</h2>
   <p>點擊朗讀時，要朗讀的文字會依你選擇的引擎處理：</p>
   <ul>
-    <li><strong>Edge 粵語語音（預設）：</strong>文字送到 JYUT.HK 的語音伺服器，由它向 Microsoft 語音服務取得音頻；如你設定了自訂伺服器，則送到你設定的地址。</li>
+    <li><strong>Edge 粵語語音（預設）：</strong>文字經 HTTPS 送到 jyut.hk，由它向 Microsoft 語音服務取得音頻（Microsoft 暫時無法使用時改用 Google 粵語語音）；如你設定了自訂伺服器，則送到你設定的地址。</li>
     <li><strong>Google 粵語語音：</strong>文字送到 Google 翻譯的語音服務。</li>
     <li><strong>Azure 語音：</strong>使用你自己的 Azure 金鑰，文字送到 Microsoft Azure。</li>
     <li><strong>自訂語音伺服器（如 Bert-VITS2）：</strong>送到你設定的地址。</li>
@@ -166,7 +166,7 @@
     <tr><td>alarms</td><td>定期為登入憑證續期</td></tr>
     <tr><td>identity</td><td>打開 Google 登入視窗</td></tr>
     <tr><td>bing.com、google.com</td><td>翻譯及 Google 語音</td></tr>
-    <tr><td>jyut.hk</td><td>反饋、與網站連接</td></tr>
+    <tr><td>jyut.hk</td><td>反饋、預設的 Edge 語音、與網站連接</td></tr>
     <tr><td>JYUT.HK 帳號服務（supabase.co）</td><td>登入及同步</td></tr>
     <tr><td>localhost / 127.0.0.1</td><td>連接你電腦上的桌面 App，或你自行運行的 AI / 語音伺服器</td></tr>
   </table>
@@ -249,7 +249,7 @@
   <h2>3. Text-to-speech (TTS)</h2>
   <p>When you click to play, the text is handled by the engine you choose:</p>
   <ul>
-    <li><strong>Edge Cantonese voice (default):</strong> the text is sent to JYUT.HK's speech server, which obtains the audio from Microsoft's speech service; if you set a custom server, it goes to that address instead.</li>
+    <li><strong>Edge Cantonese voice (default):</strong> the text is sent over HTTPS to jyut.hk, which obtains the audio from Microsoft's speech service (or Google's Cantonese voice when Microsoft is unavailable); if you set a custom server, it goes to that address instead.</li>
     <li><strong>Google Cantonese voice:</strong> the text is sent to Google Translate's speech service.</li>
     <li><strong>Azure Speech:</strong> uses your own Azure key; the text is sent to Microsoft Azure.</li>
     <li><strong>Custom speech server (e.g. Bert-VITS2):</strong> sent to the address you configure.</li>
@@ -334,7 +334,7 @@
     <tr><td>alarms</td><td>Renew the sign-in session periodically</td></tr>
     <tr><td>identity</td><td>Open the Google sign-in window</td></tr>
     <tr><td>bing.com, google.com</td><td>Translation and Google speech</td></tr>
-    <tr><td>jyut.hk</td><td>Feedback and connecting with the website</td></tr>
+    <tr><td>jyut.hk</td><td>Feedback, the default Edge voice, and connecting with the website</td></tr>
     <tr><td>JYUT.HK account service (supabase.co)</td><td>Sign-in and sync</td></tr>
     <tr><td>localhost / 127.0.0.1</td><td>Connect to the desktop app on your computer, or AI / speech servers you run yourself</td></tr>
   </table>

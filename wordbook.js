@@ -3171,7 +3171,7 @@
   });
 
   // ==================== Multi-Engine TTS & Syllable Audio ====================
-  const EDGE_TTS_DEFAULT_URL = 'http://114.55.243.162:8090';
+  const EDGE_TTS_DEFAULT_URL = globalThis.JyutEdgeTts.DEFAULT_URL;
   let speakingBtn = null;
   let speakingTimer = null;
   let currentAudio = null;
@@ -3482,16 +3482,9 @@
         }
 
         try {
-          const baseUrl = (result.edgeTtsMode === 'custom' ? result.edgeTtsUrl : EDGE_TTS_DEFAULT_URL).replace(/\/$/, '');
-          const resp = await fetch(baseUrl + '/v1/audio/speech', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ input: text, voice: 'zh-HK-HiuMaanNeural', model: 'tts-1', speed: rate }),
-            signal: AbortSignal.timeout(2500)
-          });
-          if (reqId !== currentTtsRequestId) return; // Discard if new click happened while fetching
-          if (!resp.ok) throw new Error('Edge TTS error: ' + resp.status);
-          const blob = await resp.blob();
+          const baseUrl = result.edgeTtsMode === 'custom' ? result.edgeTtsUrl : EDGE_TTS_DEFAULT_URL;
+          // 逾時改用系統語音；jyut.hk 冷啟動時合成可能超過 2.5 秒
+          const blob = await globalThis.JyutEdgeTts.fetchAudio({ text, baseUrl, rate, signal: AbortSignal.timeout(6000) });
           if (reqId !== currentTtsRequestId) return;
 
           const blobUrl = URL.createObjectURL(blob);

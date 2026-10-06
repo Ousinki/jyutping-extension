@@ -4,6 +4,7 @@
  */
 
 import GoogleAnalytics from './scripts/google-analytics.js';
+import './edge-tts-client.js';
 import { createAuthSession, SESSION_KEY } from './auth-session.js';
 
 // 記錄背景腳本未捕捉的錯誤
@@ -130,25 +131,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 // Edge TTS 請求處理
 async function handleEdgeTts(text, baseUrl, rate, tabId, jyutping, sessionId = 0) {
   try {
-    const url = baseUrl.replace(/\/$/, '') + '/v1/audio/speech';
-
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        input: text,
-        jyutping: jyutping || undefined,
-        voice: 'zh-HK-HiuMaanNeural',
-        model: 'tts-1',
-        speed: rate
-      })
-    });
-    
-    if (!response.ok) {
-      throw new Error(`Server error: ${response.status}`);
-    }
-    
-    const arrayBuffer = await response.arrayBuffer();
+    const blob = await globalThis.JyutEdgeTts.fetchAudio({ text, baseUrl, rate, jyutping });
+    const arrayBuffer = await blob.arrayBuffer();
     const bytes = new Uint8Array(arrayBuffer);
     let binary = '';
     const len = bytes.byteLength;

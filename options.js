@@ -4,6 +4,7 @@
  */
 
 import GoogleAnalytics from './scripts/google-analytics.js';
+import './edge-tts-client.js';
 
 
 // 立即應用主題，防止閃爍
@@ -2381,37 +2382,15 @@ async function applyI18n(lang) {
     });
   }
 
-  const EDGE_TTS_DEFAULT_URL = 'http://114.55.243.162:8090';
-
-  // Edge TTS (via server - OpenAI compatible)
+  // Edge TTS：預設經 jyut.hk/api/tts，自訂伺服器用 OpenAI 相容接口（見 edge-tts-client.js）
   async function speakWithEdgeTts(text, rate) {
     const edgeMode = edgeTtsModeSelect.value;
-    const baseUrl = edgeMode === 'custom' ? edgeTtsUrlInput.value.trim() : EDGE_TTS_DEFAULT_URL;
-    console.log('Edge TTS baseUrl:', baseUrl);
+    const baseUrl = edgeMode === 'custom' ? edgeTtsUrlInput.value.trim() : globalThis.JyutEdgeTts.DEFAULT_URL;
     if (!baseUrl) {
       throw new Error('請先設定 Edge TTS 伺服器地址');
     }
-    
-    // Use OpenAI-compatible endpoint
-    const url = baseUrl.replace(/\/$/, '') + '/v1/audio/speech';
-    console.log('Edge TTS full URL:', url); // Debug
-    
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        input: text,
-        voice: 'zh-HK-HiuMaanNeural', // 香港粵語女聲
-        model: 'tts-1',
-        speed: rate
-      })
-    });
-    
-    if (!response.ok) {
-      throw new Error(`伺服器錯誤: ${response.status}`);
-    }
-    
-    const audioBlob = await response.blob();
+
+    const audioBlob = await globalThis.JyutEdgeTts.fetchAudio({ text, baseUrl, rate });
     const audioUrl = URL.createObjectURL(audioBlob);
     const audio = new Audio(audioUrl);
     
