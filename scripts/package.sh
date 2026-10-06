@@ -31,6 +31,7 @@ rm -f "$OUTPUT"
 zip -r "$OUTPUT" \
     manifest.json \
     background.js \
+    auth-session.js \
     content.js \
     dictionary.json \
     options.html \

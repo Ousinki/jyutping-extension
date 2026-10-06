@@ -7768,36 +7768,29 @@ if (detailPaneElement) {
     }
   }
 
-  async function syncSessionFromDesktopApp() {
-    const res = await fetch(`${DESKTOP_BRIDGE_URL}/api/auth/session`, {
-      method: 'GET',
-      headers: { 'Accept': 'application/json' },
+  /** 帳號操作交給 background（續期、伺服器端登出、與桌面 App 的一次性交接） */
+  function authMessage(type, extra = {}) {
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage({ type, ...extra }, (res) => resolve(res || { ok: false, error: chrome.runtime.lastError?.message || 'no_response' }));
     });
-    if (!res.ok) {
-      const err = await res.json().catch(() => ({}));
-      throw new Error(err.error || '無法從桌面端獲取登入會話');
-    }
-    const data = await res.json();
-    if (!data.success || !data.session) {
-      throw new Error(data.error || '桌面端未提供有效會話');
-    }
-    return data.session;
   }
 
-  async function pushSessionToDesktopApp(session) {
-    if (!session?.refresh_token) return;
-    try {
-      await fetch(`${DESKTOP_BRIDGE_URL}/api/auth/push`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          refresh_token: session.refresh_token,
-          access_token: session.access_token,
-        }),
-      });
-    } catch (e) {
-      console.warn('[Bridge] Failed to push session to desktop app:', e);
-    }
+  const DESKTOP_HANDOFF_ERRORS = {
+    desktop_app_not_running: '未偵測到桌面客戶端',
+    desktop_app_outdated: '桌面客戶端版本過舊，請更新後再試',
+    desktop_app_not_signed_in: '桌面客戶端尚未登入',
+    desktop_handoff_failed: '桌面客戶端拒絕了請求',
+    handoff_rejected: '登入交接已失效，請重試',
+  };
+
+  /**
+   * 從已登入的桌面 App 取得一次性交接 token，換成擴展自己的 session（不再複製 App 的 refresh token）。
+   * 反方向（擴展登入後讓 App 也登入）由 background 偵測到新登入時自動提議，App 端需使用者確認。
+   */
+  async function syncSessionFromDesktopApp() {
+    const result = await authMessage('JYUT_AUTH_PULL_DESKTOP');
+    if (!result.ok) throw new Error(DESKTOP_HANDOFF_ERRORS[result.error] || '無法從桌面端同步登入');
+    await supabaseInit();
   }
 
   let _supabaseSession = null;
@@ -7818,15 +7811,32 @@ if (detailPaneElement) {
     });
   }
 
+  // access token 過期不等於登出：background 會用 refresh token 續期（失敗才清除 session）
   function isSupabaseLoggedIn() {
-    if (!_supabaseSession || !_supabaseSession.access_token) return false;
-    if (_supabaseSession.expires_at) {
-      return Date.now() / 1000 < _supabaseSession.expires_at;
-    }
-    return true;
+    return !!(_supabaseSession && _supabaseSession.access_token && _supabaseSession.refresh_token);
   }
 
+  /** 快到期時請 background 續期，再讀回最新 session */
+  async function ensureFreshSession() {
+    if (!_supabaseSession?.expires_at) return;
+    if (_supabaseSession.expires_at - Date.now() / 1000 > 60) return;
+    await authMessage('JYUT_AUTH_ENSURE_FRESH');
+    await supabaseInit();
+  }
+
+  // 其他頁面或 background 續期 / 登出時同步本頁的 session
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area !== 'local' || !changes[SUPABASE_AUTH_KEY]) return;
+    try {
+      _supabaseSession = changes[SUPABASE_AUTH_KEY].newValue ? JSON.parse(changes[SUPABASE_AUTH_KEY].newValue) : null;
+    } catch (e) {
+      _supabaseSession = null;
+    }
+    if (!_supabaseSession) _supabaseUser = null;
+  });
+
   async function supabaseApiRequest(table, opts = {}) {
+    await ensureFreshSession();
     const { method = 'GET', body, query = {}, headers: extra = {} } = opts;
     const url = new URL(`${SUPABASE_URL}/rest/v1/${table}`);
     Object.entries(query).forEach(([k, v]) => url.searchParams.set(k, v));
@@ -8186,7 +8196,6 @@ if (detailPaneElement) {
                   }),
                 });
 
-                pushSessionToDesktopApp(_supabaseSession);
                 stepEmail.style.display = 'none';
                 stepSuccess.style.display = 'block';
                 renderAuthBadge();
@@ -8246,32 +8255,8 @@ if (detailPaneElement) {
         syncFromAppBtn.disabled = true;
         syncFromAppBtn.innerHTML = '<span>⏳ 正在同步桌面端會話…</span>';
         try {
-          const session = await syncSessionFromDesktopApp();
-          _supabaseSession = {
-            access_token: session.access_token,
-            refresh_token: session.refresh_token,
-            expires_at: session.expires_at,
-            expires_in: session.expires_in,
-          };
-          _supabaseUser = session.user;
-
-          chrome.storage.local.set({
-            [SUPABASE_AUTH_KEY]: JSON.stringify(_supabaseSession),
-            [SUPABASE_USER_KEY]: JSON.stringify(_supabaseUser),
-          });
-
-          // Also update jyut_auth_user so the Options page stays in sync
-          // (previously this was only set by the website SSO bridge)
-          if (_supabaseUser?.email) {
-            const unifiedUser = {
-              id: _supabaseUser.id,
-              email: _supabaseUser.email,
-              name: _supabaseUser.user_metadata?.name || _supabaseUser.email.split('@')[0],
-              avatar: _supabaseUser.user_metadata?.avatar_url || '',
-              provider: 'supabase',
-            };
-            chrome.storage.local.set({ jyut_auth_user: JSON.stringify(unifiedUser) });
-          }
+          // background 已儲存擴展自己的 session 與顯示用帳號資料
+          await syncSessionFromDesktopApp();
 
           if (desktopBanner) desktopBanner.style.display = 'none';
           stepEmail.style.display = 'none';
@@ -8381,8 +8366,7 @@ if (detailPaneElement) {
           chrome.storage.local.set({ jyut_auth_user: JSON.stringify(unifiedUser) });
         }
 
-        // Automatically push session to desktop app if running
-        pushSessionToDesktopApp(_supabaseSession);
+        // 桌面 App：background 偵測到新登入後以一次性 token 提議 App 登入（App 端需確認）
 
         stepOtp.style.display = 'none';
         stepSuccess.style.display = 'block';
@@ -8448,8 +8432,12 @@ if (detailPaneElement) {
               badgeEl.style.background = '';
               badgeEl.onclick = () => {
                 if (confirm('確定要登出嗎？')) {
-                  chrome.storage.local.remove(['jyut_auth_user', 'supabase_auth_session', 'supabase_user']);
-                  renderAuthBadge();
+                  // 在伺服器端撤銷 session，再清除本機資料
+                  authMessage('JYUT_AUTH_LOGOUT').then(() => {
+                    _supabaseSession = null;
+                    _supabaseUser = null;
+                    renderAuthBadge();
+                  });
                 }
               };
               return;

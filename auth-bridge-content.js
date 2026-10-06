@@ -127,52 +127,25 @@
     if (!res.ok) throw new Error(`Push failed: ${res.status}`);
   }
 
+  /** 帳號操作交給 background */
+  function authMessage(type, extra = {}) {
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage({ type, ...extra }, (res) => resolve(res || { ok: false }));
+    });
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  }
+
   /**
-   * Persist Supabase session + user to chrome.storage, then push to bridge.
+   * 本頁剛建立的 session 交給桌面 App（App 會顯示確認對話框）；
+   * 擴展另以一次性交接換取自己的 session，不與 App 共用 refresh token。
    */
   async function persistAndPush(data) {
-    // 1. Push to desktop bridge first so the desktop app is immediately logged in
     await pushSessionToBridge(data);
-
-    // 2. Persist session and user to storage and notify any open extension pages
-    const provider = data.user?.app_metadata?.provider || (data.user?.identities?.[0]?.provider) || 'email';
-    const storageUpdates = {
-      supabase_auth_session: JSON.stringify({
-        access_token: data.access_token,
-        refresh_token: data.refresh_token,
-        expires_at: data.expires_at,
-        expires_in: data.expires_in,
-      }),
-      supabase_user: JSON.stringify(data.user),
-      desktop_bridge_synced_at: Date.now(),
-    };
-
-    if (data.user?.email) {
-      const meta = data.user.user_metadata || {};
-      const googleIdentity = data.user.identities?.find(i => i.provider === 'google');
-      const googleMeta = googleIdentity?.identity_data || {};
-
-      // Check existing stored user if email matches to preserve Google avatar/name
-      const prevStored = await new Promise(r => chrome.storage.local.get(['jyut_auth_user'], res => r(res?.jyut_auth_user)));
-      let prevUser = null;
-      if (prevStored) {
-        try { prevUser = typeof prevStored === 'string' ? JSON.parse(prevStored) : prevStored; } catch(_) {}
-      }
-      const isSameEmail = prevUser && prevUser.email?.toLowerCase() === data.user.email.toLowerCase();
-
-      const name = meta.full_name || meta.name || googleMeta.full_name || googleMeta.name || (isSameEmail ? prevUser?.name : null) || data.user.email.split('@')[0];
-      const avatar = meta.avatar_url || googleMeta.avatar_url || (isSameEmail ? prevUser?.avatar : '') || '';
-
-      storageUpdates.jyut_auth_user = JSON.stringify({
-        id: data.user.id,
-        email: data.user.email,
-        name: name,
-        avatar: avatar,
-        provider: provider,
-      });
-    }
-
-    chrome.storage.local.set(storageUpdates);
+    await authMessage('JYUT_AUTH_ADOPT', { access_token: data.access_token });
+    await new Promise((r) => chrome.storage.local.set({ desktop_bridge_synced_at: Date.now() }, r));
   }
 
   /**
@@ -214,7 +187,7 @@
               <rect x="2" y="4" width="20" height="16" rx="2"></rect>
               <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"></path>
             </svg>
-            <span>改用郵箱驗證碼登入 (${emailHint})</span>
+            <span>改用郵箱驗證碼登入 (${escapeHtml(emailHint)})</span>
           </button>
         ` : ''}
       </div>
@@ -382,8 +355,8 @@
             }
           }
           const data = await res.json();
-          setStatus('success', '登入成功！');
-          setDetail('桌面端已自動完成登入，此頁面將自動關閉。');
+          setStatus('success', '請在桌面客戶端確認');
+          setDetail('請回到桌面客戶端確認登入，此頁面將自動關閉。');
           if (actionArea) actionArea.innerHTML = '';
 
           await persistAndPush(data);
@@ -432,8 +405,8 @@
           user: user
         };
 
-        setStatus('success', '登入成功！');
-        setDetail(`歡迎回來，${user.user_metadata?.full_name || user.email}！桌面端已自動登入，即將自動關閉。`);
+        setStatus('success', '請在桌面客戶端確認');
+        setDetail(`${user.user_metadata?.full_name || user.email}：請回到桌面客戶端確認登入，此頁面將自動關閉。`);
         if (actionArea) actionArea.innerHTML = '';
 
         await persistAndPush(sessionData);
@@ -451,22 +424,23 @@
 
   // 2. Check storage for existing Supabase session or Jyut user
   chrome.storage.local.get(['supabase_auth_session', 'jyut_auth_user'], async (res) => {
-    // Case A: Has active Supabase session → directly push and close
+    // Case A: 擴展已登入 → 以一次性 token 提議桌面 App 登入（App 端確認），不傳送擴展的 refresh token
     if (res.supabase_auth_session) {
-      try {
-        const session = JSON.parse(res.supabase_auth_session);
-        if (session?.access_token && session?.refresh_token) {
-          const now = Date.now() / 1000;
-          if (!session.expires_at || now < session.expires_at) {
-            setStatus('loading', '正在同步至桌面端…');
-            await pushSessionToBridge(session);
-            setStatus('success', '登入成功！');
-            setDetail('桌面客戶端已自動完成登入，此頁面將自動關閉。');
-            setTimeout(() => window.close(), 2000);
-            return;
-          }
-        }
-      } catch {}
+      setStatus('loading', '正在同步至桌面端…');
+      const result = await authMessage('JYUT_AUTH_OFFER_DESKTOP', { force: true });
+      if (result.ok) {
+        setStatus('success', '請在桌面客戶端確認');
+        setDetail('請回到桌面客戶端確認登入，此頁面將自動關閉。');
+        setTimeout(() => window.close(), 2500);
+        return;
+      }
+      if (result.error === 'desktop_app_signed_in') {
+        setStatus('success', '桌面客戶端已登入');
+        setDetail('此頁面將自動關閉。');
+        setTimeout(() => window.close(), 2000);
+        return;
+      }
+      // 其他錯誤（例如擴展的 session 已失效）：改為顯示登入選項
     }
 
     // Case B: No active session → show Google login button

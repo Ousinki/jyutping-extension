@@ -7078,33 +7078,9 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
     }
   }
 
-  // ==========================================
-  // JYUT.HK Website Single Sign-On (SSO) Bridge
-  // ==========================================
-  try {
-    const host = window.location.hostname;
-    if (host.includes('jyut.hk') || host.includes('localhost')) {
-      // 1. Listen for auth changes dispatched by jyut.hk
-      window.addEventListener('jyut_auth_sync', (event) => {
-        if (event && event.detail !== undefined) {
-          chrome.storage.local.set({ jyut_auth_user: event.detail || null });
-        }
-      });
-
-      window.addEventListener('message', (event) => {
-        if (event.data && event.data.type === 'JYUT_AUTH_SYNC') {
-          chrome.storage.local.set({ jyut_auth_user: event.data.user || null });
-        }
-      });
-
-      // 2. Proactively request current auth status from the page on load
-      setTimeout(() => {
-        window.postMessage({ type: 'JYUT_REQUEST_AUTH' }, '*');
-      }, 300);
-    }
-  } catch (e) {
-    // ignore
-  }
+  // jyut.hk 的登入交接改由網站直接呼叫擴展（manifest externally_connectable +
+  // background onMessageExternal，Chrome 驗證來源），不再在內容腳本中接收網頁事件：
+  // 任何網頁都能偽造 window 事件 / postMessage，而且舊做法只比對主機名稱是否「包含」jyut.hk。
 
   // 啟動
   if (document.readyState === 'loading') {

@@ -624,10 +624,14 @@
       folderId: wordData.folderId || defaultFolderId || "default",
       notes: "",
       entry_id: wordData.entry_id || null
+      // APP-compatible dictionary entry ID
     };
     wordbook.unshift(entry);
     return new Promise((resolve) => {
       chrome.storage.local.set({ [WORDBOOK_KEY]: wordbook }, () => {
+        if (typeof globalThis._wordbookSync !== "undefined" && globalThis._wordbookSync) {
+          globalThis._wordbookSync.pushItem(entry).catch((e) => console.warn("[Sync] Push failed:", e));
+        }
         resolve({ success: true, isNew: true, entry });
       });
     });
@@ -6591,25 +6595,6 @@ ${userDesc || "未提供具體描述"}`;
         const currentTop = parseFloat(activePopup.style.top) || rect.top;
         activePopup.style.top = Math.max(5, currentTop - overflow) + "px";
       }
-    }
-    try {
-      const host = window.location.hostname;
-      if (host.includes("jyut.hk") || host.includes("localhost")) {
-        window.addEventListener("jyut_auth_sync", (event) => {
-          if (event && event.detail !== void 0) {
-            chrome.storage.local.set({ jyut_auth_user: event.detail || null });
-          }
-        });
-        window.addEventListener("message", (event) => {
-          if (event.data && event.data.type === "JYUT_AUTH_SYNC") {
-            chrome.storage.local.set({ jyut_auth_user: event.data.user || null });
-          }
-        });
-        setTimeout(() => {
-          window.postMessage({ type: "JYUT_REQUEST_AUTH" }, "*");
-        }, 300);
-      }
-    } catch (e) {
     }
     if (document.readyState === "loading") {
       document.addEventListener("DOMContentLoaded", init);

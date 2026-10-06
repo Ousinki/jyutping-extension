@@ -4,6 +4,7 @@
  */
 
 import GoogleAnalytics from './scripts/google-analytics.js';
+import { createAuthSession, SESSION_KEY } from './auth-session.js';
 
 // 記錄背景腳本未捕捉的錯誤
 addEventListener('unhandledrejection', async (event) => {
@@ -1304,112 +1305,79 @@ async function handleAiChatQuery(request, sendResponse) {
 }
 
 // ============================================================
-// Desktop App Bridge: Auto-Push Session
+// 帳號 session：續期、伺服器端登出、與網站 / 桌面 App 的一次性登入交接
 // ============================================================
-// When the extension has a valid Supabase session and detects
-// the desktop APP is running but NOT logged in, it auto-pushes
-// the session so the APP can log in without user intervention.
+// 不再把 refresh token 傳給桌面 App 或從 App 取得（共用 refresh token 會觸發輪換的
+// 重用偵測，整組 session 被撤銷；也讓任何監聽 127.0.0.1:18989 的程式取得長期憑證）。
+// 改用 Edge Function session-handoff 產生的一次性 token：每一方換取自己的 session，
+// App 端另需使用者確認。詳見 auth-session.js。
 // ============================================================
 
-const BRIDGE_URL = 'http://127.0.0.1:18989';
-const BRIDGE_ALARM_NAME = 'desktop-bridge-sync';
+const AUTH_ALARM_NAME = 'jyut-auth-maintenance';
+const authSession = createAuthSession({
+  fetch: (...args) => fetch(...args),
+  storage: {
+    get: (keys) => chrome.storage.local.get(keys),
+    set: (items) => chrome.storage.local.set(items),
+    remove: (keys) => chrome.storage.local.remove(keys),
+  },
+  supabaseUrl: 'https://gbgwypgyucttshxobyau.supabase.co',
+  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdiZ3d5cGd5dWN0dHNoeG9ieWF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzNzIwNjQsImV4cCI6MjEwNDk0ODA2NH0.2VcljL-INObbFc4zA1bBaRSHIywTlGb5Hve78cBozFQ',
+  bridgeUrl: 'http://127.0.0.1:18989',
+  version: chrome.runtime.getManifest().version,
+});
 
-/**
- * Check if the extension has a valid Supabase session stored.
- * Returns the session object or null.
- */
-async function getStoredSupabaseSession() {
-  return new Promise(resolve => {
-    chrome.storage.local.get(['supabase_auth_session', 'supabase_user'], res => {
-      try {
-        const session = res.supabase_auth_session
-          ? JSON.parse(res.supabase_auth_session)
-          : null;
-        if (session?.access_token && session?.refresh_token) {
-          resolve(session);
-        } else {
-          resolve(null);
-        }
-      } catch {
-        resolve(null);
-      }
-    });
-  });
-}
-
-/**
- * Probe the desktop APP bridge and auto-push session if needed.
- * - Only pushes if extension IS logged in AND APP is NOT logged in.
- * - Silently no-ops if the APP isn't running or is already logged in.
- */
-async function tryAutoSyncToDesktopApp() {
+/** 續期 session，並在桌面 App 未登入時提議以同一帳號登入（每個帳號只提議一次） */
+async function maintainAuth() {
   try {
-    const session = await getStoredSupabaseSession();
-    if (!session) return; // Extension not logged in, nothing to push
-
-    // Check if desktop APP is running and its login status
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 2000);
-    const statusRes = await fetch(`${BRIDGE_URL}/api/status`, {
-      signal: controller.signal,
-    });
-    clearTimeout(timer);
-
-    if (!statusRes.ok) return;
-    const status = await statusRes.json();
-
-    if (status.logged_in) {
-      dlog('[Bridge Auto-Sync] APP already logged in, skipping');
-      return; // APP is already logged in, no action needed
-    }
-
-    // APP is running but NOT logged in — push our session
-    dlog('[Bridge Auto-Sync] APP detected but not logged in, pushing session...');
-    const pushRes = await fetch(`${BRIDGE_URL}/api/auth/push`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        refresh_token: session.refresh_token,
-        access_token: session.access_token,
-      }),
-    });
-
-    if (pushRes.ok) {
-      console.log('[Bridge Auto-Sync] ✅ Session pushed to desktop APP successfully');
-    } else {
-      console.warn('[Bridge Auto-Sync] Push failed:', pushRes.status);
-    }
-  } catch {
-    // APP not running or network error — silent no-op
+    const session = await authSession.refreshIfNeeded();
+    if (session) await authSession.offerToDesktop();
+  } catch (e) {
+    dlog('[Auth] maintenance failed', e);
   }
 }
 
-// Trigger auto-sync on extension startup
-chrome.runtime.onStartup.addListener(() => {
-  dlog('[Bridge Auto-Sync] Extension startup, checking desktop APP...');
-  tryAutoSyncToDesktopApp();
-});
-
-// Also trigger on install/update
+chrome.runtime.onStartup.addListener(() => maintainAuth());
 chrome.runtime.onInstalled.addListener(() => {
-  // Set up periodic alarm (every 2 minutes) for ongoing sync detection
-  chrome.alarms.create(BRIDGE_ALARM_NAME, { periodInMinutes: 2 });
-  dlog('[Bridge Auto-Sync] Alarm created for periodic sync check');
-  tryAutoSyncToDesktopApp();
+  chrome.alarms.create(AUTH_ALARM_NAME, { periodInMinutes: 5 });
+  // 舊版的「每 2 分鐘推送 session」排程
+  chrome.alarms.clear('desktop-bridge-sync');
+  maintainAuth();
+});
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === AUTH_ALARM_NAME) maintainAuth();
 });
 
-// Handle alarm fires
-chrome.alarms.onAlarm.addListener(alarm => {
-  if (alarm.name === BRIDGE_ALARM_NAME) {
-    tryAutoSyncToDesktopApp();
-  }
-});
-
-// Trigger immediately when the Supabase session changes in storage
-// (e.g., user just completed OTP login on the wordbook page)
+// 剛登入（OTP / Google / 網站交接）時，提議桌面 App 以同一帳號登入
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area === 'local' && changes.supabase_auth_session) {
-    dlog('[Bridge Auto-Sync] Supabase session changed, checking desktop APP...');
-    setTimeout(() => tryAutoSyncToDesktopApp(), 500);
-  }
+  if (area !== 'local' || !changes[SESSION_KEY]?.newValue) return;
+  if (changes[SESSION_KEY].oldValue) return; // 只是續期
+  setTimeout(() => authSession.offerToDesktop().catch(() => {}), 500);
+});
+
+// 擴展內頁面（設定、生詞本、橋接登入頁）的帳號操作
+chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  // 只接受擴展自己的頁面與內容腳本
+  if (sender.id !== chrome.runtime.id) return false;
+  const run = {
+    JYUT_AUTH_ENSURE_FRESH: () => authSession.refreshIfNeeded({ force: !!request.force }).then((s) => ({ ok: !!s })),
+    JYUT_AUTH_LOGOUT: () => authSession.logout().then(() => ({ ok: true })),
+    JYUT_AUTH_PULL_DESKTOP: () => authSession.pullFromDesktop(),
+    JYUT_AUTH_OFFER_DESKTOP: () => authSession.offerToDesktop({ force: !!request.force }),
+    JYUT_AUTH_ADOPT: () => authSession.adoptFromAccessToken(request.access_token).then((r) => ({ ok: true, ...r })),
+  }[request?.type];
+  if (!run) return false;
+  run()
+    .then(sendResponse)
+    .catch((e) => sendResponse({ ok: false, error: e?.message || 'failed' }));
+  return true;
+});
+
+// jyut.hk 網站：偵測擴展、交接登入（Chrome 依 manifest externally_connectable 限制來源，這裡再檢查一次）
+chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {
+  authSession
+    .handleExternalMessage(message, sender)
+    .then(sendResponse)
+    .catch(() => sendResponse({ ok: false, error: 'failed' }));
+  return true;
 });

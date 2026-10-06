@@ -75,5 +75,8 @@
       },
       "description": "__MSG_cmdInspectRuby__"
     }
+  },
+  "externally_connectable": {
+    "matches": ["https://jyut.hk/*", "https://www.jyut.hk/*"]
   }
 }

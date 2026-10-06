@@ -3296,6 +3296,36 @@ async function applyI18n(lang) {
   // ==========================================
   // User Account & SSO Management on Options Page
   // ==========================================
+  /** 帳號資料（名稱、郵箱、頭像網址）來自伺服器或其他程式，插入 HTML 前一律轉義 */
+  function escapeAccountHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+  }
+
+  /** 只接受 https 頭像網址 */
+  function safeAvatarUrl(value) {
+    try {
+      const u = new URL(String(value || ''));
+      return u.protocol === 'https:' ? u.href : '';
+    } catch {
+      return '';
+    }
+  }
+
+  /** 帳號操作交給 background（session 續期、伺服器端登出、與桌面 App 的一次性交接） */
+  function authMessage(type, extra = {}) {
+    return new Promise((resolve) => {
+      chrome.runtime.sendMessage({ type, ...extra }, (res) => resolve(res || { ok: false, error: chrome.runtime.lastError?.message || 'no_response' }));
+    });
+  }
+
+  const DESKTOP_HANDOFF_ERRORS = {
+    desktop_app_not_running: '未偵測到桌面客戶端',
+    desktop_app_outdated: '桌面客戶端版本過舊，請更新後再試',
+    desktop_app_not_signed_in: '桌面客戶端尚未登入',
+    desktop_handoff_failed: '桌面客戶端拒絕了請求',
+    handoff_rejected: '登入交接已失效，請重試',
+  };
+
   function initOptionsAccount() {
     const badgeStatus = document.getElementById('optAccountBadgeStatus');
     const cardContent = document.getElementById('optAccountCardContent');
@@ -3332,7 +3362,7 @@ async function applyI18n(lang) {
             if (data.logged_in) {
               el.style.background = 'rgba(34, 197, 94, 0.08)';
               el.style.border = '1px solid rgba(34, 197, 94, 0.2)';
-              el.innerHTML = '<span style="font-size:14px">&#x1F4BB;</span><span style="color:#16a34a;font-weight:500">桌面客戶端已連接</span><span style="color:var(--text-muted);margin-left:auto">' + (data.user_email || '') + '</span>';
+              el.innerHTML = '<span style="font-size:14px">&#x1F4BB;</span><span style="color:#16a34a;font-weight:500">桌面客戶端已連接</span><span style="color:var(--text-muted);margin-left:auto">' + escapeAccountHtml(data.user_email || '') + '</span>';
             } else {
               el.style.background = 'rgba(234, 179, 8, 0.08)';
               el.style.border = '1px solid rgba(234, 179, 8, 0.2)';
@@ -3347,7 +3377,7 @@ async function applyI18n(lang) {
               el.style.background = 'rgba(59, 130, 246, 0.06)';
               el.style.border = '1px solid rgba(59, 130, 246, 0.2)';
               var dn = data.user_name || data.user_email || '';
-              el.innerHTML = '<span style="font-size:14px">&#x1F4BB;</span><span style="color:#3b82f6;font-weight:500">桌面客戶端已登入</span><span style="color:var(--text-muted)">' + dn + '</span><button id="optSyncFromDesktopBtn" style="margin-left:auto;padding:5px 14px;border-radius:6px;background:#3b82f6;color:#fff;border:none;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap">一鍵同步登入</button>';
+              el.innerHTML = '<span style="font-size:14px">&#x1F4BB;</span><span style="color:#3b82f6;font-weight:500">桌面客戶端已登入</span><span style="color:var(--text-muted)">' + escapeAccountHtml(dn) + '</span><button id="optSyncFromDesktopBtn" style="margin-left:auto;padding:5px 14px;border-radius:6px;background:#3b82f6;color:#fff;border:none;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap">一鍵同步登入</button>';
               document.getElementById('optSyncFromDesktopBtn')?.addEventListener('click', function() { syncFromDesktop(); });
             } else {
               el.style.display = 'none';
@@ -3374,30 +3404,9 @@ async function applyI18n(lang) {
       var btn = document.getElementById('optSyncFromDesktopBtn');
       if (btn) { btn.disabled = true; btn.textContent = '同步中...'; }
       try {
-        var res = await fetch(BRIDGE_URL + '/api/auth/session');
-        if (!res.ok) throw new Error('無法取得桌面端會話');
-        var payload = await res.json();
-        if (!payload.success || !payload.session) throw new Error(payload.error || '桌面端未提供有效會話');
-        var session = payload.session;
-        var user = session.user || {};
-        var meta = user.user_metadata || {};
-        var appMeta = user.app_metadata || {};
-        chrome.storage.local.set({
-          supabase_auth_session: JSON.stringify({
-            access_token: session.access_token,
-            refresh_token: session.refresh_token,
-            expires_at: session.expires_at,
-            expires_in: session.expires_in,
-          }),
-          supabase_user: JSON.stringify(user),
-          jyut_auth_user: JSON.stringify({
-            id: user.id,
-            email: user.email,
-            name: meta.full_name || meta.name || (user.email ? user.email.split('@')[0] : ''),
-            avatar: meta.avatar_url || '',
-            provider: appMeta.provider || 'email',
-          }),
-        });
+        // 一次性交接：擴展取得自己的 session，不再複製桌面端的 refresh token
+        var result = await authMessage('JYUT_AUTH_PULL_DESKTOP');
+        if (!result.ok) throw new Error(DESKTOP_HANDOFF_ERRORS[result.error] || '同步失敗');
       } catch (e) {
         if (btn) { btn.disabled = false; btn.textContent = '同步失敗，重試'; btn.style.background = '#ef4444'; }
       }
@@ -3439,17 +3448,18 @@ async function applyI18n(lang) {
         } else {
           // ── Logged in (website SSO, Supabase, or both) ──
           const displayUser = user || {};
-          const avatarHtml = displayUser.avatar
-            ? `<img src="${displayUser.avatar}" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; box-shadow: var(--shadow);" alt="${displayUser.name || '用戶'}" />`
-            : `<div style="width: 44px; height: 44px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 18px; display: flex; align-items: center; justify-content: center; font-weight: bold; box-shadow: var(--shadow);">${(displayUser.name || displayUser.email || 'U').charAt(0).toUpperCase()}</div>`;
+          const avatarUrl = safeAvatarUrl(displayUser.avatar);
+          const avatarHtml = avatarUrl
+            ? `<img src="${escapeAccountHtml(avatarUrl)}" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; box-shadow: var(--shadow);" alt="${escapeAccountHtml(displayUser.name || '用戶')}" />`
+            : `<div style="width: 44px; height: 44px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 18px; display: flex; align-items: center; justify-content: center; font-weight: bold; box-shadow: var(--shadow);">${escapeAccountHtml((displayUser.name || displayUser.email || 'U').charAt(0).toUpperCase())}</div>`;
 
           cardContent.innerHTML = `
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 8px 0;">
               <div style="display: flex; align-items: center; gap: 14px;">
                 ${avatarHtml}
                 <div>
-                  <span style="font-size: 15px; font-weight: 700; color: var(--text-primary);">${displayUser.name || (displayUser.email ? displayUser.email.split('@')[0] : '粵語學習者')}</span>
-                  <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">${displayUser.email || ''}</div>
+                  <span style="font-size: 15px; font-weight: 700; color: var(--text-primary);">${escapeAccountHtml(displayUser.name || (displayUser.email ? displayUser.email.split('@')[0] : '粵語學習者'))}</span>
+                  <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">${escapeAccountHtml(displayUser.email || '')}</div>
                 </div>
               </div>
               <button id="optLogoutBtn" style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 6px; border: 1px solid rgba(239, 68, 68, 0.2); background: rgba(239, 68, 68, 0.08); color: #ef4444; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.2s ease;">
@@ -3458,11 +3468,10 @@ async function applyI18n(lang) {
               </button>
             </div>
           `;
-          document.getElementById('optLogoutBtn')?.addEventListener('click', () => {
-            chrome.storage.local.remove(
-              ['jyut_auth_user', 'supabase_auth_session', 'supabase_user'],
-              () => readAndRender()
-            );
+          document.getElementById('optLogoutBtn')?.addEventListener('click', async () => {
+            // 在伺服器端撤銷 session，再清除本機資料
+            await authMessage('JYUT_AUTH_LOGOUT');
+            readAndRender();
           });
         }
       }
@@ -3602,35 +3611,9 @@ async function applyI18n(lang) {
     btn.disabled = true;
     btn.innerHTML = '<span>⏳ 正在同步…</span>';
     try {
-      const res = await fetch(`${OPT_BRIDGE_URL}/api/auth/session`);
-      if (!res.ok) throw new Error('無法獲取桌面端會話');
-      const data = await res.json();
-      if (!data.success || !data.session) throw new Error(data.error || '桌面端未提供有效會話');
-
-      const session = data.session;
-      chrome.storage.local.set({
-        supabase_auth_session: JSON.stringify({
-          access_token: session.access_token,
-          refresh_token: session.refresh_token,
-          expires_at: session.expires_at,
-          expires_in: session.expires_in,
-        }),
-        supabase_user: JSON.stringify(session.user),
-      });
-
-      // Also update jyut_auth_user
-      if (session.user?.email) {
-        const meta = session.user.user_metadata || {};
-        chrome.storage.local.set({
-          jyut_auth_user: JSON.stringify({
-            id: session.user.id,
-            email: session.user.email,
-            name: meta.full_name || meta.name || session.user.email.split('@')[0],
-            avatar: meta.avatar_url || '',
-            provider: session.user.app_metadata?.provider || 'supabase',
-          })
-        });
-      }
+      // 一次性交接：擴展取得自己的 session，不再複製桌面端的 refresh token
+      const result = await authMessage('JYUT_AUTH_PULL_DESKTOP');
+      if (!result.ok) throw new Error(DESKTOP_HANDOFF_ERRORS[result.error] || '同步失敗');
 
       // Show success
       document.getElementById('optLoginStepEmail').style.display = 'none';
@@ -3734,14 +3717,8 @@ async function applyI18n(lang) {
         });
       }
 
-      // Auto-push to desktop APP if running
-      try {
-        await fetch(`${OPT_BRIDGE_URL}/api/auth/push`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ refresh_token: data.refresh_token, access_token: data.access_token }),
-        });
-      } catch {}
+      // 桌面客戶端：background 偵測到新登入後會以一次性 token 提議 App 登入（App 端需確認），
+      // 不再把 refresh token 傳給 App。
 
       // Show success
       document.getElementById('optLoginStepOtp').style.display = 'none';
