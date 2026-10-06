@@ -2124,20 +2124,17 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       const message = `【單詞】：${currentWord || '未知'}\n【上下文】：${currentContextSentence || '未知'}\n\n【錯誤描述】：\n${userDesc || '未提供具體描述'}`;
       
       try {
-        const response = await fetch('https://jyut.hk/api/feedback', {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-            'Accept': 'application/json'
-          },
-          body: JSON.stringify({
+        // 由 background 代發：content script 的 fetch 帶的是網頁的 Origin，會被 jyut.hk 拒絕
+        const response = await chrome.runtime.sendMessage({
+          action: 'submitFeedback',
+          payload: {
             subject: subject,
             source: 'Jyutping Extension 劃詞報錯',
             message: message
-          })
+          }
         });
-
-        const result = await response.json();
+        if (!response) throw new Error('no response from background');
+        const result = response.result || {};
         
         if (response.ok && result.success) {
           // 發送成功

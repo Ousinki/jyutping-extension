@@ -2527,19 +2527,16 @@
 【錯誤描述】：
 ${userDesc || "未提供具體描述"}`;
         try {
-          const response = await fetch("https://jyut.hk/api/feedback", {
-            method: "POST",
-            headers: {
-              "Content-Type": "application/json",
-              "Accept": "application/json"
-            },
-            body: JSON.stringify({
+          const response = await chrome.runtime.sendMessage({
+            action: "submitFeedback",
+            payload: {
               subject,
               source: "Jyutping Extension 劃詞報錯",
               message
-            })
+            }
           });
-          const result = await response.json();
+          if (!response) throw new Error("no response from background");
+          const result = response.result || {};
           if (response.ok && result.success) {
             btn.textContent = pt("reportSent");
             btn.style.backgroundColor = "#4caf50";

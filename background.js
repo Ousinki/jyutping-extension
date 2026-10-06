@@ -33,6 +33,30 @@ chrome.storage.onChanged.addListener((changes, namespace) => {
   }
 });
 
+/**
+ * 代 content script 提交反饋。jyut.hk 只接受擴展本身（chrome-extension://）的 Origin，
+ * content script 直接 fetch 會帶上所在網頁的 Origin 而被拒絕。只轉發文字欄位。
+ */
+async function submitFeedback(payload) {
+  const text = (v, max) => (typeof v === 'string' ? v.slice(0, max) : '');
+  try {
+    const res = await fetch('https://jyut.hk/api/feedback', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({
+        subject: text(payload?.subject, 120),
+        source: text(payload?.source, 100),
+        message: text(payload?.message, 1850), // 加上主題後仍在網站 2000 字上限內
+        version: chrome.runtime.getManifest().version,
+      }),
+    });
+    const result = await res.json().catch(() => ({}));
+    return { ok: res.ok, status: res.status, result };
+  } catch (e) {
+    return { ok: false, status: 0, result: { success: false, message: String(e?.message || e) } };
+  }
+}
+
 function dlog(...args) {
   if (debugLogging || globalThis.__jyutpingDebug === true) console.log(...args);
 }
@@ -75,6 +99,9 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     handleAiTranslateParagraph(request, sender.tab.id);
   } else if (request.action === 'aiTranslateSentenceLang') {
     handleAiTranslateSentenceLang(request, sender.tab.id);
+  } else if (request.action === 'submitFeedback') {
+    submitFeedback(request.payload).then(sendResponse);
+    return true; // Keep channel open for async response
   } else if (request.action === 'translateYueDef') {
     handleTranslateYueDef(request, sendResponse);
     return true; // Keep channel open for async response
