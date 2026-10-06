@@ -258,6 +258,7 @@ export async function getWordbook() {
  * @param {string} [wordData.sourceUrl] - 來源網頁 URL
  * @param {string} [wordData.sourceTitle] - 來源網頁標題
  * @param {string} [wordData.folderId] - 所屬資料夾 ID
+ * @param {number} [wordData.entry_id] - 詞典條目數字 ID（用於與 APP 同步）
  * @returns {Promise<{success: boolean, isNew: boolean, entry: Object}>}
  */
 export async function addWord(wordData) {
@@ -299,7 +300,8 @@ export async function addWord(wordData) {
     sourceTitle: wordData.sourceTitle || '',
     tags: [],
     folderId: wordData.folderId || defaultFolderId || 'default',
-    notes: ''
+    notes: '',
+    entry_id: wordData.entry_id || null, // APP-compatible dictionary entry ID
   };
 
   // 新詞插入到頭部（最新的在前面）
@@ -307,6 +309,10 @@ export async function addWord(wordData) {
 
   return new Promise((resolve) => {
     chrome.storage.local.set({ [WORDBOOK_KEY]: wordbook }, () => {
+      // Push to cloud sync if available
+      if (typeof globalThis._wordbookSync !== 'undefined' && globalThis._wordbookSync) {
+        globalThis._wordbookSync.pushItem(entry).catch(e => console.warn('[Sync] Push failed:', e));
+      }
       resolve({ success: true, isNew: true, entry });
     });
   });

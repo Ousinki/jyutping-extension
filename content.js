@@ -622,7 +622,8 @@
       sourceTitle: wordData.sourceTitle || "",
       tags: [],
       folderId: wordData.folderId || defaultFolderId || "default",
-      notes: ""
+      notes: "",
+      entry_id: wordData.entry_id || null
     };
     wordbook.unshift(entry);
     return new Promise((resolve) => {
@@ -2309,7 +2310,8 @@
           yale: reading ? reading.yale || jyutpingToYale(reading.jyutping) : entry ? jyutpingToYale(entry.jyutping) : "",
           english: reading ? reading.english || [] : entry ? entry.english || [] : [],
           sourceUrl: window.location.href,
-          sourceTitle: document.title
+          sourceTitle: document.title,
+          entry_id: entry && entry.entries && entry.entries[0] ? entry.entries[0].id : null
         });
         updateBookmarkBtnState(true);
         if (result.isNew) {
@@ -5991,7 +5993,8 @@ ${userDesc || "未提供具體描述"}`;
             yale: reading ? reading.yale || jyutpingToYale(reading.jyutping) : entry ? jyutpingToYale(entry.jyutping) : "",
             english: reading ? reading.english || [] : entry ? entry.english || [] : [],
             sourceUrl: window.location.href,
-            sourceTitle: document.title
+            sourceTitle: document.title,
+            entry_id: entry && entry.entries && entry.entries[0] ? entry.entries[0].id : null
           }).then((result) => {
             if (result.isNew) {
               showToast(pt("wordbookSaved"), 1500, "success");

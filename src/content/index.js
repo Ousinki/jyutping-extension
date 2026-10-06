@@ -1858,7 +1858,8 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
         yale: reading ? (reading.yale || jyutpingToYale(reading.jyutping)) : (entry ? jyutpingToYale(entry.jyutping) : ''),
         english: reading ? (reading.english || []) : (entry ? (entry.english || []) : []),
         sourceUrl: window.location.href,
-        sourceTitle: document.title
+        sourceTitle: document.title,
+        entry_id: entry && entry.entries && entry.entries[0] ? entry.entries[0].id : null,
       });
 
       // 更新懸浮窗中的書籤按鈕狀態
@@ -6338,7 +6339,8 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
           yale: reading ? (reading.yale || jyutpingToYale(reading.jyutping)) : (entry ? jyutpingToYale(entry.jyutping) : ''),
           english: reading ? (reading.english || []) : (entry ? (entry.english || []) : []),
           sourceUrl: window.location.href,
-          sourceTitle: document.title
+          sourceTitle: document.title,
+          entry_id: entry && entry.entries && entry.entries[0] ? entry.entries[0].id : null,
         }).then(result => {
           if (result.isNew) {
             showToast(pt('wordbookSaved'), 1500, 'success');

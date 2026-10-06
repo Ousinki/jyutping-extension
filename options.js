@@ -177,6 +177,174 @@ async function applyI18n(lang) {
   const aiPromptInput = document.getElementById('aiPrompt');
   const testAiBtn = document.getElementById('testAiBtn');
 
+  // ── Supabase 雲端同步 AI 設定 ──────────────────────────────────────
+  const SYNC_SUPABASE_URL = 'https://gbgwypgyucttshxobyau.supabase.co';
+  const SYNC_SUPABASE_ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdiZ3d5cGd5dWN0dHNoeG9ieWF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzNzIwNjQsImV4cCI6MjEwNDk0ODA2NH0.2VcljL-INObbFc4zA1bBaRSHIywTlGb5Hve78cBozFQ';
+
+  /**
+   * Upsert a key-value pair to Supabase user_settings.
+   * Silently no-ops if the user is not logged in.
+   */
+  async function syncSettingToCloud(key, value) {
+    try {
+      const stored = await new Promise(r =>
+        chrome.storage.local.get(['supabase_auth_session'], res => r(res))
+      );
+      if (!stored.supabase_auth_session) return;
+      const session = JSON.parse(stored.supabase_auth_session);
+      const accessToken = session.access_token;
+      const userId = session.user?.id;
+      if (!accessToken || !userId) return;
+
+      const resp = await fetch(`${SYNC_SUPABASE_URL}/rest/v1/user_settings?on_conflict=owner_id,key`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SYNC_SUPABASE_ANON,
+          'Authorization': `Bearer ${accessToken}`,
+          'Prefer': 'resolution=merge-duplicates',
+        },
+        body: JSON.stringify({ owner_id: userId, key, value }),
+      });
+      if (resp.ok) {
+        console.debug('[sync] Synced', key, 'to cloud');
+      } else {
+        console.warn('[sync] syncSettingToCloud failed:', resp.status, await resp.text());
+      }
+    } catch (e) {
+      console.debug('[sync] syncSettingToCloud error:', e);
+    }
+  }
+
+  /**
+   * Push all locally configured translation/AI settings to Supabase cloud.
+   */
+  async function syncAllTranslationSettingsToCloud() {
+    try {
+      const stored = await new Promise(r =>
+        chrome.storage.local.get(['supabase_auth_session', 'aiEnabled', 'aiBaseUrl', 'aiApiKey', 'aiModel', 'aiPrompt'], res => r(res))
+      );
+      if (!stored.supabase_auth_session) return;
+      const session = JSON.parse(stored.supabase_auth_session);
+      const accessToken = session.access_token;
+      const userId = session.user?.id;
+      if (!accessToken || !userId) return;
+
+      const items = [];
+      const baseUrl = stored.aiBaseUrl || (aiBaseUrlInput ? aiBaseUrlInput.value.trim() : '');
+      const apiKey = stored.aiApiKey || (aiApiKeyInput ? aiApiKeyInput.value.trim() : '');
+      const model = stored.aiModel || (aiModelInput ? aiModelInput.value.trim() : '');
+      const prompt = stored.aiPrompt || (aiPromptInput ? aiPromptInput.value.trim() : '');
+      const isAi = stored.aiEnabled !== undefined ? stored.aiEnabled : (aiEnabledToggle ? aiEnabledToggle.checked : false);
+
+      if (isAi) items.push({ owner_id: userId, key: 'translate_engine', value: 'ai' });
+      if (baseUrl) items.push({ owner_id: userId, key: 'translate_ai_base_url', value: baseUrl });
+      if (apiKey) items.push({ owner_id: userId, key: 'translate_ai_api_key', value: apiKey });
+      if (model) items.push({ owner_id: userId, key: 'translate_ai_model', value: model });
+      if (prompt) items.push({ owner_id: userId, key: 'translate_ai_prompt', value: prompt });
+
+      if (items.length === 0) return;
+
+      const resp = await fetch(`${SYNC_SUPABASE_URL}/rest/v1/user_settings?on_conflict=owner_id,key`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'apikey': SYNC_SUPABASE_ANON,
+          'Authorization': `Bearer ${accessToken}`,
+          'Prefer': 'resolution=merge-duplicates',
+        },
+        body: JSON.stringify(items),
+      });
+      if (resp.ok) {
+        console.debug('[sync] Pushed', items.length, 'local settings to cloud');
+      } else {
+        console.warn('[sync] syncAllTranslationSettingsToCloud failed:', resp.status, await resp.text());
+      }
+    } catch (e) {
+      console.debug('[sync] syncAllTranslationSettingsToCloud error:', e);
+    }
+  }
+
+  /**
+   * Pull all translation settings from Supabase and apply to local storage.
+   * If local storage has settings that the cloud lacks or has blank, push local settings to cloud.
+   */
+  async function pullTranslationSettingsFromCloud() {
+    try {
+      const stored = await new Promise(r =>
+        chrome.storage.local.get(['supabase_auth_session', 'aiEnabled', 'aiBaseUrl', 'aiApiKey', 'aiModel', 'aiPrompt'], res => r(res))
+      );
+      if (!stored.supabase_auth_session) return;
+      const session = JSON.parse(stored.supabase_auth_session);
+      const accessToken = session.access_token;
+      if (!accessToken) return;
+
+      const resp = await fetch(
+        `${SYNC_SUPABASE_URL}/rest/v1/user_settings?select=key,value&key=in.(translate_engine,translate_ai_base_url,translate_ai_api_key,translate_ai_model,translate_ai_prompt)`,
+        {
+          headers: {
+            'apikey': SYNC_SUPABASE_ANON,
+            'Authorization': `Bearer ${accessToken}`,
+          },
+        }
+      );
+      if (!resp.ok) return;
+      const rows = await resp.json();
+
+      const cloudMap = {};
+      if (rows && rows.length) {
+        for (const row of rows) {
+          if (row.key && row.value && row.value.trim().length > 0) {
+            cloudMap[row.key] = row.value;
+          }
+        }
+      }
+
+      const keyMap = {
+        'translate_ai_base_url': 'aiBaseUrl',
+        'translate_ai_api_key': 'aiApiKey',
+        'translate_ai_model': 'aiModel',
+        'translate_ai_prompt': 'aiPrompt',
+      };
+
+      const updates = {};
+      for (const [cloudKey, localKey] of Object.entries(keyMap)) {
+        if (cloudMap[cloudKey]) {
+          updates[localKey] = cloudMap[cloudKey];
+        }
+      }
+      if (cloudMap['translate_engine'] === 'ai') {
+        updates.aiEnabled = true;
+      }
+
+      if (Object.keys(updates).length > 0) {
+        chrome.storage.local.set(updates);
+        // Update UI inputs
+        if (updates.aiBaseUrl && aiBaseUrlInput) aiBaseUrlInput.value = updates.aiBaseUrl;
+        if (updates.aiApiKey && aiApiKeyInput) aiApiKeyInput.value = updates.aiApiKey;
+        if (updates.aiModel && aiModelInput) aiModelInput.value = updates.aiModel;
+        if (updates.aiPrompt && aiPromptInput) aiPromptInput.value = updates.aiPrompt;
+        if (updates.aiEnabled !== undefined && aiEnabledToggle) {
+          aiEnabledToggle.checked = updates.aiEnabled;
+          aiSettings.style.display = updates.aiEnabled ? 'block' : 'none';
+        }
+        console.debug('[sync] Pulled', Object.keys(updates).length, 'settings from cloud');
+      }
+
+      // Reverse-sync: if local storage has an API key/config that cloud lacks or has blank, push to cloud!
+      const currentLocalKey = stored.aiApiKey || (aiApiKeyInput ? aiApiKeyInput.value.trim() : '');
+      const cloudHasKey = !!cloudMap['translate_ai_api_key'];
+      if (currentLocalKey && !cloudHasKey) {
+        console.debug('[sync] Local has API Key but cloud lacks it. Pushing local settings to cloud...');
+        await syncAllTranslationSettingsToCloud();
+      }
+    } catch (e) {
+      console.debug('[sync] pullTranslationSettingsFromCloud error:', e);
+    }
+  }
+
+  // Pull cloud settings on options page load
+  pullTranslationSettingsFromCloud();
 
   // 主題預覽配色數據 (與 content script 完全同步)
   const POPUP_THEMES = {
@@ -1976,6 +2144,7 @@ async function applyI18n(lang) {
     const aiEnabled = aiEnabledToggle.checked;
     chrome.storage.local.set({ aiEnabled });
     aiSettings.style.display = aiEnabled ? 'block' : 'none';
+    syncSettingToCloud('translate_engine', aiEnabled ? 'ai' : 'google');
     notifyContentScripts({ action: 'changeAiEnabled', aiEnabled });
   });
 
@@ -1983,6 +2152,7 @@ async function applyI18n(lang) {
   aiBaseUrlInput.addEventListener('change', () => {
     const url = aiBaseUrlInput.value.trim();
     chrome.storage.local.set({ aiBaseUrl: url });
+    syncSettingToCloud('translate_ai_base_url', url);
     notifyContentScripts({ action: 'changeAiBaseUrl', aiBaseUrl: url });
   });
 
@@ -1990,6 +2160,7 @@ async function applyI18n(lang) {
   aiApiKeyInput.addEventListener('change', () => {
     const key = aiApiKeyInput.value.trim();
     chrome.storage.local.set({ aiApiKey: key });
+    syncSettingToCloud('translate_ai_api_key', key);
     notifyContentScripts({ action: 'changeAiApiKey', aiApiKey: key });
   });
 
@@ -2015,6 +2186,7 @@ async function applyI18n(lang) {
   aiModelInput.addEventListener('change', () => {
     const model = aiModelInput.value.trim();
     chrome.storage.local.set({ aiModel: model });
+    syncSettingToCloud('translate_ai_model', model);
     notifyContentScripts({ action: 'changeAiModel', aiModel: model });
   });
 
@@ -2025,6 +2197,7 @@ async function applyI18n(lang) {
     aiPromptInput.addEventListener('change', () => {
       const prompt = aiPromptInput.value.trim();
       chrome.storage.local.set({ aiPrompt: prompt });
+      syncSettingToCloud('translate_ai_prompt', prompt);
       notifyContentScripts({ action: 'changeAiPrompt', aiPrompt: prompt });
     });
   }
@@ -3126,100 +3299,473 @@ async function applyI18n(lang) {
   function initOptionsAccount() {
     const badgeStatus = document.getElementById('optAccountBadgeStatus');
     const cardContent = document.getElementById('optAccountCardContent');
+    const BRIDGE_URL = 'http://127.0.0.1:18989';
+    let _extensionLoggedIn = false;
 
-    function renderAccountUI(user) {
-      // 1. Settings Card Content Status
+    /**
+     * Context-aware desktop indicator:
+     * - Ext logged in  + Desktop logged in    → Green "桌面客戶端已連接"
+     * - Ext logged in  + Desktop not logged in → Yellow "桌面客戶端運行中（未登入）"
+     * - Ext logged in  + Desktop not running   → Hidden
+     * - Ext logged out + Desktop logged in     → Blue "桌面客戶端已登入" + "一鍵同步登入"
+     * - Ext logged out + Desktop not logged in → Hidden
+     * - Ext logged out + Desktop not running   → Hidden
+     */
+    function updateDesktopIndicator() {
+      if (!cardContent) return;
+      let el = document.getElementById('optDesktopAppIndicator');
+      if (!el) {
+        el = document.createElement('div');
+        el.id = 'optDesktopAppIndicator';
+        el.style.cssText = 'margin-top: 12px; padding: 10px 14px; border-radius: 8px; font-size: 12px; display: none;';
+        cardContent.parentElement?.appendChild(el);
+      }
+
+      fetch(BRIDGE_URL + '/api/status', { signal: AbortSignal.timeout(1200) })
+        .then(r => r.ok ? r.json() : Promise.reject())
+        .then(data => {
+          if (_extensionLoggedIn) {
+            // ── Extension IS logged in ──
+            el.style.display = 'flex';
+            el.style.alignItems = 'center';
+            el.style.gap = '8px';
+            if (data.logged_in) {
+              el.style.background = 'rgba(34, 197, 94, 0.08)';
+              el.style.border = '1px solid rgba(34, 197, 94, 0.2)';
+              el.innerHTML = '<span style="font-size:14px">&#x1F4BB;</span><span style="color:#16a34a;font-weight:500">桌面客戶端已連接</span><span style="color:var(--text-muted);margin-left:auto">' + (data.user_email || '') + '</span>';
+            } else {
+              el.style.background = 'rgba(234, 179, 8, 0.08)';
+              el.style.border = '1px solid rgba(234, 179, 8, 0.2)';
+              el.innerHTML = '<span style="font-size:14px">&#x1F4BB;</span><span style="color:#ca8a04;font-weight:500">桌面客戶端運行中（未登入）</span>';
+            }
+          } else {
+            // ── Extension NOT logged in ──
+            if (data.logged_in) {
+              el.style.display = 'flex';
+              el.style.alignItems = 'center';
+              el.style.gap = '8px';
+              el.style.background = 'rgba(59, 130, 246, 0.06)';
+              el.style.border = '1px solid rgba(59, 130, 246, 0.2)';
+              var dn = data.user_name || data.user_email || '';
+              el.innerHTML = '<span style="font-size:14px">&#x1F4BB;</span><span style="color:#3b82f6;font-weight:500">桌面客戶端已登入</span><span style="color:var(--text-muted)">' + dn + '</span><button id="optSyncFromDesktopBtn" style="margin-left:auto;padding:5px 14px;border-radius:6px;background:#3b82f6;color:#fff;border:none;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap">一鍵同步登入</button>';
+              document.getElementById('optSyncFromDesktopBtn')?.addEventListener('click', function() { syncFromDesktop(); });
+            } else {
+              el.style.display = 'none';
+            }
+          }
+        })
+        .catch(function() {
+          if (_extensionLoggedIn) {
+            // APP not detected — simple gray text link, no box styling
+            el.style.display = 'block';
+            el.style.background = 'none';
+            el.style.border = 'none';
+            el.style.padding = '8px 0 0';
+            el.style.margin = '0';
+            el.style.borderRadius = '0';
+            el.innerHTML = '<a href="https://jyut.hk/download" target="_blank" style="color:var(--text-muted);font-size:12px;text-decoration:none;">安裝桌面客戶端，享受更完整的學習體驗 &#x2192;</a>';
+          } else {
+            el.style.display = 'none';
+          }
+        });
+    }
+
+    async function syncFromDesktop() {
+      var btn = document.getElementById('optSyncFromDesktopBtn');
+      if (btn) { btn.disabled = true; btn.textContent = '同步中...'; }
+      try {
+        var res = await fetch(BRIDGE_URL + '/api/auth/session');
+        if (!res.ok) throw new Error('無法取得桌面端會話');
+        var payload = await res.json();
+        if (!payload.success || !payload.session) throw new Error(payload.error || '桌面端未提供有效會話');
+        var session = payload.session;
+        var user = session.user || {};
+        var meta = user.user_metadata || {};
+        var appMeta = user.app_metadata || {};
+        chrome.storage.local.set({
+          supabase_auth_session: JSON.stringify({
+            access_token: session.access_token,
+            refresh_token: session.refresh_token,
+            expires_at: session.expires_at,
+            expires_in: session.expires_in,
+          }),
+          supabase_user: JSON.stringify(user),
+          jyut_auth_user: JSON.stringify({
+            id: user.id,
+            email: user.email,
+            name: meta.full_name || meta.name || (user.email ? user.email.split('@')[0] : ''),
+            avatar: meta.avatar_url || '',
+            provider: appMeta.provider || 'email',
+          }),
+        });
+      } catch (e) {
+        if (btn) { btn.disabled = false; btn.textContent = '同步失敗，重試'; btn.style.background = '#ef4444'; }
+      }
+    }
+
+    function renderAccountUI(user, hasSupabaseSession) {
+      _extensionLoggedIn = !!(user || hasSupabaseSession);
+
+      // Badge status
       if (badgeStatus) {
-        if (!user) {
+        if (_extensionLoggedIn) {
+          badgeStatus.textContent = '● 已連接';
+          badgeStatus.style.background = 'rgba(34, 197, 94, 0.15)';
+          badgeStatus.style.color = '#16a34a';
+        } else {
           badgeStatus.textContent = '未連接';
           badgeStatus.style.background = 'var(--bg-input)';
           badgeStatus.style.color = 'var(--text-muted)';
-        } else {
-          badgeStatus.textContent = '● 已連接雲端';
-          badgeStatus.style.background = 'rgba(34, 197, 94, 0.15)';
-          badgeStatus.style.color = '#16a34a';
         }
       }
 
       if (cardContent) {
-        if (!user) {
+        if (!user && !hasSupabaseSession) {
+          // ── Not logged in ──
           cardContent.innerHTML = `
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;">
               <div style="flex: 1; min-width: 240px;">
-                <div style="font-size: 14px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">尚未綁定 jyut.hk 官網帳號</div>
-                <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.5;">登入後可享受生詞本多端自動雲備份、歷史生詞同步等專屬服務。</div>
+                <div style="font-size: 14px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">尚未登入帳號</div>
+                <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.5;">登入後可享受生詞本多端自動雲備份、與桌面 APP 自動同步等專屬服務。</div>
               </div>
               <button id="optLoginBtn" style="display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px; border-radius: 8px; background: var(--primary); color: #fff; border: none; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; box-shadow: 0 2px 6px rgba(138, 28, 28, 0.2);">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path><polyline points="10 17 15 12 10 7"></polyline><line x1="15" y1="12" x2="3" y2="12"></line></svg>
-                <span>立即登入 / 註冊</span>
+                <span>立即登入</span>
               </button>
             </div>
           `;
-          const btn = document.getElementById('optLoginBtn');
-          if (btn) {
-            btn.onclick = () => chrome.tabs.create({ url: 'https://jyut.hk' });
-          }
+          document.getElementById('optLoginBtn')?.addEventListener('click', () => showOptLoginModal());
+
         } else {
-          const avatarHtml = user.avatar
-            ? `<img src="${user.avatar}" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; box-shadow: var(--shadow);" alt="${user.name}" />`
-            : `<div style="width: 44px; height: 44px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 18px; display: flex; align-items: center; justify-content: center; font-weight: bold; box-shadow: var(--shadow);">${(user.name || 'U').charAt(0).toUpperCase()}</div>`;
+          // ── Logged in (website SSO, Supabase, or both) ──
+          const displayUser = user || {};
+          const avatarHtml = displayUser.avatar
+            ? `<img src="${displayUser.avatar}" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; box-shadow: var(--shadow);" alt="${displayUser.name || '用戶'}" />`
+            : `<div style="width: 44px; height: 44px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 18px; display: flex; align-items: center; justify-content: center; font-weight: bold; box-shadow: var(--shadow);">${(displayUser.name || displayUser.email || 'U').charAt(0).toUpperCase()}</div>`;
 
           cardContent.innerHTML = `
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding: 8px 0;">
               <div style="display: flex; align-items: center; gap: 14px;">
                 ${avatarHtml}
                 <div>
-                  <div style="display: flex; align-items: center; gap: 8px;">
-                    <span style="font-size: 15px; font-weight: 700; color: var(--text-primary);">${user.name || '粵語學習者'}</span>
-                    <span style="font-size: 10px; padding: 1px 6px; border-radius: 4px; background: rgba(34, 197, 94, 0.12); color: #16a34a; font-weight: 600;">Google 帳號已綁定</span>
-                  </div>
-                  <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">${user.email || ''}</div>
+                  <span style="font-size: 15px; font-weight: 700; color: var(--text-primary);">${displayUser.name || (displayUser.email ? displayUser.email.split('@')[0] : '粵語學習者')}</span>
+                  <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">${displayUser.email || ''}</div>
                 </div>
               </div>
-              <div style="display: flex; align-items: center; gap: 10px;">
-                <button id="optGoProfileBtn" style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-input); color: var(--text-primary); font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.2s ease;">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>
-                  <span>前往官網個人中心</span>
-                </button>
-                <button id="optLogoutBtn" style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 6px; border: 1px solid rgba(239, 68, 68, 0.2); background: rgba(239, 68, 68, 0.08); color: #ef4444; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.2s ease;">
-                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-                  <span>退出登入</span>
-                </button>
-              </div>
+              <button id="optLogoutBtn" style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 6px; border: 1px solid rgba(239, 68, 68, 0.2); background: rgba(239, 68, 68, 0.08); color: #ef4444; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.2s ease;">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
+                <span>退出登入</span>
+              </button>
             </div>
           `;
-
-          const goBtn = document.getElementById('optGoProfileBtn');
-          if (goBtn) {
-            goBtn.onclick = () => chrome.tabs.create({ url: 'https://jyut.hk' });
-          }
-          const logoutBtn = document.getElementById('optLogoutBtn');
-          if (logoutBtn) {
-            logoutBtn.onclick = () => {
-              chrome.storage.local.remove(['jyut_auth_user'], () => {
-                renderAccountUI(null);
-              });
-            };
-          }
+          document.getElementById('optLogoutBtn')?.addEventListener('click', () => {
+            chrome.storage.local.remove(
+              ['jyut_auth_user', 'supabase_auth_session', 'supabase_user'],
+              () => readAndRender()
+            );
+          });
         }
       }
+
+      // Update desktop indicator
+      updateDesktopIndicator();
     }
 
-    // Initial read
-    chrome.storage.local.get(['jyut_auth_user'], (res) => {
-      renderAccountUI(res.jyut_auth_user || null);
-    });
+    function readAndRender() {
+      chrome.storage.local.get(['jyut_auth_user', 'supabase_auth_session', 'supabase_user'], (res) => {
+        let user = null;
+        if (res.jyut_auth_user) {
+          try {
+            user = typeof res.jyut_auth_user === 'string' ? JSON.parse(res.jyut_auth_user) : res.jyut_auth_user;
+          } catch (_) {
+            user = null;
+          }
+        }
+        if (!user && res.supabase_user) {
+          try {
+            const su = typeof res.supabase_user === 'string' ? JSON.parse(res.supabase_user) : res.supabase_user;
+            if (su && su.email) {
+              const meta = su.user_metadata || {};
+              const gId = su.identities?.find(i => i.provider === 'google');
+              const gMeta = gId?.identity_data || {};
+              user = {
+                id: su.id,
+                email: su.email,
+                name: meta.full_name || meta.name || gMeta.full_name || gMeta.name || su.email.split('@')[0],
+                avatar: meta.avatar_url || gMeta.avatar_url || '',
+                provider: su.app_metadata?.provider || gId?.provider || 'email',
+              };
+            }
+          } catch (_) {}
+        }
+        const hasSession = !!res.supabase_auth_session;
+        renderAccountUI(user, hasSession);
+      });
+    }
 
-    // Listen for storage changes
+    // Initial render
+    readAndRender();
+
+    // Re-render on storage changes (login/logout from other tabs or auth bridge)
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === 'local' && changes.jyut_auth_user) {
-        renderAccountUI(changes.jyut_auth_user.newValue || null);
+      if (area === 'local' && (changes.jyut_auth_user || changes.supabase_auth_session || changes.supabase_user || changes.desktop_bridge_synced_at)) {
+        readAndRender();
       }
     });
+
+    // Re-check when user returns to this tab
+    window.addEventListener('focus', () => readAndRender());
+    document.addEventListener('visibilitychange', () => {
+      if (!document.hidden) readAndRender();
+    });
+
+    // Periodic heartbeat (every 5s while page is visible)
+    setInterval(() => {
+      if (!document.hidden) updateDesktopIndicator();
+    }, 5000);
   }
 
   // Initialize account UI on options page
   initOptionsAccount();
+
+  // ==========================================
+  // Options Page: Inline OTP Login Flow
+  // ==========================================
+  const OPT_SUPABASE_URL = 'https://gbgwypgyucttshxobyau.supabase.co';
+  const OPT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdiZ3d5cGd5dWN0dHNoeG9ieWF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzNzIwNjQsImV4cCI6MjEwNDk0ODA2NH0.2VcljL-INObbFc4zA1bBaRSHIywTlGb5Hve78cBozFQ';
+  const OPT_BRIDGE_URL = 'http://127.0.0.1:18989';
+
+  let optPendingEmail = '';
+
+  function showOptLoginModal() {
+    const modal = document.getElementById('optLoginModal');
+    if (!modal) return;
+    modal.style.display = 'flex';
+
+    // Reset steps
+    const stepEmail = document.getElementById('optLoginStepEmail');
+    const stepOtp = document.getElementById('optLoginStepOtp');
+    const stepSuccess = document.getElementById('optLoginStepSuccess');
+    if (stepEmail) stepEmail.style.display = 'block';
+    if (stepOtp) stepOtp.style.display = 'none';
+    if (stepSuccess) stepSuccess.style.display = 'none';
+
+    const emailInput = document.getElementById('optLoginEmailInput');
+    const loginError = document.getElementById('optLoginError');
+    if (loginError) loginError.style.display = 'none';
+
+    // Pre-fill email from existing jyut_auth_user (e.g., Google SSO email)
+    chrome.storage.local.get(['jyut_auth_user'], (res) => {
+      let prefillEmail = '';
+      if (res.jyut_auth_user) {
+        try {
+          const u = typeof res.jyut_auth_user === 'string' ? JSON.parse(res.jyut_auth_user) : res.jyut_auth_user;
+          if (u?.email) prefillEmail = u.email;
+        } catch {}
+      }
+      if (emailInput) {
+        emailInput.value = prefillEmail;
+        emailInput.focus();
+      }
+    });
+
+    // Check for desktop app sync opportunity
+    const banner = document.getElementById('optDesktopSyncBanner');
+    fetch(`${OPT_BRIDGE_URL}/api/status`, { signal: AbortSignal.timeout(1200) })
+      .then(r => r.ok ? r.json() : Promise.reject())
+      .then(data => {
+        if (data.logged_in && data.user_email) {
+          const emailEl = document.getElementById('optDesktopSyncEmail');
+          if (emailEl) emailEl.textContent = `桌面端已登入：${data.user_email}`;
+          if (banner) banner.style.display = 'block';
+        } else {
+          if (banner) banner.style.display = 'none';
+        }
+      })
+      .catch(() => { if (banner) banner.style.display = 'none'; });
+  }
+
+  function hideOptLoginModal() {
+    const modal = document.getElementById('optLoginModal');
+    if (modal) modal.style.display = 'none';
+  }
+
+  // Close button
+  document.getElementById('optLoginCloseBtn')?.addEventListener('click', hideOptLoginModal);
+  document.getElementById('optLoginModal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'optLoginModal') hideOptLoginModal();
+  });
+
+  // One-click sync from desktop APP
+  document.getElementById('optBtnSyncFromApp')?.addEventListener('click', async function() {
+    const btn = this;
+    btn.disabled = true;
+    btn.innerHTML = '<span>⏳ 正在同步…</span>';
+    try {
+      const res = await fetch(`${OPT_BRIDGE_URL}/api/auth/session`);
+      if (!res.ok) throw new Error('無法獲取桌面端會話');
+      const data = await res.json();
+      if (!data.success || !data.session) throw new Error(data.error || '桌面端未提供有效會話');
+
+      const session = data.session;
+      chrome.storage.local.set({
+        supabase_auth_session: JSON.stringify({
+          access_token: session.access_token,
+          refresh_token: session.refresh_token,
+          expires_at: session.expires_at,
+          expires_in: session.expires_in,
+        }),
+        supabase_user: JSON.stringify(session.user),
+      });
+
+      // Also update jyut_auth_user
+      if (session.user?.email) {
+        const meta = session.user.user_metadata || {};
+        chrome.storage.local.set({
+          jyut_auth_user: JSON.stringify({
+            id: session.user.id,
+            email: session.user.email,
+            name: meta.full_name || meta.name || session.user.email.split('@')[0],
+            avatar: meta.avatar_url || '',
+            provider: session.user.app_metadata?.provider || 'supabase',
+          })
+        });
+      }
+
+      // Show success
+      document.getElementById('optLoginStepEmail').style.display = 'none';
+      document.getElementById('optDesktopSyncBanner').style.display = 'none';
+      document.getElementById('optLoginStepSuccess').style.display = 'block';
+      setTimeout(hideOptLoginModal, 1500);
+    } catch (e) {
+      alert('從桌面端同步失敗: ' + (e.message || e));
+    } finally {
+      btn.disabled = false;
+      btn.innerHTML = '<span>⚡ 一鍵同步登入</span>';
+    }
+  });
+
+  // Send OTP
+  document.getElementById('optLoginSendOtpBtn')?.addEventListener('click', async function() {
+    const emailInput = document.getElementById('optLoginEmailInput');
+    const loginError = document.getElementById('optLoginError');
+    const email = emailInput?.value.trim();
+    if (!email || !email.includes('@')) {
+      if (loginError) { loginError.textContent = '請輸入有效的電郵地址'; loginError.style.display = 'block'; }
+      return;
+    }
+    if (loginError) loginError.style.display = 'none';
+    this.disabled = true;
+    this.textContent = '發送中…';
+    try {
+      const res = await fetch(`${OPT_SUPABASE_URL}/auth/v1/otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': OPT_SUPABASE_ANON_KEY },
+        body: JSON.stringify({ email, create_user: true }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.msg || err.message || `Request failed: ${res.status}`);
+      }
+      optPendingEmail = email;
+      document.getElementById('optLoginEmailDisplay').textContent = email;
+      document.getElementById('optLoginStepEmail').style.display = 'none';
+      document.getElementById('optLoginStepOtp').style.display = 'block';
+      document.getElementById('optLoginOtpInput')?.focus();
+    } catch (e) {
+      if (loginError) { loginError.textContent = e.message; loginError.style.display = 'block'; }
+    } finally {
+      this.disabled = false;
+      this.textContent = '發送驗證碼';
+    }
+  });
+
+  // Enter key on email
+  document.getElementById('optLoginEmailInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') document.getElementById('optLoginSendOtpBtn')?.click();
+  });
+
+  // Verify OTP
+  document.getElementById('optLoginVerifyBtn')?.addEventListener('click', async function() {
+    const otpInput = document.getElementById('optLoginOtpInput');
+    const otpError = document.getElementById('optLoginOtpError');
+    const token = otpInput?.value.trim();
+    if (!token || token.length < 6) {
+      if (otpError) { otpError.textContent = '請輸入完整的驗證碼'; otpError.style.display = 'block'; }
+      return;
+    }
+    if (otpError) otpError.style.display = 'none';
+    this.disabled = true;
+    this.textContent = '驗證中…';
+    try {
+      const res = await fetch(`${OPT_SUPABASE_URL}/auth/v1/verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'apikey': OPT_SUPABASE_ANON_KEY },
+        body: JSON.stringify({ email: optPendingEmail, token, type: 'email' }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.msg || err.message || `Verification failed: ${res.status}`);
+      }
+      const data = await res.json();
+
+      // Persist Supabase session
+      chrome.storage.local.set({
+        supabase_auth_session: JSON.stringify({
+          access_token: data.access_token,
+          refresh_token: data.refresh_token,
+          expires_at: data.expires_at,
+          expires_in: data.expires_in,
+        }),
+        supabase_user: JSON.stringify(data.user),
+      });
+
+      // Also update jyut_auth_user for unified display
+      if (data.user?.email) {
+        const meta = data.user.user_metadata || {};
+        chrome.storage.local.set({
+          jyut_auth_user: JSON.stringify({
+            id: data.user.id,
+            email: data.user.email,
+            name: meta.full_name || meta.name || data.user.email.split('@')[0],
+            avatar: meta.avatar_url || '',
+            provider: data.user.app_metadata?.provider || 'email',
+          })
+        });
+      }
+
+      // Auto-push to desktop APP if running
+      try {
+        await fetch(`${OPT_BRIDGE_URL}/api/auth/push`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ refresh_token: data.refresh_token, access_token: data.access_token }),
+        });
+      } catch {}
+
+      // Show success
+      document.getElementById('optLoginStepOtp').style.display = 'none';
+      document.getElementById('optLoginStepSuccess').style.display = 'block';
+      setTimeout(hideOptLoginModal, 2000);
+    } catch (e) {
+      if (otpError) { otpError.textContent = e.message; otpError.style.display = 'block'; }
+    } finally {
+      this.disabled = false;
+      this.textContent = '驗證並登入';
+    }
+  });
+
+  // Enter key on OTP
+  document.getElementById('optLoginOtpInput')?.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') document.getElementById('optLoginVerifyBtn')?.click();
+  });
+
+  // Back button
+  document.getElementById('optLoginBackBtn')?.addEventListener('click', () => {
+    document.getElementById('optLoginStepOtp').style.display = 'none';
+    document.getElementById('optLoginStepEmail').style.display = 'block';
+    document.getElementById('optLoginEmailInput')?.focus();
+  });
 
   function handleHashScroll() {
     const hash = window.location.hash;

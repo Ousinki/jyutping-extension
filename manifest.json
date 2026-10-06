@@ -8,14 +8,18 @@
     "storage",
     "tts",
     "fontSettings",
-    "contextMenus"
+    "contextMenus",
+    "alarms",
+    "identity"
   ],
   "host_permissions": [
     "*://*.bing.com/*",
     "*://*.google.com/*",
     "https://*.jyut.hk/*",
     "https://jyut.hk/*",
-    "http://localhost:*/*"
+    "http://localhost:*/*",
+    "http://127.0.0.1:*/*",
+    "https://gbgwypgyucttshxobyau.supabase.co/*"
   ],
   "background": {
     "service_worker": "background.js",
@@ -27,6 +31,11 @@
       "js": ["content.js"],
       "run_at": "document_end",
       "all_frames": true
+    },
+    {
+      "matches": ["http://127.0.0.1:18989/auth/*"],
+      "js": ["auth-bridge-content.js"],
+      "run_at": "document_idle"
     }
   ],
   "web_accessible_resources": [
@@ -37,7 +46,9 @@
         "icon16.png",
         "icon_favicon.svg",
         "popup.css",
-        "audio/jyutping_female/*"
+        "audio/jyutping_female/*",
+        "assets/icon_with_bg.png",
+        "assets/app_logo.png"
       ],
       "matches": ["<all_urls>"]
     }

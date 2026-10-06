@@ -1302,3 +1302,114 @@ async function handleAiChatQuery(request, sendResponse) {
     sendResponse({ success: false, error: error.message });
   }
 }
+
+// ============================================================
+// Desktop App Bridge: Auto-Push Session
+// ============================================================
+// When the extension has a valid Supabase session and detects
+// the desktop APP is running but NOT logged in, it auto-pushes
+// the session so the APP can log in without user intervention.
+// ============================================================
+
+const BRIDGE_URL = 'http://127.0.0.1:18989';
+const BRIDGE_ALARM_NAME = 'desktop-bridge-sync';
+
+/**
+ * Check if the extension has a valid Supabase session stored.
+ * Returns the session object or null.
+ */
+async function getStoredSupabaseSession() {
+  return new Promise(resolve => {
+    chrome.storage.local.get(['supabase_auth_session', 'supabase_user'], res => {
+      try {
+        const session = res.supabase_auth_session
+          ? JSON.parse(res.supabase_auth_session)
+          : null;
+        if (session?.access_token && session?.refresh_token) {
+          resolve(session);
+        } else {
+          resolve(null);
+        }
+      } catch {
+        resolve(null);
+      }
+    });
+  });
+}
+
+/**
+ * Probe the desktop APP bridge and auto-push session if needed.
+ * - Only pushes if extension IS logged in AND APP is NOT logged in.
+ * - Silently no-ops if the APP isn't running or is already logged in.
+ */
+async function tryAutoSyncToDesktopApp() {
+  try {
+    const session = await getStoredSupabaseSession();
+    if (!session) return; // Extension not logged in, nothing to push
+
+    // Check if desktop APP is running and its login status
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2000);
+    const statusRes = await fetch(`${BRIDGE_URL}/api/status`, {
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+
+    if (!statusRes.ok) return;
+    const status = await statusRes.json();
+
+    if (status.logged_in) {
+      dlog('[Bridge Auto-Sync] APP already logged in, skipping');
+      return; // APP is already logged in, no action needed
+    }
+
+    // APP is running but NOT logged in — push our session
+    dlog('[Bridge Auto-Sync] APP detected but not logged in, pushing session...');
+    const pushRes = await fetch(`${BRIDGE_URL}/api/auth/push`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        refresh_token: session.refresh_token,
+        access_token: session.access_token,
+      }),
+    });
+
+    if (pushRes.ok) {
+      console.log('[Bridge Auto-Sync] ✅ Session pushed to desktop APP successfully');
+    } else {
+      console.warn('[Bridge Auto-Sync] Push failed:', pushRes.status);
+    }
+  } catch {
+    // APP not running or network error — silent no-op
+  }
+}
+
+// Trigger auto-sync on extension startup
+chrome.runtime.onStartup.addListener(() => {
+  dlog('[Bridge Auto-Sync] Extension startup, checking desktop APP...');
+  tryAutoSyncToDesktopApp();
+});
+
+// Also trigger on install/update
+chrome.runtime.onInstalled.addListener(() => {
+  // Set up periodic alarm (every 2 minutes) for ongoing sync detection
+  chrome.alarms.create(BRIDGE_ALARM_NAME, { periodInMinutes: 2 });
+  dlog('[Bridge Auto-Sync] Alarm created for periodic sync check');
+  tryAutoSyncToDesktopApp();
+});
+
+// Handle alarm fires
+chrome.alarms.onAlarm.addListener(alarm => {
+  if (alarm.name === BRIDGE_ALARM_NAME) {
+    tryAutoSyncToDesktopApp();
+  }
+});
+
+// Trigger immediately when the Supabase session changes in storage
+// (e.g., user just completed OTP login on the wordbook page)
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.supabase_auth_session) {
+    dlog('[Bridge Auto-Sync] Supabase session changed, checking desktop APP...');
+    setTimeout(() => tryAutoSyncToDesktopApp(), 500);
+  }
+});

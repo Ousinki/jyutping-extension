@@ -1,0 +1,119 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>JYUT.HK 登入驗證碼</title>
+  <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@700;900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body {
+      background-color: #f1f5f9;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang HK', 'PingFang TC', 'Noto Sans HK', 'Microsoft JhengHei', sans-serif;
+      padding: 24px 12px;
+      color: #1e293b;
+      -webkit-font-smoothing: antialiased;
+    }
+    @media only screen and (max-width: 620px) {
+      .email-card { width: 100% !important; border-radius: 12px !important; }
+      .email-body { padding: 24px 18px !important; }
+      .footer-cell { padding: 16px 18px !important; }
+    }
+  </style>
+</head>
+<body style="margin: 0; padding: 24px 12px; background-color: #f1f5f9; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang HK', 'PingFang TC', 'Noto Sans HK', 'Microsoft JhengHei', sans-serif; color: #1e293b;">
+
+  <!-- Outer wrapper table for email client compatibility -->
+  <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #f1f5f9;">
+    <tr>
+      <td align="center" style="padding: 0;">
+        <!-- Main Card (max 600px) -->
+        <table role="presentation" class="email-card" cellpadding="0" cellspacing="0" border="0" width="100%" style="max-width: 600px; background-color: #ffffff; border-radius: 16px; overflow: hidden; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.08); border: 1px solid #e2e8f0;">
+          
+          <!-- Header Banner (JYUT.HK 官方原版設計) -->
+          <tr>
+            <td style="padding: 0; background: linear-gradient(135deg, #8A1C1C 0%, #B42929 50%, #D83131 100%); background-color: #8A1C1C; text-align: center;">
+              <img src="https://jyut.hk/email-header.png" alt="JYUT.HK 粵語學習空間" width="600" style="display: block; width: 100%; max-width: 600px; height: auto; border: 0;" />
+            </td>
+          </tr>
+
+          <!-- Main Body -->
+          <tr>
+            <td class="email-body" style="padding: 34px 32px 28px;">
+              
+              <!-- Title & Greeting -->
+              <h1 style="margin: 0 0 12px; font-size: 21px; font-weight: 700; color: #0f172a; letter-spacing: -0.3px;">
+                您的登入驗證碼
+              </h1>
+              <p style="margin: 0 0 22px; font-size: 14px; line-height: 1.65; color: #475569;">
+                您正在嘗試登入 <strong>JYUT.HK</strong>（包含桌面端應用與瀏覽器擴展）。請在客戶端驗證界面中輸入以下 <strong>6 位數字驗證碼</strong>：
+              </p>
+
+              <!-- 6-Digit OTP Box (Card Display - 0 emoji) -->
+              <div style="background-color: #fdf2f2; border: 1.5px solid #fecaca; border-radius: 12px; padding: 22px 18px; text-align: center; margin: 18px 0 22px;">
+                <div style="font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 1.5px; color: #8A1C1C; margin-bottom: 8px;">
+                  VERIFICATION CODE
+                </div>
+                <!-- Prominent Code with Tabular Digits -->
+                <div style="font-family: 'SF Mono', Monaco, Menlo, 'Roboto Mono', Consolas, monospace; font-size: 38px; font-weight: 800; letter-spacing: 12px; color: #8A1C1C; text-indent: 12px; line-height: 1.2;">
+                  {{ .Token }}
+                </div>
+                <div style="font-size: 12px; color: #991b1b; margin-top: 10px; font-weight: 500;">
+                  有效時間為 10 分鐘，請勿向任何人洩漏
+                </div>
+              </div>
+
+              <!-- Direct Link Alternative Button -->
+              <div style="text-align: center; margin-bottom: 26px;">
+                <p style="font-size: 13px; color: #64748b; margin-bottom: 12px;">或者點擊下方按鈕在瀏覽器中快速確認：</p>
+                <a href="{{ .ConfirmationURL }}" target="_blank" style="display: inline-block; background: linear-gradient(135deg, #8A1C1C 0%, #B42929 100%); background-color: #8A1C1C; color: #ffffff; text-decoration: none; padding: 12px 30px; border-radius: 8px; font-weight: 600; font-size: 14px; box-shadow: 0 4px 12px rgba(138, 28, 28, 0.25); white-space: nowrap; word-break: keep-all;">
+                  點擊直接登入 →
+                </a>
+              </div>
+
+              <!-- Information & Security Callout (0 emoji) -->
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%" style="background-color: #f8fafc; border: 1px solid #e2e8f0; border-left: 4px solid #8A1C1C; border-radius: 0 8px 8px 0; font-size: 13px; color: #334155; line-height: 1.75; margin-bottom: 6px;">
+                <tr>
+                  <td style="padding: 14px 18px;">
+                    <div><span style="color: #64748b;">目標帳號：</span><span style="font-weight: 600; color: #0f172a;">{{ .Email }}</span></div>
+                    <div><span style="color: #64748b;">驗證場景：</span>桌面端客戶端 / Chrome 懸浮詞典</div>
+                    <div style="margin-top: 5px; color: #64748b; font-size: 12px; line-height: 1.5;">
+                      若非您本人申請登入，請直接忽略本郵件，您的帳號安全不會受到影響。
+                    </div>
+                  </td>
+                </tr>
+              </table>
+
+            </td>
+          </tr>
+
+          <!-- Dark Slate Footer (JYUT.HK 官方原版頁尾 - 防折行加固) -->
+          <tr>
+            <td class="footer-cell" style="background-color: #1e293b; padding: 18px 24px;">
+              <table role="presentation" cellpadding="0" cellspacing="0" border="0" width="100%">
+                <tr>
+                  <td style="vertical-align: middle; text-align: left;">
+                    <div style="color: rgba(255,255,255,0.7); font-size: 12px; line-height: 1.4;">
+                      此郵件由 <span style="font-family: 'Times New Roman', Georgia, serif; font-weight: 700; color: rgba(255,255,255,0.9);">JYUT</span><span style="font-family: 'Times New Roman', Georgia, serif; font-weight: 700; color: #F59E0B;">.HK</span> 認證系統發送
+                    </div>
+                    <div style="color: rgba(255,255,255,0.4); font-size: 11px; margin-top: 2px; line-height: 1.4;">
+                      粵語懸浮詞典 Jyutping Hover Dictionary
+                    </div>
+                  </td>
+                  <td style="text-align: right; vertical-align: middle; white-space: nowrap; width: 96px; padding-left: 12px;">
+                    <a href="https://jyut.hk" target="_blank" style="display: inline-block; background: rgba(255,255,255,0.12); color: #f1f5f9; font-size: 11.5px; padding: 6px 12px; border-radius: 6px; text-decoration: none; font-weight: 500; white-space: nowrap; word-break: keep-all;">
+                      前往官網 →
+                    </a>
+                  </td>
+                </tr>
+              </table>
+            </td>
+          </tr>
+
+        </table>
+      </td>
+    </tr>
+  </table>
+
+</body>
+</html>

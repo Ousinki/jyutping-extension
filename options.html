@@ -1378,6 +1378,77 @@
         </div>
       </div>
 
+      <!-- Inline OTP Login Modal for Options Page -->
+      <div id="optLoginModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.4); z-index:9999; display:none; align-items:center; justify-content:center;">
+        <div style="max-width:400px; width:90%; background:var(--card-bg, #fff); border-radius:14px; padding:28px 24px; box-shadow:0 20px 60px rgba(0,0,0,0.2); position:relative;">
+          <button id="optLoginCloseBtn" style="position:absolute; top:12px; right:14px; background:none; border:none; font-size:20px; cursor:pointer; color:var(--text-muted); line-height:1;">&times;</button>
+          <h3 style="margin:0 0 8px 0; font-size:18px; text-align:center; color:var(--text-primary);">登入帳號</h3>
+          <p style="color:var(--text-secondary); font-size:13px; margin-bottom:20px; text-align:center; line-height:1.5;">
+            使用電郵驗證碼登入，即可在插件與 APP 之間同步生詞本。
+          </p>
+
+          <!-- Desktop App Quick Sync Banner -->
+          <div id="optDesktopSyncBanner" style="display:none; margin-bottom:16px; padding:12px; background:rgba(138,28,28,0.06); border:1px solid rgba(138,28,28,0.2); border-radius:8px;">
+            <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
+              <span style="font-size:14px;">💻</span>
+              <span style="font-size:12px; font-weight:600; color:var(--text-primary);">已檢測到 JYUT.HK 桌面客戶端</span>
+            </div>
+            <p id="optDesktopSyncEmail" style="font-size:11px; color:var(--text-secondary); margin-bottom:8px;"></p>
+            <button id="optBtnSyncFromApp" style="width:100%; padding:9px; font-size:13px; font-weight:600; background:var(--primary, #8a1c1c); color:#fff; border:none; border-radius:6px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
+              <span>⚡ 一鍵同步登入</span>
+            </button>
+            <div style="display:flex; align-items:center; margin:14px 0 4px 0;">
+              <div style="flex:1; height:1px; background:var(--border, #e5e7eb);"></div>
+              <span style="padding:0 10px; font-size:10px; color:var(--text-muted);">或使用電郵驗證碼登入</span>
+              <div style="flex:1; height:1px; background:var(--border, #e5e7eb);"></div>
+            </div>
+          </div>
+
+          <!-- Step 1: Email -->
+          <div id="optLoginStepEmail">
+            <input type="email" id="optLoginEmailInput" placeholder="輸入電郵地址"
+              style="width:100%; padding:11px 14px; border:1px solid var(--border, #d1d5db); border-radius:8px;
+                     background:var(--bg-input, #f9fafb); color:var(--text-primary); font-size:14px;
+                     outline:none; box-sizing:border-box;" />
+            <p id="optLoginError" style="color:#ef4444; font-size:12px; margin-top:6px; display:none;"></p>
+            <button id="optLoginSendOtpBtn"
+              style="width:100%; margin-top:14px; padding:11px; font-size:14px; font-weight:600;
+                     background:var(--primary, #8a1c1c); color:#fff; border:none; border-radius:8px; cursor:pointer;">
+              發送驗證碼
+            </button>
+          </div>
+
+          <!-- Step 2: OTP -->
+          <div id="optLoginStepOtp" style="display:none;">
+            <p style="color:var(--text-secondary); font-size:13px; margin-bottom:14px; text-align:center;">
+              驗證碼已發送至 <strong id="optLoginEmailDisplay"></strong>
+            </p>
+            <input type="text" id="optLoginOtpInput" placeholder="輸入 6 位驗證碼" maxlength="6"
+              style="width:100%; padding:11px 14px; border:1px solid var(--border, #d1d5db); border-radius:8px;
+                     background:var(--bg-input, #f9fafb); color:var(--text-primary); font-size:16px;
+                     text-align:center; letter-spacing:8px; outline:none; box-sizing:border-box;" />
+            <p id="optLoginOtpError" style="color:#ef4444; font-size:12px; margin-top:6px; display:none;"></p>
+            <button id="optLoginVerifyBtn"
+              style="width:100%; margin-top:14px; padding:11px; font-size:14px; font-weight:600;
+                     background:var(--primary, #8a1c1c); color:#fff; border:none; border-radius:8px; cursor:pointer;">
+              驗證並登入
+            </button>
+            <button id="optLoginBackBtn"
+              style="width:100%; margin-top:8px; padding:8px; font-size:13px; color:var(--text-secondary);
+                     background:none; border:none; cursor:pointer;">
+              ← 返回修改電郵
+            </button>
+          </div>
+
+          <!-- Step 3: Success -->
+          <div id="optLoginStepSuccess" style="display:none; text-align:center; padding:20px 0;">
+            <div style="font-size:40px; margin-bottom:10px;">🎉</div>
+            <div style="font-size:16px; font-weight:600; color:var(--text-primary);">登入成功！</div>
+            <div style="font-size:13px; color:var(--text-secondary); margin-top:4px;">生詞本雲端同步已啟動</div>
+          </div>
+        </div>
+      </div>
+
       <!-- General Settings -->
       <div class="settings-card" id="sec-general">
         <div class="settings-section">

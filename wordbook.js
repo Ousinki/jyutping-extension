@@ -7733,53 +7733,775 @@ if (detailPaneElement) {
   }
 
   // ==========================================
-  // Single Sign-On (SSO) Account Sync Logic
+  // Supabase Account Sync & Login Logic
   // ==========================================
-  function initAuthBadge() {
+
+  const SUPABASE_URL = 'https://gbgwypgyucttshxobyau.supabase.co';
+  const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdiZ3d5cGd5dWN0dHNoeG9ieWF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzNzIwNjQsImV4cCI6MjEwNDk0ODA2NH0.2VcljL-INObbFc4zA1bBaRSHIywTlGb5Hve78cBozFQ';
+  const SUPABASE_AUTH_KEY = 'supabase_auth_session';
+  const SUPABASE_USER_KEY = 'supabase_user';
+
+  // Desktop App Loopback Bridge
+  const DESKTOP_BRIDGE_URL = 'http://127.0.0.1:18989';
+
+  async function checkDesktopApp(timeoutMs = 1500) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const res = await fetch(`${DESKTOP_BRIDGE_URL}/api/status`, {
+        method: 'GET',
+        headers: { 'Accept': 'application/json' },
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (!res.ok) return { isRunning: true, loggedIn: false };
+      const data = await res.json();
+      return {
+        isRunning: true,
+        loggedIn: !!data.logged_in,
+        userEmail: data.user_email || null,
+        userId: data.user_id || null,
+      };
+    } catch (e) {
+      clearTimeout(timer);
+      return { isRunning: false, loggedIn: false };
+    }
+  }
+
+  async function syncSessionFromDesktopApp() {
+    const res = await fetch(`${DESKTOP_BRIDGE_URL}/api/auth/session`, {
+      method: 'GET',
+      headers: { 'Accept': 'application/json' },
+    });
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      throw new Error(err.error || '無法從桌面端獲取登入會話');
+    }
+    const data = await res.json();
+    if (!data.success || !data.session) {
+      throw new Error(data.error || '桌面端未提供有效會話');
+    }
+    return data.session;
+  }
+
+  async function pushSessionToDesktopApp(session) {
+    if (!session?.refresh_token) return;
+    try {
+      await fetch(`${DESKTOP_BRIDGE_URL}/api/auth/push`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          refresh_token: session.refresh_token,
+          access_token: session.access_token,
+        }),
+      });
+    } catch (e) {
+      console.warn('[Bridge] Failed to push session to desktop app:', e);
+    }
+  }
+
+  let _supabaseSession = null;
+  let _supabaseUser = null;
+  let _syncPollTimer = null;
+
+  async function supabaseInit() {
+    return new Promise(resolve => {
+      chrome.storage.local.get([SUPABASE_AUTH_KEY, SUPABASE_USER_KEY], (res) => {
+        if (res[SUPABASE_AUTH_KEY]) {
+          try { _supabaseSession = JSON.parse(res[SUPABASE_AUTH_KEY]); } catch(e) {}
+        }
+        if (res[SUPABASE_USER_KEY]) {
+          try { _supabaseUser = JSON.parse(res[SUPABASE_USER_KEY]); } catch(e) {}
+        }
+        resolve();
+      });
+    });
+  }
+
+  function isSupabaseLoggedIn() {
+    if (!_supabaseSession || !_supabaseSession.access_token) return false;
+    if (_supabaseSession.expires_at) {
+      return Date.now() / 1000 < _supabaseSession.expires_at;
+    }
+    return true;
+  }
+
+  async function supabaseApiRequest(table, opts = {}) {
+    const { method = 'GET', body, query = {}, headers: extra = {} } = opts;
+    const url = new URL(`${SUPABASE_URL}/rest/v1/${table}`);
+    Object.entries(query).forEach(([k, v]) => url.searchParams.set(k, v));
+
+    const headers = {
+      'apikey': SUPABASE_ANON_KEY,
+      'Content-Type': 'application/json',
+      'Prefer': method === 'POST' ? 'return=representation,resolution=merge-duplicates' : 'return=minimal',
+      ...extra,
+    };
+    if (_supabaseSession?.access_token) {
+      headers['Authorization'] = `Bearer ${_supabaseSession.access_token}`;
+    }
+
+    const res = await fetch(url.toString(), {
+      method,
+      headers,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (!res.ok) {
+      const errText = await res.text();
+      throw new Error(`Supabase ${res.status}: ${errText}`);
+    }
+    const text = await res.text();
+    return text ? JSON.parse(text) : null;
+  }
+
+  // ---- Desktop Bridge Notification ----
+  function notifyDesktopBridge(action, payload) {
+    try {
+      if (action === 'push') {
+        fetch(`${DESKTOP_BRIDGE_URL}/api/wordbook/push`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload || {}),
+        }).catch(() => {});
+      } else if (action === 'sync') {
+        fetch(`${DESKTOP_BRIDGE_URL}/api/wordbook/sync`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: '{}',
+        }).catch(() => {});
+      }
+    } catch (_) {}
+  }
+
+  // ---- Sync engine (Supabase REST + Local Bridge) ----
+  async function syncPushItem(item) {
+    if (!isSupabaseLoggedIn()) return;
+    try {
+      await supabaseApiRequest('wordbook_items', {
+        method: 'POST',
+        body: {
+          owner_id: _supabaseUser.id,
+          folder_id: item.folderId || 'default',
+          entry_id: item.entry_id || null,
+          character: item.character,
+          simplified: item.simplified || item.character,
+          jyutping: item.jyutping || '',
+          yale: item.yale || '',
+          english: JSON.stringify(item.english || []),
+          notes: item.notes || '',
+          tags: JSON.stringify(item.tags || []),
+          source_url: item.sourceUrl || '',
+          source_title: item.sourceTitle || '',
+          created_at: item.timestamp ? new Date(item.timestamp).toISOString() : new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+          deleted_at: item.deletedAt ? new Date(item.deletedAt).toISOString() : null,
+        },
+        query: { on_conflict: 'owner_id,character' },
+      });
+      notifyDesktopBridge('push', item);
+    } catch (e) {
+      console.warn('[Sync] Push failed:', e);
+    }
+  }
+
+  async function syncPushFolders() {
+    if (!isSupabaseLoggedIn()) return;
+    try {
+      const localFolders = await getFolders();
+      if (!localFolders || localFolders.length === 0) return;
+      const batch = localFolders.map((f, idx) => ({
+        id: f.id,
+        owner_id: _supabaseUser.id,
+        name: f.name,
+        color: f.color || 'default',
+        sort_order: typeof f.sortOrder === 'number' ? f.sortOrder : idx,
+        is_default: !!f.isDefault,
+        created_at: f.createdAt ? new Date(f.createdAt).toISOString() : new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      }));
+      await supabaseApiRequest('wordbook_folders', {
+        method: 'POST',
+        body: batch,
+        query: { on_conflict: 'id' },
+      });
+    } catch (e) {
+      console.warn('[Sync] Push folders error:', e);
+    }
+  }
+
+  async function syncPullFolders() {
+    if (!isSupabaseLoggedIn()) return;
+    try {
+      const cloudFolders = await supabaseApiRequest('wordbook_folders', {
+        query: { owner_id: `eq.${_supabaseUser.id}`, select: '*' },
+      });
+      if (!cloudFolders || cloudFolders.length === 0) return;
+
+      const localFolders = await getFolders();
+      const localMap = new Map(localFolders.map(f => [f.id, f]));
+      let changed = false;
+
+      for (const cf of cloudFolders) {
+        const lf = localMap.get(cf.id);
+        if (!lf) {
+          localMap.set(cf.id, {
+            id: cf.id,
+            name: cf.name,
+            color: cf.color || 'default',
+            sortOrder: cf.sort_order ?? 0,
+            isDefault: !!cf.is_default,
+            createdAt: cf.created_at ? new Date(cf.created_at).getTime() : Date.now(),
+          });
+          changed = true;
+        } else {
+          const cloudUpdated = cf.updated_at ? new Date(cf.updated_at).getTime() : 0;
+          const localUpdated = lf.updatedAt || lf.createdAt || 0;
+          if (cloudUpdated > localUpdated) {
+            localMap.set(cf.id, {
+              ...lf,
+              name: cf.name,
+              color: cf.color || lf.color,
+              sortOrder: cf.sort_order ?? lf.sortOrder,
+              isDefault: !!cf.is_default,
+            });
+            changed = true;
+          }
+        }
+      }
+
+      if (changed) {
+        const merged = Array.from(localMap.values());
+        await saveFolders(merged);
+        if (typeof renderFolderSidebar === 'function') {
+          renderFolderSidebar();
+        }
+      }
+    } catch (e) {
+      console.warn('[Sync] Pull folders error:', e);
+    }
+  }
+
+  async function syncPullAll() {
+    if (!isSupabaseLoggedIn()) return;
+    try {
+      const cloudItems = await supabaseApiRequest('wordbook_items', {
+        query: { owner_id: `eq.${_supabaseUser.id}`, select: '*' },
+      });
+      if (!cloudItems || cloudItems.length === 0) return;
+
+      const localWordbook = await getWordbook();
+      const localMap = new Map(localWordbook.map(w => [w.character, w]));
+      let changed = false;
+
+      for (const ci of cloudItems) {
+        const local = localMap.get(ci.character);
+        if (!local) {
+          // New from cloud
+          let english = [];
+          try { english = typeof ci.english === 'string' ? JSON.parse(ci.english) : (ci.english || []); } catch(e) {}
+          let tags = [];
+          try { tags = typeof ci.tags === 'string' ? JSON.parse(ci.tags) : (ci.tags || []); } catch(e) {}
+          localMap.set(ci.character, {
+            id: ci.id || ('w_' + Date.now() + '_' + Math.random().toString(36).slice(2,6)),
+            character: ci.character,
+            simplified: ci.simplified || ci.character,
+            jyutping: ci.jyutping || '',
+            yale: ci.yale || '',
+            english,
+            timestamp: new Date(ci.created_at).getTime(),
+            sourceUrl: ci.source_url || '',
+            sourceTitle: ci.source_title || '',
+            tags,
+            folderId: ci.folder_id || 'default',
+            notes: ci.notes || '',
+            entry_id: ci.entry_id,
+            deletedAt: ci.deleted_at ? new Date(ci.deleted_at).getTime() : undefined,
+          });
+          changed = true;
+        } else {
+          const cloudUpdated = new Date(ci.updated_at).getTime();
+          if (cloudUpdated > (local.timestamp || 0)) {
+            let english = [];
+            try { english = typeof ci.english === 'string' ? JSON.parse(ci.english) : (ci.english || []); } catch(e) {}
+            let tags = [];
+            try { tags = typeof ci.tags === 'string' ? JSON.parse(ci.tags) : (ci.tags || []); } catch(e) {}
+            const merged = {
+              ...local,
+              folderId: ci.folder_id || local.folderId || 'default',
+              jyutping: ci.jyutping || local.jyutping,
+              yale: ci.yale || local.yale,
+              english: english.length > 0 ? english : local.english,
+              tags: tags.length > 0 ? tags : local.tags,
+              notes: ci.notes || local.notes,
+              entry_id: ci.entry_id || local.entry_id,
+              deletedAt: ci.deleted_at ? new Date(ci.deleted_at).getTime() : local.deletedAt,
+            };
+            localMap.set(ci.character, merged);
+            changed = true;
+          }
+        }
+      }
+
+      if (changed) {
+        const merged = Array.from(localMap.values());
+        await saveWordbook(merged);
+        renderWordList(merged);
+      }
+    } catch (e) {
+      console.warn('[Sync] Pull failed:', e);
+    }
+  }
+
+  async function syncPushAll() {
+    if (!isSupabaseLoggedIn()) return;
+    const localWordbook = await getWordbook();
+    if (localWordbook.length === 0) return;
+
+    const BATCH = 50;
+    for (let i = 0; i < localWordbook.length; i += BATCH) {
+      const batch = localWordbook.slice(i, i + BATCH).map(item => ({
+        owner_id: _supabaseUser.id,
+        folder_id: item.folderId || 'default',
+        entry_id: item.entry_id || null,
+        character: item.character,
+        simplified: item.simplified || item.character,
+        jyutping: item.jyutping || '',
+        yale: item.yale || '',
+        english: JSON.stringify(item.english || []),
+        notes: item.notes || '',
+        tags: JSON.stringify(item.tags || []),
+        source_url: item.sourceUrl || '',
+        source_title: item.sourceTitle || '',
+        created_at: item.timestamp ? new Date(item.timestamp).toISOString() : new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+        deleted_at: item.deletedAt ? new Date(item.deletedAt).toISOString() : null,
+      }));
+      try {
+        await supabaseApiRequest('wordbook_items', {
+          method: 'POST', body: batch, query: { on_conflict: 'owner_id,character' },
+        });
+      } catch (e) {
+        console.warn('[Sync] Batch push error:', e);
+      }
+    }
+    console.log(`[Sync] Pushed ${localWordbook.length} items`);
+  }
+
+  async function syncAll() {
+    if (!isSupabaseLoggedIn()) return;
+    await syncPushFolders();
+    await syncPullFolders();
+    await syncPushAll();
+    await syncPullAll();
+    notifyDesktopBridge('sync', {});
+  }
+
+  function startSyncPolling() {
+    if (_syncPollTimer) clearInterval(_syncPollTimer);
+    _syncPollTimer = setInterval(() => {
+      if (isSupabaseLoggedIn()) syncAll();
+    }, 30000);
+  }
+
+  // Expose sync push for addWord hook and external caller
+  globalThis._wordbookSync = { pushItem: syncPushItem, syncAll: syncAll };
+
+  // ---- Login modal controller ----
+  function initLoginModal() {
+    const modal = document.getElementById('loginModal');
+    const stepEmail = document.getElementById('loginStepEmail');
+    const stepOtp = document.getElementById('loginStepOtp');
+    const stepSuccess = document.getElementById('loginStepSuccess');
+    const emailInput = document.getElementById('loginEmailInput');
+    const otpInput = document.getElementById('loginOtpInput');
+    const emailDisplay = document.getElementById('loginEmailDisplay');
+    const loginError = document.getElementById('loginError');
+    const otpError = document.getElementById('loginOtpError');
+    const sendOtpBtn = document.getElementById('loginSendOtpBtn');
+    const verifyOtpBtn = document.getElementById('loginVerifyOtpBtn');
+    const backBtn = document.getElementById('loginBackBtn');
+    const closeBtn = document.getElementById('loginCloseBtn');
+
+    const desktopBanner = document.getElementById('desktopAppSyncBanner');
+    const desktopEmail = document.getElementById('desktopAppEmail');
+    const syncFromAppBtn = document.getElementById('btnSyncFromDesktopApp');
+    const googleLoginBtn = document.getElementById('loginGoogleBtn');
+
+    if (!modal) return;
+
+    // Google One-Click Login
+    if (googleLoginBtn) {
+      googleLoginBtn.addEventListener('click', async () => {
+        googleLoginBtn.disabled = true;
+        loginError.style.display = 'none';
+
+        try {
+          const redirectUrl = chrome.identity?.getRedirectURL ? chrome.identity.getRedirectURL() : '';
+          if (chrome.identity && chrome.identity.launchWebAuthFlow && redirectUrl) {
+            const authUrl = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectUrl)}`;
+            chrome.identity.launchWebAuthFlow({
+              url: authUrl,
+              interactive: true
+            }, async (callbackUrl) => {
+              googleLoginBtn.disabled = false;
+              if (chrome.runtime.lastError || !callbackUrl) {
+                const errMsg = chrome.runtime.lastError?.message;
+                if (errMsg && !errMsg.includes('cancel') && !errMsg.includes('closed')) {
+                  loginError.textContent = errMsg;
+                  loginError.style.display = 'block';
+                }
+                return;
+              }
+              try {
+                const hash = callbackUrl.split('#')[1];
+                if (!hash) throw new Error('未收到登入授權回應');
+                const params = new URLSearchParams(hash);
+                const accessToken = params.get('access_token');
+                const refreshToken = params.get('refresh_token');
+                const expiresIn = parseInt(params.get('expires_in') || '3600', 10);
+                if (!accessToken || !refreshToken) throw new Error('授權憑證無效');
+
+                const userRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
+                  headers: { 'Authorization': `Bearer ${accessToken}`, 'apikey': SUPABASE_ANON_KEY }
+                });
+                const user = await userRes.json();
+
+                _supabaseSession = {
+                  access_token: accessToken,
+                  refresh_token: refreshToken,
+                  expires_at: Math.floor(Date.now() / 1000) + expiresIn,
+                  expires_in: expiresIn,
+                };
+                _supabaseUser = user;
+
+                chrome.storage.local.set({
+                  [SUPABASE_AUTH_KEY]: JSON.stringify(_supabaseSession),
+                  [SUPABASE_USER_KEY]: JSON.stringify(_supabaseUser),
+                  jyut_auth_user: JSON.stringify({
+                    id: user.id,
+                    email: user.email,
+                    name: user.user_metadata?.full_name || user.user_metadata?.name || user.email.split('@')[0],
+                    avatar: user.user_metadata?.avatar_url || '',
+                    provider: 'google',
+                  }),
+                });
+
+                pushSessionToDesktopApp(_supabaseSession);
+                stepEmail.style.display = 'none';
+                stepSuccess.style.display = 'block';
+                renderAuthBadge();
+                syncAll();
+                startSyncPolling();
+                setTimeout(hideModal, 1500);
+              } catch (err) {
+                loginError.textContent = err.message || '登入失敗';
+                loginError.style.display = 'block';
+              }
+            });
+          } else {
+            const bridgeAuthUrl = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(DESKTOP_BRIDGE_URL + '/auth/verify')}`;
+            window.open(bridgeAuthUrl, '_blank');
+            googleLoginBtn.disabled = false;
+          }
+        } catch (e) {
+          googleLoginBtn.disabled = false;
+          loginError.textContent = e.message || 'Google 登入出錯';
+          loginError.style.display = 'block';
+        }
+      });
+    }
+
+    let pendingEmail = '';
+
+    function showModal() {
+      modal.style.display = 'flex';
+      stepEmail.style.display = 'block';
+      stepOtp.style.display = 'none';
+      stepSuccess.style.display = 'none';
+      loginError.style.display = 'none';
+      otpError.style.display = 'none';
+      emailInput.value = '';
+      otpInput.value = '';
+
+      // Check if desktop app is logged in
+      checkDesktopApp(1000).then(status => {
+        if (status.isRunning && status.loggedIn && status.userEmail) {
+          if (desktopEmail) desktopEmail.textContent = `桌面端已登入：${status.userEmail}`;
+          if (desktopBanner) desktopBanner.style.display = 'block';
+        } else {
+          if (desktopBanner) desktopBanner.style.display = 'none';
+        }
+      });
+
+      emailInput.focus();
+    }
+
+    function hideModal() {
+      modal.style.display = 'none';
+    }
+
+    // One-click sync from desktop app
+    if (syncFromAppBtn) {
+      syncFromAppBtn.addEventListener('click', async () => {
+        syncFromAppBtn.disabled = true;
+        syncFromAppBtn.innerHTML = '<span>⏳ 正在同步桌面端會話…</span>';
+        try {
+          const session = await syncSessionFromDesktopApp();
+          _supabaseSession = {
+            access_token: session.access_token,
+            refresh_token: session.refresh_token,
+            expires_at: session.expires_at,
+            expires_in: session.expires_in,
+          };
+          _supabaseUser = session.user;
+
+          chrome.storage.local.set({
+            [SUPABASE_AUTH_KEY]: JSON.stringify(_supabaseSession),
+            [SUPABASE_USER_KEY]: JSON.stringify(_supabaseUser),
+          });
+
+          // Also update jyut_auth_user so the Options page stays in sync
+          // (previously this was only set by the website SSO bridge)
+          if (_supabaseUser?.email) {
+            const unifiedUser = {
+              id: _supabaseUser.id,
+              email: _supabaseUser.email,
+              name: _supabaseUser.user_metadata?.name || _supabaseUser.email.split('@')[0],
+              avatar: _supabaseUser.user_metadata?.avatar_url || '',
+              provider: 'supabase',
+            };
+            chrome.storage.local.set({ jyut_auth_user: JSON.stringify(unifiedUser) });
+          }
+
+          if (desktopBanner) desktopBanner.style.display = 'none';
+          stepEmail.style.display = 'none';
+          stepOtp.style.display = 'none';
+          stepSuccess.style.display = 'block';
+
+          renderAuthBadge();
+          syncAll();
+          startSyncPolling();
+
+          setTimeout(hideModal, 1500);
+        } catch (e) {
+          alert('從桌面端同步登入失敗: ' + (e.message || e));
+        } finally {
+          syncFromAppBtn.disabled = false;
+          syncFromAppBtn.innerHTML = '<span>⚡ 一鍵同步登入</span>';
+        }
+      });
+    }
+
+    // Send OTP
+    sendOtpBtn.addEventListener('click', async () => {
+      const email = emailInput.value.trim();
+      if (!email || !email.includes('@')) {
+        loginError.textContent = '請輸入有效的電郵地址';
+        loginError.style.display = 'block';
+        return;
+      }
+      loginError.style.display = 'none';
+      sendOtpBtn.disabled = true;
+      sendOtpBtn.textContent = '發送中…';
+
+      try {
+        const res = await fetch(`${SUPABASE_URL}/auth/v1/otp`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY },
+          body: JSON.stringify({ email, create_user: true }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.msg || err.message || `Request failed: ${res.status}`);
+        }
+        pendingEmail = email;
+        emailDisplay.textContent = email;
+        stepEmail.style.display = 'none';
+        stepOtp.style.display = 'block';
+        otpInput.focus();
+      } catch (e) {
+        loginError.textContent = e.message;
+        loginError.style.display = 'block';
+      } finally {
+        sendOtpBtn.disabled = false;
+        sendOtpBtn.textContent = '發送驗證碼';
+      }
+    });
+
+    emailInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendOtpBtn.click();
+    });
+
+    // Verify OTP
+    verifyOtpBtn.addEventListener('click', async () => {
+      const token = otpInput.value.trim();
+      if (!token || token.length < 6) {
+        otpError.textContent = '請輸入完整的驗證碼';
+        otpError.style.display = 'block';
+        return;
+      }
+      otpError.style.display = 'none';
+      verifyOtpBtn.disabled = true;
+      verifyOtpBtn.textContent = '驗證中…';
+
+      try {
+        const res = await fetch(`${SUPABASE_URL}/auth/v1/verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'apikey': SUPABASE_ANON_KEY },
+          body: JSON.stringify({ email: pendingEmail, token, type: 'email' }),
+        });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          throw new Error(err.msg || err.message || `Verification failed: ${res.status}`);
+        }
+        const data = await res.json();
+        _supabaseSession = {
+          access_token: data.access_token,
+          refresh_token: data.refresh_token,
+          expires_at: data.expires_at,
+          expires_in: data.expires_in,
+        };
+        _supabaseUser = data.user;
+
+        // Persist
+        chrome.storage.local.set({
+          [SUPABASE_AUTH_KEY]: JSON.stringify(_supabaseSession),
+          [SUPABASE_USER_KEY]: JSON.stringify(_supabaseUser),
+        });
+
+        // Also update jyut_auth_user so the Options page stays in sync
+        if (_supabaseUser?.email) {
+          const unifiedUser = {
+            id: _supabaseUser.id,
+            email: _supabaseUser.email,
+            name: _supabaseUser.user_metadata?.name || _supabaseUser.email.split('@')[0],
+            avatar: _supabaseUser.user_metadata?.avatar_url || '',
+            provider: 'supabase',
+          };
+          chrome.storage.local.set({ jyut_auth_user: JSON.stringify(unifiedUser) });
+        }
+
+        // Automatically push session to desktop app if running
+        pushSessionToDesktopApp(_supabaseSession);
+
+        stepOtp.style.display = 'none';
+        stepSuccess.style.display = 'block';
+
+        // Update auth badge
+        renderAuthBadge();
+
+        // Start sync
+        syncAll();
+        startSyncPolling();
+
+        // Auto-close after 2s
+        setTimeout(hideModal, 2000);
+      } catch (e) {
+        otpError.textContent = e.message;
+        otpError.style.display = 'block';
+      } finally {
+        verifyOtpBtn.disabled = false;
+        verifyOtpBtn.textContent = '驗證並登入';
+      }
+    });
+
+    otpInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') verifyOtpBtn.click();
+    });
+
+    backBtn.addEventListener('click', () => {
+      stepOtp.style.display = 'none';
+      stepEmail.style.display = 'block';
+      emailInput.focus();
+    });
+
+    closeBtn.addEventListener('click', hideModal);
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal) hideModal();
+    });
+
+    return { show: showModal, hide: hideModal };
+  }
+
+  // ---- Auth badge ----
+  let _loginModalApi = null;
+
+  function renderAuthBadge() {
     const badgeEl = document.getElementById('headerAuthBadge');
     if (!badgeEl) return;
 
-    function renderAuth(user) {
-      if (!user) {
+    if (!isSupabaseLoggedIn()) {
+      // Check if website SSO user exists (Google OAuth from jyut.hk)
+      chrome.storage.local.get(['jyut_auth_user'], (res) => {
+        if (res.jyut_auth_user) {
+          try {
+            const ssoUser = typeof res.jyut_auth_user === 'string' ? JSON.parse(res.jyut_auth_user) : res.jyut_auth_user;
+            if (ssoUser?.name || ssoUser?.email) {
+              const initial = (ssoUser.name || ssoUser.email || 'U').charAt(0).toUpperCase();
+              badgeEl.style.display = 'inline-flex';
+              badgeEl.innerHTML = `
+                <div class="header-auth-initial">${escapeHtml(initial)}</div>
+                <span>${escapeHtml(ssoUser.name || ssoUser.email)}</span>
+              `;
+              badgeEl.title = `已登入: ${ssoUser.email || ''}`;
+              badgeEl.style.border = '';
+              badgeEl.style.background = '';
+              badgeEl.onclick = () => {
+                if (confirm('確定要登出嗎？')) {
+                  chrome.storage.local.remove(['jyut_auth_user', 'supabase_auth_session', 'supabase_user']);
+                  renderAuthBadge();
+                }
+              };
+              return;
+            }
+          } catch {}
+        }
+
+        // No login at all — show login button
         badgeEl.style.display = 'inline-flex';
         badgeEl.innerHTML = `
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary);">
             <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
             <circle cx="12" cy="7" r="4"></circle>
           </svg>
-          <span>登入官網帳號</span>
+          <span>登入同步</span>
         `;
-        badgeEl.title = '前往 jyut.hk 登入帳號以啟用同步';
+        badgeEl.title = '登入帳號以在插件與 APP 之間同步生詞本';
+        badgeEl.style.border = '';
+        badgeEl.style.background = '';
         badgeEl.onclick = () => {
-          chrome.tabs.create({ url: 'https://jyut.hk' });
+          if (_loginModalApi) _loginModalApi.show();
         };
-      } else {
-        badgeEl.style.display = 'inline-flex';
-        const avatarHtml = user.avatar
-          ? `<img src="${escapeHtml(user.avatar)}" class="header-auth-avatar" alt="${escapeHtml(user.name)}" />`
-          : `<div class="header-auth-initial">${escapeHtml(user.name ? user.name.charAt(0).toUpperCase() : 'U')}</div>`;
 
-        badgeEl.innerHTML = `
-          ${avatarHtml}
-          <span>${escapeHtml(user.name || user.email || '學員')}</span>
-          <span class="header-auth-status"><span class="header-auth-dot"></span>已連接</span>
-        `;
-        badgeEl.title = `已登入: ${user.email || user.name} (點擊前往官網)`;
-        badgeEl.onclick = () => {
-          chrome.tabs.create({ url: 'https://jyut.hk' });
-        };
-      }
+        // Background check for desktop app
+        checkDesktopApp(800).then(appStatus => {
+          if (appStatus.isRunning && appStatus.loggedIn && !isSupabaseLoggedIn()) {
+            badgeEl.innerHTML = `
+              <span style="font-size: 13px;">💻</span>
+              <span style="font-weight: 600; color: var(--primary);">同步桌面端</span>
+            `;
+            badgeEl.title = `檢測到桌面端已登入 (${appStatus.userEmail})，點擊一鍵同步！`;
+            badgeEl.style.border = '1px solid rgba(138, 28, 28, 0.4)';
+            badgeEl.style.background = 'rgba(138, 28, 28, 0.08)';
+          }
+        });
+      });
+    } else {
+      // Logged in — hide badge, sync runs silently in background
+      badgeEl.style.display = 'none';
     }
+  }
 
-    // 1. Initial read
-    chrome.storage.local.get(['jyut_auth_user'], (res) => {
-      renderAuth(res.jyut_auth_user || null);
-    });
-
-    // 2. Listen for storage changes
-    chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === 'local' && changes.jyut_auth_user) {
-        renderAuth(changes.jyut_auth_user.newValue || null);
+  function initAuthBadge() {
+    _loginModalApi = initLoginModal();
+    supabaseInit().then(() => {
+      renderAuthBadge();
+      // If already logged in, start sync
+      if (isSupabaseLoggedIn()) {
+        globalThis._wordbookSync = { pushItem: syncPushItem, syncAll: syncAll };
+        startSyncPolling();
+        // Pull latest on page load
+        syncAll();
       }
     });
   }
