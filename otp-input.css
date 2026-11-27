@@ -1,0 +1,76 @@
+/* 分格驗證碼輸入（otp-input.js），設定頁與生詞本共用。顏色沿用頁面的 --primary / --border / --bg-* 變數。 */
+.jyut-otp {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.jyut-otp-box {
+  box-sizing: border-box;
+  flex: 0 1 48px;
+  min-width: 0;
+  width: 48px;
+  height: 56px;
+  padding: 0;
+  margin: 0;
+  border: 1px solid var(--border, #e2e8f0);
+  border-radius: 10px;
+  background: var(--bg-input, #f1f5f9);
+  color: var(--text-primary, #1e293b);
+  font-family: inherit;
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  caret-color: var(--primary, #8a1c1c);
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease, background-color 0.15s ease;
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.jyut-otp-box.is-filled {
+  background: var(--bg-card, #ffffff);
+  border-color: color-mix(in srgb, var(--primary, #8a1c1c) 40%, var(--border, #e2e8f0));
+}
+
+.jyut-otp-box:focus {
+  background: var(--bg-card, #ffffff);
+  border-color: var(--primary, #8a1c1c);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary, #8a1c1c) 18%, transparent);
+}
+
+.jyut-otp.is-invalid .jyut-otp-box {
+  border-color: #ef4444;
+}
+
+.jyut-otp.is-invalid .jyut-otp-box:focus {
+  box-shadow: 0 0 0 3px rgba(239, 68, 68, 0.2);
+}
+
+.jyut-otp.is-invalid {
+  animation: jyut-otp-shake 0.3s ease;
+}
+
+.jyut-otp.is-disabled .jyut-otp-box {
+  opacity: 0.6;
+  cursor: progress;
+}
+
+@keyframes jyut-otp-shake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jyut-otp.is-invalid { animation: none; }
+  .jyut-otp-box { transition: none; }
+}
+
+@media (max-width: 380px) {
+  .jyut-otp { gap: 6px; }
+  .jyut-otp-box { height: 50px; font-size: 20px; border-radius: 8px; }
+}

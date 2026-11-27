@@ -112,19 +112,49 @@
     if (detailEl) detailEl.textContent = text;
   }
 
+  /** 桌面 App 開啟本頁時附上的一次性 state（?state=…）；先存起來並從網址移除，Google 轉回來時仍可取用 */
+  const STATE_KEY = 'jyut_bridge_state';
+  (function captureState() {
+    try {
+      const url = new URL(window.location.href);
+      const state = url.searchParams.get('state');
+      if (state && /^[A-Za-z0-9_-]{16,128}$/.test(state)) sessionStorage.setItem(STATE_KEY, state);
+      if (state) {
+        url.searchParams.delete('state');
+        history.replaceState(null, '', url.pathname + url.search + url.hash);
+      }
+    } catch (_) {}
+  })();
+
   /**
-   * Push a Supabase session to the bridge server.
+   * 把本頁剛建立的登入交給桌面 App：
+   *  1. 用這個 session 的 access token 向 session-handoff 取得一次性 token_hash；
+   *  2. 只把 token_hash（連同 App 給的 state）送到橋接，App 換取自己的 session 並請使用者確認；
+   *  3. 撤銷本頁的 session。refresh token 從頭到尾不離開這個頁面，也不再寫入擴展。
    */
-  async function pushSessionToBridge(session) {
+  async function handOffToDesktop(session) {
+    const handoff = await fetch(`${SUPABASE_URL}/functions/v1/session-handoff`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${session.access_token}` },
+      body: JSON.stringify({ target: 'desktop' }),
+    });
+    const data = handoff.ok ? await handoff.json() : null;
+    if (!data?.token_hash) throw new Error('無法建立登入交接，請稍後重試');
+    let state = '';
+    try { state = sessionStorage.getItem(STATE_KEY) || ''; } catch (_) {}
     const res = await fetch(`${BRIDGE_URL}/api/auth/push`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        refresh_token: session.refresh_token,
-        access_token: session.access_token,
-      }),
+      body: JSON.stringify({ token_hash: data.token_hash, state }),
     });
-    if (!res.ok) throw new Error(`Push failed: ${res.status}`);
+    try { sessionStorage.removeItem(STATE_KEY); } catch (_) {}
+    // 本頁的 session 已完成任務：在伺服器端撤銷
+    fetch(`${SUPABASE_URL}/auth/v1/logout?scope=local`, {
+      method: 'POST',
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${session.access_token}` },
+    }).catch(() => {});
+    if (res.status === 403) throw new Error('這個登入頁已過期，請回到桌面客戶端重新點擊登入');
+    if (!res.ok) throw new Error(`桌面客戶端沒有接受登入（${res.status}）`);
   }
 
   /** 帳號操作交給 background */
@@ -138,14 +168,9 @@
     return String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
   }
 
-  /**
-   * 本頁剛建立的 session 交給桌面 App（App 會顯示確認對話框）；
-   * 擴展另以一次性交接換取自己的 session，不與 App 共用 refresh token。
-   */
+  /** 本頁剛建立的 session 交給桌面 App（App 會顯示確認對話框）。擴展本身不在這個頁面登入。 */
   async function persistAndPush(data) {
-    await pushSessionToBridge(data);
-    await authMessage('JYUT_AUTH_ADOPT', { access_token: data.access_token });
-    await new Promise((r) => chrome.storage.local.set({ desktop_bridge_synced_at: Date.now() }, r));
+    await handOffToDesktop(data);
   }
 
   /**
@@ -381,6 +406,8 @@
   const hash = window.location.hash;
   if (hash && hash.includes('access_token=')) {
     const params = new URLSearchParams(hash.substring(1));
+    // 立刻把 token 從網址列與瀏覽記錄中移除
+    try { history.replaceState(null, '', window.location.pathname + window.location.search); } catch (_) {}
     const accessToken = params.get('access_token');
     const refreshToken = params.get('refresh_token');
     const expiresIn = parseInt(params.get('expires_in') || '3600', 10);
@@ -424,23 +451,51 @@
 
   // 2. Check storage for existing Supabase session or Jyut user
   chrome.storage.local.get(['supabase_auth_session', 'jyut_auth_user'], async (res) => {
-    // Case A: 擴展已登入 → 以一次性 token 提議桌面 App 登入（App 端確認），不傳送擴展的 refresh token
+    // Case A: 擴展已登入 → 由使用者點擊後，才以一次性 token 請桌面 App 登入（需已配對，App 端另需確認）。
+    // 不再一打開頁面就自動傳送：任何網頁都能開啟這個網址。
     if (res.supabase_auth_session) {
-      setStatus('loading', '正在同步至桌面端…');
-      const result = await authMessage('JYUT_AUTH_OFFER_DESKTOP', { force: true });
-      if (result.ok) {
-        setStatus('success', '請在桌面客戶端確認');
-        setDetail('請回到桌面客戶端確認登入，此頁面將自動關閉。');
-        setTimeout(() => window.close(), 2500);
-        return;
+      let who = '';
+      try {
+        const u = typeof res.jyut_auth_user === 'string' ? JSON.parse(res.jyut_auth_user) : res.jyut_auth_user;
+        who = u?.email || '';
+      } catch {}
+      setStatus('ready', '瀏覽器擴展已登入');
+      setDetail(who ? `可以讓桌面客戶端以 ${who} 登入。` : '可以讓桌面客戶端以擴展的帳號登入。');
+      if (actionArea) {
+        actionArea.innerHTML = `
+          <div style="display:flex;flex-direction:column;gap:10px;margin-top:10px;">
+            <button id="bridge-offer-btn" style="width:100%;padding:12px 18px;border-radius:12px;background:#8A1C1C;color:#fff;border:none;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;">以擴展的帳號登入桌面客戶端</button>
+            <button id="bridge-other-btn" style="width:100%;padding:8px;border-radius:8px;background:none;border:1px solid #e2e8f0;color:#64748b;font-size:13px;cursor:pointer;font-family:inherit;">使用其他帳號</button>
+          </div>`;
+        document.getElementById('bridge-other-btn')?.addEventListener('click', (e) => {
+          if (e.isTrusted) showLoginOptions(who);
+        });
+        document.getElementById('bridge-offer-btn')?.addEventListener('click', async (e) => {
+          if (!e.isTrusted) return; // 只接受使用者真正的點擊，頁面腳本模擬的點擊無效
+          setStatus('loading', '正在聯絡桌面客戶端…');
+          const result = await authMessage('JYUT_AUTH_OFFER_DESKTOP');
+          if (result.ok) {
+            setStatus('success', '請在桌面客戶端確認');
+            setDetail('請回到桌面客戶端確認登入，此頁面將自動關閉。');
+            actionArea.innerHTML = '';
+            setTimeout(() => window.close(), 2500);
+            return;
+          }
+          if (result.error === 'desktop_not_paired' || result.error === 'desktop_untrusted' || result.error === 'desktop_pairing_not_started') {
+            setStatus('error', '尚未與桌面客戶端配對');
+            setDetail('為了確保登入資料只交給你的 JYUT.HK 桌面客戶端，請先在擴展設定頁輸入客戶端顯示的配對碼。');
+            actionArea.innerHTML = '<button id="bridge-open-options" style="width:100%;margin-top:10px;padding:11px;border-radius:10px;background:#8A1C1C;color:#fff;border:none;font-size:14px;font-weight:600;cursor:pointer;font-family:inherit;">開啟擴展設定頁配對</button>';
+            document.getElementById('bridge-open-options')?.addEventListener('click', (ev) => {
+              if (ev.isTrusted) authMessage('JYUT_OPEN_OPTIONS');
+            });
+            return;
+          }
+          setStatus('error', '未能完成');
+          setDetail(result.error === 'desktop_confirmation_pending' ? '桌面客戶端正在等待你確認上一個登入請求。' : '請改用下方的方式登入。');
+          showLoginOptions(who);
+        });
       }
-      if (result.error === 'desktop_app_signed_in') {
-        setStatus('success', '桌面客戶端已登入');
-        setDetail('此頁面將自動關閉。');
-        setTimeout(() => window.close(), 2000);
-        return;
-      }
-      // 其他錯誤（例如擴展的 session 已失效）：改為顯示登入選項
+      return;
     }
 
     // Case B: No active session → show Google login button
