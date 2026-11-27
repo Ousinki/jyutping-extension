@@ -1,0 +1,621 @@
+/* 「最新功能」介紹頁（whats-new.html）
+ * 與 JYUT.HK 一致的克制編輯風格：香港紅點綴、系統字體、留白充足。
+ * 主題由 theme-init.js / whats-new.js 依擴展保存的 uiTheme 設定 data-theme。 */
+
+:root {
+  --primary: #8a1c1c;
+  --primary-hover: #a32222;
+  --primary-light: #b42929;
+  --on-primary: #ffffff;
+  --bg-page: #faf9f7;
+  --bg-card: #ffffff;
+  --bg-soft: #f3f1ee;
+  --bg-input: #f3f1ee;
+  --text-primary: #1c1a1a;
+  --text-secondary: #5c5757;
+  --text-muted: #8f8888;
+  --border: #e7e3de;
+  --icon-shadow: 0 18px 40px -12px rgba(138, 28, 28, 0.45), 0 4px 12px rgba(0, 0, 0, 0.08);
+  --radius: 16px;
+  --font: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang HK", "PingFang TC", "PingFang SC",
+    "Hiragino Sans", "Apple SD Gothic Neo", "Noto Sans HK", "Noto Sans CJK TC", "Microsoft JhengHei",
+    "Malgun Gothic", sans-serif;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --primary: #e05353;
+  --primary-hover: #ea6a6a;
+  --primary-light: #f87171;
+  --on-primary: #ffffff;
+  --bg-page: #121214;
+  --bg-card: #1c1b1e;
+  --bg-soft: #232226;
+  --bg-input: #262529;
+  --text-primary: #f3f2f5;
+  --text-secondary: #b5b2ba;
+  --text-muted: #7f7c85;
+  --border: #322f36;
+  --icon-shadow: 0 18px 44px -12px rgba(224, 83, 83, 0.35), 0 4px 14px rgba(0, 0, 0, 0.5);
+  color-scheme: dark;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  background: var(--bg-page);
+}
+
+body {
+  font-family: var(--font);
+  background: var(--bg-page);
+  color: var(--text-primary);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+}
+
+/* ── 頂欄 ─────────────────────────────── */
+.topbar {
+  border-bottom: 1px solid var(--border);
+}
+
+.topbar-inner {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 14px 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 15px;
+}
+
+.brand-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 7px;
+}
+
+.topbar-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex: none;
+}
+
+/* 語言選單：沿用設定頁（options.html）的 custom-select 樣式，面板右對齊於觸發鈕下方 */
+.custom-select-wrapper {
+  position: relative;
+  display: inline-block;
+  user-select: none;
+}
+
+.custom-select-wrapper.open {
+  z-index: 50;
+}
+
+.custom-select-trigger {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 34px;
+  padding: 6px 10px 6px 12px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  background: var(--bg-input);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.custom-select-trigger:hover {
+  border-color: var(--primary-light);
+}
+
+:root[data-theme="dark"] .custom-select-trigger:hover {
+  border-color: var(--primary);
+}
+
+/* 不用刺眼的外框：鍵盤聚焦與展開時都用設定頁同款的柔和光暈 */
+.custom-select-trigger:focus {
+  outline: none;
+}
+
+.custom-select-trigger:focus-visible,
+.custom-select-wrapper.open .custom-select-trigger {
+  border-color: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+}
+
+.custom-select-globe {
+  color: var(--text-secondary);
+  flex: none;
+}
+
+.custom-select-label {
+  white-space: nowrap;
+}
+
+.custom-select-arrow {
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  transition: transform 0.2s ease;
+}
+
+.custom-select-wrapper.open .custom-select-arrow {
+  transform: rotate(180deg);
+}
+
+.custom-select-panel {
+  list-style: none;
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  left: auto;
+  min-width: 100%;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 32px));
+  max-height: 260px;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(-6px);
+  transition: opacity 0.2s cubic-bezier(0.16, 1, 0.3, 1), transform 0.2s cubic-bezier(0.16, 1, 0.3, 1),
+    visibility 0.2s;
+}
+
+:root[data-theme="dark"] .custom-select-panel {
+  box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.5);
+}
+
+.custom-select-panel:focus {
+  outline: none;
+}
+
+.custom-select-wrapper.open .custom-select-panel {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+
+.custom-select-item {
+  position: relative;
+  padding: 8px 14px 8px 32px;
+  border-radius: 6px;
+  font-size: 14px;
+  color: var(--text-primary);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease;
+}
+
+.custom-select-item:hover,
+.custom-select-item.active {
+  background: var(--bg-input);
+}
+
+.custom-select-item.selected {
+  background: color-mix(in srgb, var(--primary) 10%, transparent);
+  color: var(--primary);
+  font-weight: 500;
+}
+
+:root[data-theme="dark"] .custom-select-item.selected {
+  background: color-mix(in srgb, var(--primary) 20%, transparent);
+  color: var(--primary-light);
+}
+
+.custom-select-item.selected.active,
+.custom-select-item.selected:hover {
+  background: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+
+:root[data-theme="dark"] .custom-select-item.selected.active,
+:root[data-theme="dark"] .custom-select-item.selected:hover {
+  background: color-mix(in srgb, var(--primary) 28%, transparent);
+}
+
+.custom-select-item.selected::before {
+  content: "";
+  position: absolute;
+  left: 10px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 14px;
+  background-color: var(--primary);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'%3E%3C/polyline%3E%3C/svg%3E") no-repeat center / contain;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='20 6 9 17 4 12'%3E%3C/polyline%3E%3C/svg%3E") no-repeat center / contain;
+}
+
+:root[data-theme="dark"] .custom-select-item.selected::before {
+  background-color: var(--primary-light);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .custom-select-panel,
+  .custom-select-arrow {
+    transition: none;
+  }
+}
+
+.version-pill {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--primary);
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  padding: 3px 10px;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+}
+
+/* ── 版面 ─────────────────────────────── */
+.page {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 0 24px 56px;
+}
+
+.eyebrow {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--primary);
+  margin-bottom: 12px;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 22px;
+  border-radius: 10px;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 160ms ease, border-color 160ms ease, transform 160ms ease;
+}
+
+.btn:focus-visible,
+.footer-links a:focus-visible,
+.brand:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 3px;
+}
+
+.btn-primary {
+  background: var(--primary);
+  color: var(--on-primary);
+}
+
+.btn-primary:hover {
+  background: var(--primary-hover);
+  transform: translateY(-1px);
+}
+
+.btn-secondary {
+  border: 1px solid var(--primary);
+  color: var(--primary);
+  background: transparent;
+}
+
+.btn-secondary:hover {
+  background: color-mix(in srgb, var(--primary) 8%, transparent);
+}
+
+/* ── Hero ─────────────────────────────── */
+.hero {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 56px;
+  padding: 72px 0 64px;
+  border-bottom: 1px solid var(--border);
+}
+
+.hero-title {
+  font-size: clamp(40px, 6vw, 64px);
+  line-height: 1.08;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin-bottom: 20px;
+}
+
+.hero-tagline {
+  font-size: clamp(17px, 2vw, 20px);
+  color: var(--text-secondary);
+  max-width: 34em;
+  margin-bottom: 32px;
+}
+
+.hero-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 14px 20px;
+}
+
+.hero-note {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+.app-icon-frame {
+  width: 208px;
+  height: 208px;
+  border-radius: 22.5%;
+  overflow: hidden;
+  box-shadow: var(--icon-shadow);
+}
+
+.app-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+/* ── 區塊 ─────────────────────────────── */
+.section {
+  padding: 56px 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.section-label {
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  margin-bottom: 24px;
+}
+
+.section-title {
+  font-size: clamp(26px, 3.2vw, 34px);
+  line-height: 1.2;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  margin-bottom: 14px;
+}
+
+.section-body {
+  font-size: 16px;
+  color: var(--text-secondary);
+  max-width: 36em;
+  margin-bottom: 24px;
+}
+
+/* iOS 功能格 */
+.feature-grid {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 16px;
+}
+
+.feature {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 20px 18px;
+}
+
+.feature-icon {
+  width: 24px;
+  height: 24px;
+  color: var(--primary);
+  margin-bottom: 14px;
+}
+
+.feature h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+
+.feature p {
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+/* 同步 */
+.sync {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 56px;
+}
+
+.sync-visual {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 28px 32px;
+  background: var(--bg-soft);
+  border-radius: var(--radius);
+}
+
+.sync-node {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  min-width: 84px;
+  text-align: center;
+}
+
+.sync-node img {
+  width: 56px;
+  height: 56px;
+  border-radius: 13px;
+}
+
+.sync-node .sync-app-icon {
+  border-radius: 22.5%;
+}
+
+.sync-arrows {
+  width: 64px;
+  height: 32px;
+  color: var(--primary);
+  flex: none;
+}
+
+/* 體驗打磨 */
+.polish-list {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 32px;
+}
+
+.polish-list li {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+}
+
+.polish-icon {
+  width: 28px;
+  height: 28px;
+  flex: none;
+  color: var(--primary);
+  margin-top: 2px;
+}
+
+.polish-list h3 {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 4px;
+}
+
+.polish-list p {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+/* 底部 */
+.footer {
+  padding-top: 40px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+}
+
+.footer-links a {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--primary);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 4px;
+}
+
+.footer-links a:hover {
+  text-decoration-thickness: 2px;
+}
+
+.footer-note {
+  font-size: 13px;
+  color: var(--text-muted);
+}
+
+/* ── 響應式 ─────────────────────────────── */
+@media (max-width: 960px) {
+  .feature-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 760px) {
+  .hero,
+  .sync {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+
+  .hero {
+    padding: 48px 0 44px;
+  }
+
+  .hero-visual {
+    order: -1;
+  }
+
+  .app-icon-frame {
+    width: 128px;
+    height: 128px;
+  }
+
+  .feature-grid,
+  .polish-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .sync-visual {
+    justify-content: center;
+  }
+}
+
+@media (max-width: 560px) {
+  .version-pill {
+    display: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .topbar-inner,
+  .page {
+    padding-left: 16px;
+    padding-right: 16px;
+  }
+
+  .feature-grid,
+  .polish-list {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .btn {
+    transition: none;
+  }
+  .btn-primary:hover {
+    transform: none;
+  }
+}

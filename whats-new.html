@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-HK">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>粵語懸浮詞典 v1.6.0 最新功能</title>
+    <script src="theme-init.js"></script>
+    <link rel="icon" type="image/svg+xml" href="icon_favicon.svg" />
+    <link rel="stylesheet" href="whats-new.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <a class="brand" href="options.html">
+          <img src="icon.svg" alt="" class="brand-icon" />
+          <span class="brand-name" data-i18n="optTitle">粵語懸浮詞典</span>
+        </a>
+        <div class="topbar-actions">
+          <span class="version-pill"><span data-i18n="wnWhatsNew">最新功能</span> · <span class="js-version">v1.6.0</span></span>
+          <div class="custom-select-wrapper lang-switcher" id="langSwitcher">
+            <button type="button" class="custom-select-trigger" id="langTrigger" aria-haspopup="listbox" aria-expanded="false" aria-controls="langPanel" aria-label="Language / 語言">
+              <svg class="custom-select-globe" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              <span class="custom-select-label" id="langLabel">繁體中文</span>
+              <span class="custom-select-arrow" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg></span>
+            </button>
+            <ul class="custom-select-panel" id="langPanel" role="listbox" aria-label="Language / 語言" tabindex="-1">
+              <li class="custom-select-item selected" role="option" id="langOpt-zh-HK" data-value="zh-HK" lang="zh-Hant" aria-selected="true">繁體中文</li>
+              <li class="custom-select-item" role="option" id="langOpt-zh-CN" data-value="zh-CN" lang="zh-Hans" aria-selected="false">简体中文</li>
+              <li class="custom-select-item" role="option" id="langOpt-en" data-value="en" lang="en" aria-selected="false">English</li>
+              <li class="custom-select-item" role="option" id="langOpt-ja" data-value="ja" lang="ja" aria-selected="false">日本語</li>
+              <li class="custom-select-item" role="option" id="langOpt-ko" data-value="ko" lang="ko" aria-selected="false">한국어</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <main class="page">
+      <!-- Hero：iOS App 發佈 -->
+      <section class="hero" aria-labelledby="heroTitle">
+        <div class="hero-copy">
+          <p class="eyebrow" data-i18n="wnHeroEyebrow">全新登場 · iPhone App</p>
+          <h1 id="heroTitle" class="hero-title" data-i18n="wnAppName">JHK 粵語詞典</h1>
+          <p class="hero-tagline" data-i18n="wnHeroTagline">把粵語詞典帶上 iPhone。離線查詞、聽發音、用字卡溫習，隨時隨地學粵語。</p>
+          <div class="hero-actions">
+            <a class="btn btn-primary" href="https://jyut.hk/#ios" target="_blank" rel="noopener noreferrer">
+              <span data-i18n="wnHeroCta">了解更多及下載</span>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7"/><path d="M8 7h9v9"/></svg>
+            </a>
+            <span class="hero-note" data-i18n="wnHeroNote">適用於 iPhone · 截圖與下載見 jyut.hk</span>
+          </div>
+        </div>
+        <div class="hero-visual">
+          <div class="app-icon-frame">
+            <img src="assets/app-icon-ios.png" alt="JHK 粵語詞典 App icon" class="app-icon js-app-icon-alt" width="512" height="512" />
+          </div>
+        </div>
+      </section>
+
+      <!-- iOS App 功能 -->
+      <section class="section" aria-labelledby="featTitle">
+        <h2 id="featTitle" class="section-label" data-i18n="wnFeaturesTitle">在 iPhone 上，你可以</h2>
+        <ul class="feature-grid">
+          <li class="feature">
+            <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+            <h3 data-i18n="wnFeat1Title">離線詞典</h3>
+            <p data-i18n="wnFeat1Desc">詞庫存在手機上，沒有網絡、不用帳戶也能查詞。</p>
+          </li>
+          <li class="feature">
+            <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
+            <h3 data-i18n="wnFeat2Title">粵語發音</h3>
+            <p data-i18n="wnFeat2Desc">單字讀音離線即聽，詞語和例句連線朗讀。</p>
+          </li>
+          <li class="feature">
+            <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="6" width="14" height="14" rx="2"/><path d="M7 2h12a2 2 0 0 1 2 2v12"/></svg>
+            <h3 data-i18n="wnFeat3Title">字卡與聆聽模式</h3>
+            <p data-i18n="wnFeat3Desc">用字卡複習生詞本，或開聆聽模式邊聽邊溫。</p>
+          </li>
+          <li class="feature">
+            <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+            <h3 data-i18n="wnFeat4Title">手寫與相機查詞</h3>
+            <p data-i18n="wnFeat4Desc">不懂拼音也能手寫查字，或用相機、相片掃描文字。</p>
+          </li>
+          <li class="feature">
+            <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            <h3 data-i18n="wnFeat5Title">主畫面小工具</h3>
+            <p data-i18n="wnFeat5Desc">不開 App 也能溫習生詞、查看背詞進度。</p>
+          </li>
+        </ul>
+      </section>
+
+      <!-- 生詞本同步 -->
+      <section class="section sync" aria-labelledby="syncTitle">
+        <div class="sync-copy">
+          <p class="eyebrow" data-i18n="wnSyncEyebrow">擴展更新 · 可選</p>
+          <h2 id="syncTitle" class="section-title" data-i18n="wnSyncTitle">生詞本，與 iPhone 同步</h2>
+          <p class="section-body" data-i18n="wnSyncBody">以電郵驗證碼或 Google 登入後，瀏覽器裡的生詞本會自動與 iPhone 上的 JHK 粵語詞典，以及你其他已登入的瀏覽器同步。登入完全可選——不登入，一切照常在本機運作。</p>
+          <a class="btn btn-secondary" href="options.html#sec-account">
+            <span data-i18n="wnSyncCta">登入並開啟同步</span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+          </a>
+        </div>
+        <div class="sync-visual" aria-hidden="true">
+          <div class="sync-node">
+            <img src="icon.svg" alt="" />
+            <span data-i18n="wnSyncNodeExtension">瀏覽器擴展</span>
+          </div>
+          <svg class="sync-arrows" viewBox="0 0 64 32" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 11h50"/><path d="m50 5 6 6-6 6"/><path d="M58 21H8"/><path d="m14 15-6 6 6 6"/></svg>
+          <div class="sync-node">
+            <img src="assets/app-icon-ios.png" alt="" class="sync-app-icon" />
+            <span data-i18n="wnSyncNodeIphone">iPhone</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- 體驗打磨 -->
+      <section class="section" aria-labelledby="polishTitle">
+        <h2 id="polishTitle" class="section-label" data-i18n="wnPolishTitle">更順手的細節</h2>
+        <ul class="polish-list">
+          <li>
+            <img src="assets/logo-flower-badge.svg" alt="" class="polish-icon" />
+            <div>
+              <h3 data-i18n="wnPolish1Title">全新紫荊圖標</h3>
+              <p data-i18n="wnPolish1Desc">工具列與懸浮窗的展開按鈕換上實心紫荊，深淺色背景都清晰。</p>
+            </div>
+          </li>
+          <li>
+            <svg class="polish-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 3h6v6"/><path d="M9 21H3v-6"/><path d="M21 3l-7 7"/><path d="M3 21l7-7"/></svg>
+            <div>
+              <h3 data-i18n="wnPolish2Title">展開更從容</h3>
+              <p data-i18n="wnPolish2Desc">點擊展開完整詞典後，詞典會一直保持顯示，等你把游標移過去。</p>
+            </div>
+          </li>
+          <li>
+            <svg class="polish-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+            <div>
+              <h3 data-i18n="wnPolish3Title">更安全的粵語語音</h3>
+              <p data-i18n="wnPolish3Desc">預設的粵語朗讀改經加密連線（HTTPS）提供。</p>
+            </div>
+          </li>
+        </ul>
+      </section>
+
+      <!-- 底部快捷連結 -->
+      <footer class="footer">
+        <nav class="footer-links">
+          <a href="options.html" data-i18n="wnLinkSettings">擴展設定</a>
+          <a href="wordbook.html" data-i18n="wnLinkWordbook">打開生詞本</a>
+          <a href="https://jyut.hk/#ios" target="_blank" rel="noopener noreferrer" data-i18n="wnLinkIos">jyut.hk 上的 iOS App</a>
+        </nav>
+        <p class="footer-note" data-i18n="wnFooterNote">由舊版升級會保留你的生詞本與設定。</p>
+      </footer>
+    </main>
+
+    <script src="popover-dismiss.js"></script>
+    <script src="whats-new.js"></script>
+  </body>
+</html>
