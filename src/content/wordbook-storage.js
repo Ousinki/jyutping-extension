@@ -309,10 +309,8 @@ export async function addWord(wordData) {
 
   return new Promise((resolve) => {
     chrome.storage.local.set({ [WORDBOOK_KEY]: wordbook }, () => {
-      // Push to cloud sync if available
-      if (typeof globalThis._wordbookSync !== 'undefined' && globalThis._wordbookSync) {
-        globalThis._wordbookSync.pushItem(entry).catch(e => console.warn('[Sync] Push failed:', e));
-      }
+      // 雲端同步由 background 負責：它監聽 chrome.storage.local 的改動並自動同步（wordbook-sync.js），
+      // 這裡不需要、也不應該直接呼叫伺服器。
       resolve({ success: true, isNew: true, entry });
     });
   });

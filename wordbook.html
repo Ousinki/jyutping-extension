@@ -7,6 +7,7 @@
     <script src="theme-init.js"></script>
     <link rel="icon" type="image/svg+xml" href="icon_favicon.svg" />
     <link rel="stylesheet" href="popup.css" />
+    <link rel="stylesheet" href="otp-input.css" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -49,25 +50,277 @@
         --shadow: 0 4px 12px rgba(0, 0, 0, 0.4), 0 2px 4px rgba(0, 0, 0, 0.3);
       }
 
-      /* Detail Pane Dark Mode Support */
-      :root[data-theme="dark"] #cantonese-popup-dict {
+      /* ========== Embedded dictionary detail pane ==========
+         The detail pane reuses popup.css markup (#cantonese-popup-dict) so the
+         dictionary body styles carry over, but it is NOT the floating hover popup:
+         no Bookcloth cloth band, no sticky/flex header chrome, no numbered-grid
+         definitions. popup.css's defaults are the Bookcloth palette (ivory
+         headword ink, cream paper), so every --popup-* variable is remapped to
+         this page's own tokens in BOTH themes.
+         Selectors are prefixed with #detailScrollBody (two IDs) so they outrank
+         popup.css's `#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) …`
+         rules regardless of source order. */
+      #detailScrollBody #cantonese-popup-dict {
         --popup-bg: transparent;
         --popup-border: var(--border);
         --popup-text: var(--text-primary);
-        --popup-text-muted: var(--text-muted);
+        --popup-text-muted: var(--text-secondary);
         --popup-text-label: var(--text-secondary);
-        --popup-accent: #f87171;
-        --popup-accent-hover: #fca5a5;
-        --popup-word-color: #f8fafc;
+        --popup-accent: var(--primary);
+        --popup-accent-hover: var(--primary-light);
+        --popup-word-color: var(--text-primary);
         --popup-def-color: var(--text-secondary);
-        --popup-def-yue: #e8b84e;
-        --popup-divider: rgba(255, 255, 255, 0.08);
+        --popup-def-yue: #8f6508;
+        --popup-divider: rgba(15, 23, 42, 0.07);
         --popup-divider-strong: var(--border);
         --popup-example-bg: var(--bg-input);
         --popup-btn-bg: var(--bg-input);
-        --popup-btn-hover: #475569;
+        --popup-btn-hover: var(--border);
         --popup-btn-speaking: var(--primary);
         --popup-btn-speaking-text: #ffffff;
+        --popup-active-bg: var(--bg-hover);
+        --jy-cloth: transparent;
+        --jy-accent-soft: color-mix(in srgb, var(--primary) 8%, transparent);
+        filter: none;
+        animation: none;
+      }
+
+      :root[data-theme="dark"] #detailScrollBody #cantonese-popup-dict {
+        --popup-accent: #f87171;
+        --popup-accent-hover: #fca5a5;
+        --popup-def-yue: #e8b84e;
+        --popup-divider: rgba(255, 255, 255, 0.08);
+        --popup-btn-hover: #475569;
+        --jy-accent-soft: rgba(248, 113, 113, 0.12);
+      }
+
+      /* Plain block flow: undo the hover popup's fixed-header column layout */
+      #detailScrollBody #cantonese-popup-dict .popup-main {
+        display: block;
+        overflow: visible;
+        min-height: 0;
+        padding: 0;
+      }
+
+      /* Headword: transparent, unpadded, high-contrast ink; leaves room for the action buttons */
+      #detailScrollBody #cantonese-popup-dict .word-section,
+      #detailScrollBody #cantonese-popup-dict .popup-main > .word-section {
+        position: static;
+        top: auto;
+        z-index: auto;
+        display: flex;
+        align-items: baseline;
+        flex-wrap: wrap;
+        gap: 2px 10px;
+        margin: 0;
+        padding: 2px 40px 0 0;
+        background: transparent;
+        border-bottom: none;
+      }
+
+      #detailScrollBody #cantonese-popup-dict .word-text {
+        color: var(--popup-word-color);
+        line-height: 1.25;
+        margin-right: 0;
+      }
+
+      #detailScrollBody #cantonese-popup-dict .word-text:hover {
+        color: var(--popup-accent);
+      }
+
+      #detailScrollBody #cantonese-popup-dict .word-simplified {
+        color: var(--text-secondary);
+      }
+
+      /* Definitions: stacked rows with hairline dividers (the popup's numbered grid
+         misplaces the counter on the pane's flex rows) */
+      #detailScrollBody #cantonese-popup-dict .def-item,
+      #detailScrollBody #cantonese-popup-dict .def-item.active {
+        display: block;
+        margin: 0;
+        padding: 8px 0;
+        border-radius: 0;
+        border-bottom: 1px solid var(--popup-divider);
+      }
+
+      #detailScrollBody #cantonese-popup-dict .def-item:last-child {
+        border-bottom: none;
+      }
+
+      #detailScrollBody #cantonese-popup-dict .def-item::before,
+      #detailScrollBody #cantonese-popup-dict .def-item + .def-item::after {
+        content: none;
+        display: none;
+      }
+
+      /* 粵 badge: visible inline pill (the popup hides it as a hover-only icon) */
+      #detailScrollBody #cantonese-popup-dict .badge-yue {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        width: auto;
+        height: auto;
+        opacity: 1;
+        padding: 0 4px;
+        margin: 0 5px 0 0;
+        font-size: 11px !important;
+        font-weight: 600;
+        line-height: 16px;
+        vertical-align: 1px;
+        color: var(--popup-def-yue);
+        background: color-mix(in srgb, var(--popup-def-yue) 12%, transparent);
+        border: 1px solid color-mix(in srgb, var(--popup-def-yue) 30%, transparent);
+        border-radius: 4px;
+      }
+
+      #detailScrollBody #cantonese-popup-dict .badge-yue:hover {
+        color: var(--bg-card);
+        background: var(--popup-def-yue);
+        border-color: var(--popup-def-yue);
+      }
+
+      #detailScrollBody #cantonese-popup-dict .badge-yue svg {
+        width: 10px !important;
+        height: 10px !important;
+        max-width: 10px !important;
+        max-height: 10px !important;
+      }
+
+      /* Sense block (same hierarchy as the app): Cantonese definition → paired
+         Mandarin / English translation (no divider) → examples. Dividers only
+         separate senses (.def-item border-bottom above). */
+      #detailScrollBody #cantonese-popup-dict .def-sense-head {
+        display: flex;
+        align-items: flex-start;
+        gap: 8px;
+      }
+
+      #detailScrollBody #cantonese-popup-dict .has-inline-examples > .def-sense-head {
+        cursor: pointer;
+      }
+
+      #detailScrollBody #cantonese-popup-dict .def-sense-body {
+        flex: 1 1 auto;
+        min-width: 0;
+        cursor: text;
+      }
+
+      #detailScrollBody #cantonese-popup-dict .def-sense-yue {
+        color: var(--popup-text);
+        line-height: 1.55;
+      }
+
+      #detailScrollBody #cantonese-popup-dict .def-sense-yue .def-content-text {
+        color: var(--popup-text);
+        font-weight: 500;
+      }
+
+      #detailScrollBody #cantonese-popup-dict .def-sense-trans {
+        margin-top: 2px;
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--text-secondary);
+      }
+
+      #detailScrollBody #cantonese-popup-dict .def-sense-trans.is-primary {
+        margin-top: 0;
+        font-size: inherit;
+        color: var(--popup-text);
+      }
+
+      /* Expand / collapse affordance: example count (while collapsed) + chevron ∨ ↔ ∧ */
+      #detailScrollBody #cantonese-popup-dict .def-examples-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+        flex-shrink: 0;
+        min-height: 22px;
+        margin: 0 -4px 0 0;
+        padding: 2px 4px 2px 6px;
+        border: none;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--text-muted);
+        font: 600 11px/1 var(--popup-font-en, ui-monospace, monospace);
+        font-variant-numeric: tabular-nums;
+        cursor: pointer;
+        transition: color 0.15s ease, background-color 0.15s ease;
+      }
+
+      #detailScrollBody #cantonese-popup-dict .def-sense-head:hover .def-examples-toggle,
+      #detailScrollBody #cantonese-popup-dict .def-examples-toggle:focus-visible {
+        color: var(--popup-accent);
+        background: var(--jy-accent-soft);
+      }
+
+      #detailScrollBody #cantonese-popup-dict .def-examples-toggle:focus-visible {
+        outline: 2px solid color-mix(in srgb, var(--popup-accent) 45%, transparent);
+        outline-offset: 1px;
+      }
+
+      #detailScrollBody #cantonese-popup-dict .def-examples-chevron {
+        width: 14px;
+        height: 14px;
+        flex-shrink: 0;
+        transition: transform 0.22s cubic-bezier(0.2, 0, 0, 1);
+      }
+
+      #detailScrollBody #cantonese-popup-dict .def-sense.is-expanded .def-examples-chevron {
+        transform: rotate(180deg);
+      }
+
+      #detailScrollBody #cantonese-popup-dict .def-sense.is-expanded .def-examples-count {
+        display: none;
+      }
+
+      #detailScrollBody #cantonese-popup-dict .def-examples {
+        display: none;
+        margin-top: 8px;
+        padding-left: 12px;
+        border-left: 2px solid color-mix(in srgb, var(--primary) 55%, transparent);
+      }
+
+      #detailScrollBody #cantonese-popup-dict .def-sense.is-expanded .def-examples {
+        display: block;
+        animation: wbExamplesIn 0.18s ease;
+      }
+
+      @keyframes wbExamplesIn {
+        from { opacity: 0; transform: translateY(-2px); }
+        to { opacity: 1; transform: none; }
+      }
+
+      #detailScrollBody #cantonese-popup-dict .def-examples .example-item {
+        margin: 0 0 8px;
+        padding: 0;
+        cursor: text;
+      }
+
+      #detailScrollBody #cantonese-popup-dict .def-examples .example-item:last-child {
+        margin-bottom: 0;
+      }
+
+      #detailScrollBody #cantonese-popup-dict .example-yue-row {
+        display: flex;
+        align-items: center;
+        font-size: 15px;
+        color: var(--text-primary);
+      }
+
+      #detailScrollBody #cantonese-popup-dict .example-trans {
+        margin-top: 2px;
+        font-size: 13px;
+        color: var(--text-secondary);
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        #detailScrollBody #cantonese-popup-dict .def-examples-chevron,
+        #detailScrollBody #cantonese-popup-dict .def-examples-toggle {
+          transition: none;
+        }
+        #detailScrollBody #cantonese-popup-dict .def-sense.is-expanded .def-examples {
+          animation: none;
+        }
       }
 
       * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -4921,52 +5174,34 @@
 
     <!-- Supabase Login Modal -->
     <div class="modal-overlay" id="loginModal" style="display:none;">
-      <div class="modal-content" style="max-width:400px; text-align:center;">
+      <div class="modal" style="max-width:400px; width:90%; text-align:center;">
         <h3 style="margin-bottom:8px; font-size:18px;">登入帳號</h3>
         <p style="color:var(--text-secondary); font-size:13px; margin-bottom:20px; line-height:1.5;">
           使用與 JYUT.HK APP 相同的帳號登入，<br>即可在插件與 APP 之間同步生詞本。
         </p>
-        <!-- Desktop App Auto-Detection Quick Sync Banner -->
-        <div id="desktopAppSyncBanner" style="display:none; margin-bottom:20px; padding:14px; background:rgba(138,28,28,0.06); border:1px solid rgba(138,28,28,0.2); border-radius:10px; text-align:left;">
-          <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
-            <span style="font-size:16px;">💻</span>
-            <span style="font-size:13px; font-weight:600; color:var(--text-primary);">已檢測到 JYUT.HK 桌面客戶端</span>
-          </div>
-          <p id="desktopAppEmail" style="font-size:12px; color:var(--text-secondary); margin-bottom:10px; word-break:break-all;">
-            目前已在桌面端登入
-          </p>
-          <button class="btn btn-primary" id="btnSyncFromDesktopApp"
-            style="width:100%; padding:10px; font-size:13px; font-weight:600; background:var(--primary); color:#fff; border:none; border-radius:6px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
-            <span>⚡ 一鍵同步登入</span>
-          </button>
-          <div style="display:flex; align-items:center; margin:16px 0 4px 0;">
-            <div style="flex:1; height:1px; background:var(--border);"></div>
-            <span style="padding:0 10px; font-size:11px; color:var(--text-muted);">或使用電郵驗證碼登入</span>
-            <div style="flex:1; height:1px; background:var(--border);"></div>
-          </div>
-        <!-- Google One-Click Login -->
-        <button id="loginGoogleBtn"
-          style="width:100%; margin-bottom:16px; padding:11px 16px; font-size:14px; font-weight:600;
-                 background:#ffffff; color:#374151; border:1px solid var(--border); border-radius:8px;
-                 cursor:pointer; display:flex; align-items:center; justify-content:center; gap:10px;
-                 box-shadow:0 1px 3px rgba(0,0,0,0.06); transition:background 0.2s;">
-          <svg width="18" height="18" viewBox="0 0 24 24">
-            <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
-            <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
-            <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
-            <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
-          </svg>
-          <span>使用 Google 帳號一鍵登入</span>
-        </button>
-
-        <div style="display:flex; align-items:center; margin:14px 0 16px 0;">
-          <div style="flex:1; height:1px; background:var(--border);"></div>
-          <span style="padding:0 10px; font-size:11px; color:var(--text-muted);">或使用電郵驗證碼</span>
-          <div style="flex:1; height:1px; background:var(--border);"></div>
-        </div>
-
-        <!-- Step 1: Email -->
+        <!-- Step 1: Google OAuth + Email -->
         <div id="loginStepEmail">
+          <!-- Google One-Click Login -->
+          <button id="loginGoogleBtn"
+            style="width:100%; margin-bottom:16px; padding:11px 16px; font-size:14px; font-weight:600;
+                   background:#ffffff; color:#374151; border:1px solid var(--border); border-radius:8px;
+                   cursor:pointer; display:flex; align-items:center; justify-content:center; gap:10px;
+                   box-shadow:0 1px 3px rgba(0,0,0,0.06); transition:background 0.2s;">
+            <svg width="18" height="18" viewBox="0 0 24 24">
+              <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+              <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+              <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+              <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+            </svg>
+            <span>使用 Google 帳號一鍵登入</span>
+          </button>
+
+          <div style="display:flex; align-items:center; margin:14px 0 16px 0;">
+            <div style="flex:1; height:1px; background:var(--border);"></div>
+            <span style="padding:0 10px; font-size:11px; color:var(--text-muted);">或使用電郵驗證碼</span>
+            <div style="flex:1; height:1px; background:var(--border);"></div>
+          </div>
+
           <input type="email" id="loginEmailInput" placeholder="輸入電郵地址"
             style="width:100%; padding:12px 16px; border:1px solid var(--border); border-radius:8px;
                    background:var(--bg-input); color:var(--text-primary); font-size:14px;
@@ -4986,21 +5221,17 @@
           <p style="color:var(--text-secondary); font-size:13px; margin-bottom:16px;">
             驗證碼已發送至 <strong id="loginEmailDisplay"></strong>
           </p>
-          <input type="text" id="loginOtpInput" placeholder="輸入 6 位驗證碼" maxlength="6"
-            style="width:100%; padding:12px 16px; border:1px solid var(--border); border-radius:8px;
-                   background:var(--bg-input); color:var(--text-primary); font-size:18px;
-                   text-align:center; letter-spacing:8px; outline:none; transition:border-color 0.2s;"
-            onfocus="this.style.borderColor='var(--primary)'"
-            onblur="this.style.borderColor='var(--border)'" />
+          <div id="loginOtpBoxes"></div>
           <p id="loginOtpError" style="color:#ef4444; font-size:12px; margin-top:8px; display:none;"></p>
           <button class="btn btn-primary" id="loginVerifyOtpBtn"
             style="width:100%; margin-top:16px; padding:12px; font-size:14px; font-weight:600;
                    background:var(--primary); color:#fff; border:none; border-radius:8px; cursor:pointer;">
             驗證並登入
           </button>
-          <button class="btn" id="loginBackBtn"
-            style="width:100%; margin-top:8px; padding:10px; font-size:13px; cursor:pointer;">
-            返回
+          <button id="loginBackBtn"
+            style="width:100%; margin-top:8px; padding:8px; font-size:13px; color:var(--text-secondary);
+                   background:none; border:none; cursor:pointer;">
+            ← 返回修改電郵
           </button>
         </div>
 
@@ -5021,6 +5252,11 @@
 
     <script src="marked.min.js"></script>
     <script src="edge-tts-client.js"></script>
+    <script src="otp-input.js"></script>
+    <script src="oauth-login.js"></script>
+    <script src="zh-translations.js"></script>
+    <script src="popover-dismiss.js"></script>
+    <script src="wordbook-senses.js"></script>
     <script src="wordbook.js"></script>
   </body>
 </html>

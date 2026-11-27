@@ -1,3 +1,11 @@
+// 下拉 / 浮出選單統一關閉（popover-dismiss.js → 全域 JyutPopoverDismiss）：
+// 點擊外部（捕獲階段，即使目標 stopPropagation）、Escape、打開另一個選單、焦點離開、視窗失焦。
+function registerWordbookPopover(opts) {
+  const api = typeof window !== 'undefined' && window.JyutPopoverDismiss;
+  if (!api) return { opened() {}, unregister() {} };
+  return api.getPopoverDismiss().register(opts);
+}
+
 /**
  * 生詞本管理頁面邏輯
  * wordbook.js
@@ -106,6 +114,44 @@
   const WORDBOOK_KEY = 'wordbook';
   const TRASH_AUTO_PURGE_MS = 30 * 24 * 60 * 60 * 1000; // 30 days
   let dictionary = null;
+  // 普通話離線釋義（設定 defTranslationLang，未設定時中文介面預設普通話）
+  const ZhT = (typeof window !== 'undefined' && window.JyutZhTranslations) || null;
+  const WbSenses = (typeof window !== 'undefined' && window.JyutWordbookSenses) || null;
+  let defTranslationLangSetting;
+  let zhScriptSetting; // 普通話字形：'auto' | 'hans' | 'hant'（與懸浮窗共用 chrome.storage.sync.zhScript）
+  const zhLoader = ZhT ? ZhT.createZhTranslationLoader({ getUrl: (file) => chrome.runtime.getURL(file) }) : null;
+
+  function isZhDefMode() {
+    return !!ZhT && ZhT.resolveDefTranslationLang(defTranslationLangSetting, currentLang) === 'zh';
+  }
+
+  /** 普通話模式且數據已載入時，回傳以普通話替代英文的條目副本；否則原樣 */
+  function localizeDictEntry(entry) {
+    if (!entry || !zhLoader || !isZhDefMode()) return entry;
+    const needSimp = ZhT.resolveZhSimplified(zhScriptSetting, currentLang);
+    if (!zhLoader.isReady(needSimp)) return entry;
+    return ZhT.localizeLegacyEntry(entry, zhLoader.getData(), zhLoader.getConverter(needSimp));
+  }
+
+  /** 普通話模式下懶加載數據，到達後重繪詳情面板 */
+  function ensureZhTranslationsLoaded() {
+    if (!zhLoader || !isZhDefMode()) return;
+    const needSimp = ZhT.resolveZhSimplified(zhScriptSetting, currentLang);
+    if (zhLoader.isReady(needSimp)) return;
+    zhLoader.ensure(needSimp).then(() => {
+      if (!isZhDefMode()) return;
+      const pane = document.getElementById('detailPane');
+      const active = pane && pane.style.display !== 'none' ? pane.dataset.activeWord : '';
+      if (active && dictionary && dictionary[active]) renderDetailPanel(active);
+    }).catch((e) => console.warn('[ZH] 載入普通話釋義失敗：', e && e.message ? e.message : e));
+  }
+
+  function refreshForDefTranslationChange() {
+    ensureZhTranslationsLoaded();
+    const pane = document.getElementById('detailPane');
+    const active = pane && pane.style.display !== 'none' ? pane.dataset.activeWord : '';
+    if (active && dictionary && dictionary[active]) renderDetailPanel(active);
+  }
   let isDetailMode = localStorage.getItem('jyutping_detail_mode') === 'true';
   let isAutoPronounce = localStorage.getItem('jyutping_auto_pronounce') !== 'false';
   let autoTtsTimer = null;
@@ -324,6 +370,8 @@
       spellingQuizReviewTitle: '題目回顧',
       wordbookNote: '筆記',
       wordbookAddNote: '添加筆記',
+      wordbookShowExamples: '顯示例句',
+      wordbookHideExamples: '收起例句',
       wordbookEditNote: '編輯筆記',
       wordbookDeleteNote: '刪除筆記',
       wordbookNoteTitle: '自定義筆記',
@@ -569,6 +617,8 @@
       spellingQuizReviewTitle: '题目回顾',
       wordbookNote: '笔记',
       wordbookAddNote: '添加笔记',
+      wordbookShowExamples: '显示例句',
+      wordbookHideExamples: '收起例句',
       wordbookEditNote: '编辑笔记',
       wordbookDeleteNote: '删除笔记',
       wordbookNoteTitle: '自定义笔记',
@@ -814,6 +864,8 @@
       spellingQuizReviewTitle: 'Review',
       wordbookNote: 'Note',
       wordbookAddNote: 'Add Note',
+      wordbookShowExamples: 'Show examples',
+      wordbookHideExamples: 'Hide examples',
       wordbookEditNote: 'Edit Note',
       wordbookDeleteNote: 'Delete Note',
       wordbookNoteTitle: 'Custom Note',
@@ -1059,6 +1111,8 @@
       spellingQuizReviewTitle: '振り返り',
       wordbookNote: 'ノート',
       wordbookAddNote: 'ノートを追加',
+      wordbookShowExamples: '例文を表示',
+      wordbookHideExamples: '例文を隠す',
       wordbookEditNote: 'ノートを編集',
       wordbookDeleteNote: 'ノートを削除',
       wordbookNoteTitle: 'カスタムノート',
@@ -1303,6 +1357,8 @@
       spellingQuizReviewTitle: '문제 리뷰',
       wordbookNote: '메모',
       wordbookAddNote: '메모 추가',
+      wordbookShowExamples: '예문 보기',
+      wordbookHideExamples: '예문 숨기기',
       wordbookEditNote: '메모 편집',
       wordbookDeleteNote: '메모 삭제',
       wordbookNoteTitle: '사용자 메모',
@@ -1895,14 +1951,7 @@
   initTranslationSettings();
 
   function applyTheme(theme) {
-    const isDark = theme === 'dark' || (theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    if (isDark) {
-      document.documentElement.setAttribute('data-theme', 'dark');
-      document.documentElement.style.backgroundColor = '#121214';
-    } else {
-      document.documentElement.removeAttribute('data-theme');
-      document.documentElement.style.backgroundColor = '#f8fafc';
-    }
+    window.jyutApplyTheme(theme);
   }
 
   function initTheme() {
@@ -2676,6 +2725,13 @@
     setupMenuDragAndDrop();
   }, 0);
 
+  const tableHeaderPopover = tableHeaderMenu
+    ? registerWordbookPopover({
+      root: tableHeaderMenu,
+      isOpen: () => tableHeaderMenu.classList.contains('show'),
+      close: () => tableHeaderMenu.classList.remove('show'),
+    })
+    : { opened() {} };
   if (tableHeaderMenu) {
     // Right-click on any table header column
     document.addEventListener('contextmenu', (e) => {
@@ -2690,6 +2746,7 @@
         });
         updateMenuToggles();
         tableHeaderMenu.classList.add('show');
+        tableHeaderPopover.opened();
       }
     });
 
@@ -2986,6 +3043,7 @@
         const emptyMsg = t('dictSearchEmpty') || '未在詞典中找到匹配結果';
         dictSearchDropdown.innerHTML = `<div class="dict-dropdown-empty">${emptyMsg}</div>`;
         dictSearchDropdown.classList.add('show');
+    dictPopover.opened();
       } else {
         dictSearchDropdown.classList.remove('show');
       }
@@ -3003,7 +3061,7 @@
     </div>`;
 
     results.forEach((item, idx) => {
-      const defs = (item.entry.english || []).filter(Boolean);
+      const defs = (localizeDictEntry(item.entry).english || []).filter(Boolean);
       const cleanDefs = defs.map(d => d.replace(/^\[粵\]\s*/, '').replace(/<[^>]+>/g, '').trim());
       const def = cleanDefs.slice(0, 2).join('; ') || '';
       const truncDef = def.length > 60 ? def.slice(0, 57) + '…' : def;
@@ -3020,7 +3078,14 @@
 
     dictSearchDropdown.innerHTML = html;
     dictSearchDropdown.classList.add('show');
+    dictPopover.opened();
   }
+
+  const dictPopover = registerWordbookPopover({
+    root: [searchInput, dictSearchDropdown].filter(Boolean),
+    isOpen: () => !!dictSearchDropdown && dictSearchDropdown.classList.contains('show'),
+    close: () => hideDictDropdown(),
+  });
 
   function hideDictDropdown() {
     dictSearchDropdown.classList.remove('show');
@@ -3140,14 +3205,21 @@
       renderDictDropdown(results, query);
     } else if (dictResults.length > 0) {
       dictSearchDropdown.classList.add('show');
+    dictPopover.opened();
     }
   });
 
 
   // Export dropdown
+  const exportPopover = registerWordbookPopover({
+    root: [exportBtn, exportMenu],
+    isOpen: () => exportMenu.classList.contains('show'),
+    close: () => exportMenu.classList.remove('show'),
+  });
   exportBtn.addEventListener('click', (e) => {
     e.stopPropagation();
     exportMenu.classList.toggle('show');
+    if (exportMenu.classList.contains('show')) exportPopover.opened();
   });
 
   document.addEventListener('click', () => {
@@ -4529,7 +4601,7 @@
       return;
     }
 
-    const entry = dictionary[character];
+    const entry = localizeDictEntry(dictionary[character]);
     const pronunciation = entry.jyutping || '';
     const isSaved = wordbook.some(w => w.character === character && !w.deletedAt);
     const wordItem = wordbook.find(w => w.character === character && !w.deletedAt);
@@ -4595,68 +4667,70 @@
       `;
     }
 
-    // Definitions
-    if (entry.english && entry.english.length > 0) {
+    // Definitions：每個義項一個區塊，次序同 app —— 粵語釋義 → 對譯（普通話 / 英文）→ 例句
+    const senses = WbSenses ? WbSenses.buildDetailSenses(entry) : [];
+    if (senses.length > 0) {
       const badgeTitle = t('badgeClickToTranslate') || '點擊翻譯此釋義';
-      const defItems = entry.english.slice(0, 10).map((def, idx) => {
-        let className = 'def-item';
-        let innerHtml = '';
+      const expandByDefault = WbSenses.shouldExpandExamplesByDefault(senses);
+      const showLabel = t('wordbookShowExamples') || '顯示例句';
+      const hideLabel = t('wordbookHideExamples') || '收起例句';
+      const defItems = senses.map((sense, idx) => {
+        const hasExamples = sense.egs.length > 0;
+        const expanded = hasExamples && expandByDefault;
+        const classes = ['def-item', 'def-sense'];
+        if (sense.yue) classes.push('def-yue');
+        if (hasExamples) classes.push('has-inline-examples');
+        if (expanded) classes.push('is-expanded');
 
-        if (def.startsWith('[粵]')) {
-          className += ' def-yue';
-          const rawDefText = def.slice(3).trim();
-          const cleanText = rawDefText.replace(/<[^>]+>/g, '').trim();
-          innerHtml = `<span class="badge-yue" data-text="${cleanText.replace(/"/g, '&quot;')}" data-orig-html="${rawDefText.replace(/"/g, '&quot;')}" title="${badgeTitle}" role="button">粵<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg></span><span class="def-content-text">${rawDefText}</span>`;
-        } else {
-          innerHtml = `<span>${def}</span>`;
-        }
-        
-        let exampleHtml = '';
-        if (entry.examples && entry.examples[idx] && entry.examples[idx].length > 0) {
-          const exList = entry.examples[idx].map(ex => `
-            <div class="example-item" style="margin-bottom: 6px; cursor: text;">
-              <div style="color: var(--text-primary); font-size: 15px; display: flex; align-items: center;">
-                <span>${ex.yue}</span>
-                <button class="tts-speaker-btn example-tts-btn" data-text="${ex.yue.replace(/"/g, '&quot;')}" title="播放發音" aria-label="播放發音" style="margin-left: 6px; transform: scale(0.85); transform-origin: left center; cursor: pointer; border: none; background: transparent;">
-                  <svg class="tts-speaker-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                    <path class="tts-wave tts-wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                    <path class="tts-wave tts-wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-                  </svg>
-                </button>
-              </div>
-              <div style="color: var(--text-muted); font-size: 13px; margin-top: 2px;">${ex.eng}</div>
-            </div>
-          `).join('');
-          
-          exampleHtml = `
-            <div class="def-examples" style="display: none; margin-top: 8px; padding-left: 12px; border-left: 2px solid var(--primary);">
-              ${exList}
-            </div>
-          `;
-          
-          // Make the definition clickable to expand examples
-          return `
-            <div class="${className} has-inline-examples" style="position: relative;">
-              <div class="def-text" style="display: flex; align-items: center; justify-content: space-between; cursor: pointer;">
-                <div>${innerHtml}</div>
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity: 0.4; flex-shrink: 0; margin-left: 8px;"><polyline points="6 9 12 15 18 9"></polyline></svg>
-              </div>
-              ${exampleHtml}
-            </div>
-          `;
-        }
-        
-        return `<div class="${className}" style="display: flex; flex-direction: column;"><div>${innerHtml}</div></div>`;
+        const yueRow = sense.yue ? (() => {
+          const cleanText = sense.yue.replace(/<[^>]+>/g, '').trim();
+          return `<div class="def-sense-yue"><span class="badge-yue" data-text="${cleanText.replace(/"/g, '&quot;')}" data-orig-html="${sense.yue.replace(/"/g, '&quot;')}" title="${badgeTitle}" role="button">粵<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"></circle><path d="M1.75 8h12.5"></path><ellipse cx="8" cy="8" rx="2.6" ry="6.25"></ellipse></svg></span><span class="def-content-text">${sense.yue}</span></div>`;
+        })() : '';
+        // 純英文義項（無粵語釋義）：對譯就是正文
+        const transRow = sense.eng
+          ? `<div class="def-sense-trans${sense.yue ? '' : ' is-primary'}">${sense.eng}</div>`
+          : '';
+
+        const examplesId = `detailSenseExamples${idx}`;
+        const toggleBtn = hasExamples ? `
+                <button type="button" class="def-examples-toggle" aria-expanded="${expanded}" aria-controls="${examplesId}" title="${expanded ? hideLabel : showLabel}" aria-label="${expanded ? hideLabel : showLabel}">
+                  <span class="def-examples-count">${sense.egs.length}</span>
+                  <svg class="def-examples-chevron" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                </button>` : '';
+
+        const exampleHtml = hasExamples ? `
+              <div class="def-examples" id="${examplesId}">
+                ${sense.egs.map(ex => `
+                <div class="example-item">
+                  <div class="example-yue-row">
+                    <span>${ex.yue}</span>
+                    <button class="tts-speaker-btn example-tts-btn" data-text="${ex.yue.replace(/"/g, '&quot;')}" title="播放發音" aria-label="播放發音" style="margin-left: 6px; transform: scale(0.85); transform-origin: left center; cursor: pointer; border: none; background: transparent;">
+                      <svg class="tts-speaker-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                        <path class="tts-wave tts-wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                        <path class="tts-wave tts-wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                      </svg>
+                    </button>
+                  </div>
+                  ${ex.eng ? `<div class="example-trans">${ex.eng}</div>` : ''}
+                </div>`).join('')}
+              </div>` : '';
+
+        return `
+            <div class="${classes.join(' ')}">
+              <div class="def-text def-sense-head">
+                <div class="def-sense-body">${yueRow}${transRow}</div>${toggleBtn}
+              </div>${exampleHtml}
+            </div>`;
       }).join('');
-      
+
       html += `
         <div class="definition-section">
           ${defItems}
         </div>
       `;
     }
-    
+
     // Related Words
     const refLines = [];
     if (entry.sims && entry.sims.length > 0) {
@@ -4831,21 +4905,34 @@
       });
     }
     
-    // Bind Example Toggles
-    detailPane.querySelectorAll('.has-inline-examples .def-text').forEach(defText => {
-      defText.addEventListener('click', (e) => {
-        const parent = e.currentTarget.closest('.has-inline-examples');
-        const examplesDiv = parent ? parent.querySelector('.def-examples') : null;
-        if (!examplesDiv) return;
-        const icon = e.currentTarget.querySelector('svg');
-        if (examplesDiv.style.display === 'none') {
-          examplesDiv.style.display = 'block';
-          icon.style.transform = 'rotate(180deg)';
-        } else {
-          examplesDiv.style.display = 'none';
-          icon.style.transform = '';
-        }
-      });
+    // Bind Example Toggles：只認義項標題列與專屬的 ∨ / ∧ 按鈕；點粵語徽章、詞條連結、選取文字都不會觸發
+    const setSenseExpanded = (sense, expanded) => {
+      const btn = sense.querySelector('.def-examples-toggle');
+      sense.classList.toggle('is-expanded', expanded);
+      if (btn) {
+        const label = expanded ? (t('wordbookHideExamples') || '收起例句') : (t('wordbookShowExamples') || '顯示例句');
+        btn.setAttribute('aria-expanded', String(expanded));
+        btn.title = label;
+        btn.setAttribute('aria-label', label);
+      }
+    };
+    detailPane.querySelectorAll('.def-sense.has-inline-examples').forEach(sense => {
+      const head = sense.querySelector('.def-sense-head');
+      const btn = sense.querySelector('.def-examples-toggle');
+      if (btn) {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          setSenseExpanded(sense, !sense.classList.contains('is-expanded'));
+        });
+      }
+      if (head) {
+        head.addEventListener('click', (e) => {
+          if (e.target.closest('.def-examples-toggle, .badge-yue, .badge-trans-lang, .yue-def-translation, .see-also-link, a, button')) return;
+          const sel = window.getSelection && window.getSelection();
+          if (sel && !sel.isCollapsed && head.contains(sel.anchorNode)) return; // 正在選取釋義文字
+          setSenseExpanded(sense, !sense.classList.contains('is-expanded'));
+        });
+      }
     });
 
     // 高可用釋義翻譯請求函數（Background + Client Direct Fallback）
@@ -4986,7 +5073,7 @@
       const cached = yueDefTranslationCache.get(cacheKey);
       const langLabel = getTargetLangLabel(targetLang);
 
-      const yueIconSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>`;
+      const yueIconSvg = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"></circle><path d="M1.75 8h12.5"></path><ellipse cx="8" cy="8" rx="2.6" ry="6.25"></ellipse></svg>`;
       const toggleIconSvg = `<svg class="trans-toggle-icon" viewBox="0 0 24 24" width="10" height="10" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"></polyline><polyline points="23 20 23 14 17 14"></polyline><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"></path></svg>`;
 
       if (mode === 'replace') {
@@ -5058,7 +5145,8 @@
         const langBadgeHtml = `<span class="badge-trans-lang">${langLabel}</span>`;
         transEl = document.createElement('div');
         transEl.className = 'yue-def-translation';
-        const defTextEl = containerEl.querySelector('.def-text');
+        // 緊貼粵語釋義那一行之下（在配對對譯之前）
+        const defTextEl = containerEl.querySelector('.def-sense-yue') || containerEl.querySelector('.def-text');
         if (defTextEl) {
           defTextEl.insertAdjacentElement('afterend', transEl);
         } else {
@@ -6112,6 +6200,7 @@
 
     // Position menu within viewport bounds
     menu.style.display = 'flex';
+    folderMenuPopover.opened();
     const menuWidth = 200;
     const menuHeight = (hasMovable ? 40 : 0) + (isDef ? 95 : 135);
 
@@ -6128,6 +6217,13 @@
     menu.style.left = `${posX}px`;
     menu.style.top = `${posY}px`;
   }
+
+  const folderMenuEl = document.getElementById('folderGlobalContextMenu');
+  const folderMenuPopover = registerWordbookPopover({
+    root: (node) => !!folderMenuEl && folderMenuEl.contains(node),
+    isOpen: () => !!folderMenuEl && folderMenuEl.style.display !== 'none' && folderMenuEl.style.display !== '',
+    close: () => closeFolderContextMenu(),
+  });
 
   function closeFolderContextMenu() {
     const menu = document.getElementById('folderGlobalContextMenu');
@@ -6297,9 +6393,22 @@
         if (rawLang) currentLang = normalizeLang(rawLang);
       }
     } catch (e) {}
+    try {
+      const syncRes = await chrome.storage.sync.get(['defTranslationLang', 'zhScript']);
+      defTranslationLangSetting = syncRes ? syncRes.defTranslationLang : undefined;
+      zhScriptSetting = syncRes ? syncRes.zhScript : undefined;
+    } catch (e) {}
     applyI18n();
 
     chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'sync' && changes.defTranslationLang) {
+        defTranslationLangSetting = changes.defTranslationLang.newValue;
+        refreshForDefTranslationChange();
+      }
+      if (area === 'sync' && changes.zhScript) {
+        zhScriptSetting = changes.zhScript.newValue;
+        refreshForDefTranslationChange();
+      }
       if (area === 'local' && (changes[WORDBOOK_FOLDERS_KEY] || changes[WORDBOOK_DEFAULT_FOLDER_KEY])) {
         if (changes[WORDBOOK_FOLDERS_KEY]) folders = changes[WORDBOOK_FOLDERS_KEY].newValue || [];
         if (changes[WORDBOOK_DEFAULT_FOLDER_KEY]) defaultFolderId = changes[WORDBOOK_DEFAULT_FOLDER_KEY].newValue || 'default';
@@ -6313,6 +6422,7 @@
           applyI18n();
           renderFolderTabs();
           renderList();
+          refreshForDefTranslationChange();
           if (aiSettingsModal && aiSettingsModal.classList.contains('show')) {
             if (aiCustomPromptInputModal && isDefaultSystemPrompt(aiCustomPromptInputModal.value)) {
               aiCustomPromptInputModal.value = getDefaultSystemPrompt(currentLang);
@@ -6342,6 +6452,7 @@
     
     // Load dictionary for the detail panel
     try {
+      ensureZhTranslationsLoaded();
       const url = chrome.runtime.getURL('dictionary.json');
       const res = await fetch(url);
       dictionary = await res.json();
@@ -7084,6 +7195,11 @@ if (restoreContextMenuEnginesBtnModal) {
 
 // ==================== Custom Right-Click Context Menu Logic ====================
 const customContextMenu = document.getElementById('customContextMenu');
+const customContextPopover = registerWordbookPopover({
+  root: (node) => !!customContextMenu && customContextMenu.contains(node),
+  isOpen: () => !!customContextMenu && customContextMenu.style.display !== 'none' && customContextMenu.style.display !== '',
+  close: () => hideCustomContextMenu(),
+});
 const contextMenuWordDisplay = document.getElementById('contextMenuWordDisplay');
 const contextMenuList = document.getElementById('contextMenuList');
 const contextMenuSettingsBtn = document.getElementById('contextMenuSettingsBtn');
@@ -7148,6 +7264,7 @@ function showCustomContextMenu(x, y, wordStr) {
   }
 
   customContextMenu.style.display = 'flex';
+  customContextPopover.opened();
   customContextMenu.style.visibility = 'hidden';
   customContextMenu.style.left = '0px';
   customContextMenu.style.top = '0px';
@@ -7734,61 +7851,15 @@ if (detailPaneElement) {
   const SUPABASE_AUTH_KEY = 'supabase_auth_session';
   const SUPABASE_USER_KEY = 'supabase_user';
 
-  // Desktop App Loopback Bridge
-  const DESKTOP_BRIDGE_URL = 'http://127.0.0.1:18989';
-
-  async function checkDesktopApp(timeoutMs = 1500) {
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    try {
-      const res = await fetch(`${DESKTOP_BRIDGE_URL}/api/status`, {
-        method: 'GET',
-        headers: { 'Accept': 'application/json' },
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
-      if (!res.ok) return { isRunning: true, loggedIn: false };
-      const data = await res.json();
-      return {
-        isRunning: true,
-        loggedIn: !!data.logged_in,
-        userEmail: data.user_email || null,
-        userId: data.user_id || null,
-      };
-    } catch (e) {
-      clearTimeout(timer);
-      return { isRunning: false, loggedIn: false };
-    }
-  }
-
-  /** 帳號操作交給 background（續期、伺服器端登出、與桌面 App 的一次性交接） */
+  /** 帳號操作交給 background（續期、伺服器端登出、生詞本同步） */
   function authMessage(type, extra = {}) {
     return new Promise((resolve) => {
       chrome.runtime.sendMessage({ type, ...extra }, (res) => resolve(res || { ok: false, error: chrome.runtime.lastError?.message || 'no_response' }));
     });
   }
 
-  const DESKTOP_HANDOFF_ERRORS = {
-    desktop_app_not_running: '未偵測到桌面客戶端',
-    desktop_app_outdated: '桌面客戶端版本過舊，請更新後再試',
-    desktop_app_not_signed_in: '桌面客戶端尚未登入',
-    desktop_handoff_failed: '桌面客戶端拒絕了請求',
-    handoff_rejected: '登入交接已失效，請重試',
-  };
-
-  /**
-   * 從已登入的桌面 App 取得一次性交接 token，換成擴展自己的 session（不再複製 App 的 refresh token）。
-   * 反方向（擴展登入後讓 App 也登入）由 background 偵測到新登入時自動提議，App 端需使用者確認。
-   */
-  async function syncSessionFromDesktopApp() {
-    const result = await authMessage('JYUT_AUTH_PULL_DESKTOP');
-    if (!result.ok) throw new Error(DESKTOP_HANDOFF_ERRORS[result.error] || '無法從桌面端同步登入');
-    await supabaseInit();
-  }
-
   let _supabaseSession = null;
   let _supabaseUser = null;
-  let _syncPollTimer = null;
 
   async function supabaseInit() {
     return new Promise(resolve => {
@@ -7809,14 +7880,6 @@ if (detailPaneElement) {
     return !!(_supabaseSession && _supabaseSession.access_token && _supabaseSession.refresh_token);
   }
 
-  /** 快到期時請 background 續期，再讀回最新 session */
-  async function ensureFreshSession() {
-    if (!_supabaseSession?.expires_at) return;
-    if (_supabaseSession.expires_at - Date.now() / 1000 > 60) return;
-    await authMessage('JYUT_AUTH_ENSURE_FRESH');
-    await supabaseInit();
-  }
-
   // 其他頁面或 background 續期 / 登出時同步本頁的 session
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area !== 'local' || !changes[SUPABASE_AUTH_KEY]) return;
@@ -7828,286 +7891,59 @@ if (detailPaneElement) {
     if (!_supabaseSession) _supabaseUser = null;
   });
 
-  async function supabaseApiRequest(table, opts = {}) {
-    await ensureFreshSession();
-    const { method = 'GET', body, query = {}, headers: extra = {} } = opts;
-    const url = new URL(`${SUPABASE_URL}/rest/v1/${table}`);
-    Object.entries(query).forEach(([k, v]) => url.searchParams.set(k, v));
+  // ---- 生詞本雲端同步 ----
+  // 同步只在 background 執行（wordbook-sync.js）：收藏、編輯、刪除寫入 chrome.storage.local 後
+  // 由 background 偵測並同步，不需要這個頁面開著。這裡只負責請求同步與顯示狀態。
+  async function syncAll({ manual = false } = {}) {
+    if (!isSupabaseLoggedIn()) return null;
+    const res = await authMessage('JYUT_WORDBOOK_SYNC', { manual });
+    if (res.status) renderSyncBadge(res.status);
+    return res;
+  }
 
-    const headers = {
-      'apikey': SUPABASE_ANON_KEY,
-      'Content-Type': 'application/json',
-      'Prefer': method === 'POST' ? 'return=representation,resolution=merge-duplicates' : 'return=minimal',
-      ...extra,
+  /** 舊名稱：以前是每 30 秒整本上傳再下載；現在由 background 定時與在資料改動後同步 */
+  function startSyncPolling() {}
+
+  function describeSyncStatus(status) {
+    const fmt = (t) => (t ? new Date(t).toLocaleTimeString() : '');
+    const pending = status?.pending ? `（${status.pending} 個詞待同步）` : '';
+    if (!status || status.state === 'signed_out') return { tone: 'muted', label: '未同步', title: '登入後自動同步生詞本' };
+    if (status.state === 'syncing') return { tone: 'info', label: '同步中…', title: '正在與雲端同步' };
+    if (status.state === 'offline') return { tone: 'warn', label: '離線', title: `目前離線，連線後自動重試${pending}。點擊立即重試` };
+    if (status.state === 'auth_error') return { tone: 'error', label: '需重新登入', title: '登入已失效，請重新登入後再同步' };
+    if (status.state === 'error') {
+      const e = status.lastError || {};
+      const names = (status.rejected || []).map((r) => r.character).slice(0, 5).join('、');
+      const detail = e.kind === 'rejected' ? `伺服器拒絕了 ${e.count || 1} 個詞${names ? `（${names}）` : ''}：${e.message || e.code || ''}` : `同步失敗：${e.message || e.code || '未知錯誤'}`;
+      return { tone: 'error', label: '同步出錯', title: `${detail}。點擊重試` };
+    }
+    return { tone: 'ok', label: '已同步', title: `上次同步：${fmt(status.lastSyncAt)}${pending}。點擊立即同步` };
+  }
+
+  /** 已登入時，頁首徽章顯示同步狀態（以前登入後徽章會隱藏，出錯也看不到） */
+  function renderSyncBadge(status) {
+    const badgeEl = document.getElementById('headerAuthBadge');
+    if (!badgeEl || !isSupabaseLoggedIn()) return;
+    const { tone, label, title } = describeSyncStatus(status);
+    const color = { ok: '#16a34a', info: '#3b82f6', warn: '#ca8a04', error: '#dc2626', muted: 'var(--text-muted, #94a3b8)' }[tone];
+    badgeEl.style.display = 'inline-flex';
+    badgeEl.innerHTML = `<span style="width:8px;height:8px;border-radius:50%;background:${color};flex:none;"></span><span>${escapeHtml(label)}</span>`;
+    badgeEl.title = `${_supabaseUser?.email ? `${_supabaseUser.email}\n` : ''}${title}`;
+    badgeEl.style.border = tone === 'error' ? '1px solid rgba(220, 38, 38, 0.4)' : '';
+    badgeEl.style.background = tone === 'error' ? 'rgba(220, 38, 38, 0.08)' : '';
+    badgeEl.onclick = () => {
+      badgeEl.querySelector('span:last-child').textContent = '同步中…';
+      syncAll({ manual: true });
     };
-    if (_supabaseSession?.access_token) {
-      headers['Authorization'] = `Bearer ${_supabaseSession.access_token}`;
-    }
-
-    const res = await fetch(url.toString(), {
-      method,
-      headers,
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    if (!res.ok) {
-      const errText = await res.text();
-      throw new Error(`Supabase ${res.status}: ${errText}`);
-    }
-    const text = await res.text();
-    return text ? JSON.parse(text) : null;
   }
 
-  // ---- Desktop Bridge Notification ----
-  function notifyDesktopBridge(action, payload) {
-    try {
-      if (action === 'push') {
-        fetch(`${DESKTOP_BRIDGE_URL}/api/wordbook/push`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload || {}),
-        }).catch(() => {});
-      } else if (action === 'sync') {
-        fetch(`${DESKTOP_BRIDGE_URL}/api/wordbook/sync`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: '{}',
-        }).catch(() => {});
-      }
-    } catch (_) {}
+  function refreshSyncBadge() {
+    chrome.storage.local.get(['wordbook_sync_status'], (res) => renderSyncBadge(res.wordbook_sync_status));
   }
 
-  // ---- Sync engine (Supabase REST + Local Bridge) ----
-  async function syncPushItem(item) {
-    if (!isSupabaseLoggedIn()) return;
-    try {
-      await supabaseApiRequest('wordbook_items', {
-        method: 'POST',
-        body: {
-          owner_id: _supabaseUser.id,
-          folder_id: item.folderId || 'default',
-          entry_id: item.entry_id || null,
-          character: item.character,
-          simplified: item.simplified || item.character,
-          jyutping: item.jyutping || '',
-          yale: item.yale || '',
-          english: JSON.stringify(item.english || []),
-          notes: item.notes || '',
-          tags: JSON.stringify(item.tags || []),
-          source_url: item.sourceUrl || '',
-          source_title: item.sourceTitle || '',
-          created_at: item.timestamp ? new Date(item.timestamp).toISOString() : new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-          deleted_at: item.deletedAt ? new Date(item.deletedAt).toISOString() : null,
-        },
-        query: { on_conflict: 'owner_id,character' },
-      });
-      notifyDesktopBridge('push', item);
-    } catch (e) {
-      console.warn('[Sync] Push failed:', e);
-    }
-  }
-
-  async function syncPushFolders() {
-    if (!isSupabaseLoggedIn()) return;
-    try {
-      const localFolders = await getFolders();
-      if (!localFolders || localFolders.length === 0) return;
-      const batch = localFolders.map((f, idx) => ({
-        id: f.id,
-        owner_id: _supabaseUser.id,
-        name: f.name,
-        color: f.color || 'default',
-        sort_order: typeof f.sortOrder === 'number' ? f.sortOrder : idx,
-        is_default: !!f.isDefault,
-        created_at: f.createdAt ? new Date(f.createdAt).toISOString() : new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-      }));
-      await supabaseApiRequest('wordbook_folders', {
-        method: 'POST',
-        body: batch,
-        query: { on_conflict: 'id' },
-      });
-    } catch (e) {
-      console.warn('[Sync] Push folders error:', e);
-    }
-  }
-
-  async function syncPullFolders() {
-    if (!isSupabaseLoggedIn()) return;
-    try {
-      const cloudFolders = await supabaseApiRequest('wordbook_folders', {
-        query: { owner_id: `eq.${_supabaseUser.id}`, select: '*' },
-      });
-      if (!cloudFolders || cloudFolders.length === 0) return;
-
-      const localFolders = await getFolders();
-      const localMap = new Map(localFolders.map(f => [f.id, f]));
-      let changed = false;
-
-      for (const cf of cloudFolders) {
-        const lf = localMap.get(cf.id);
-        if (!lf) {
-          localMap.set(cf.id, {
-            id: cf.id,
-            name: cf.name,
-            color: cf.color || 'default',
-            sortOrder: cf.sort_order ?? 0,
-            isDefault: !!cf.is_default,
-            createdAt: cf.created_at ? new Date(cf.created_at).getTime() : Date.now(),
-          });
-          changed = true;
-        } else {
-          const cloudUpdated = cf.updated_at ? new Date(cf.updated_at).getTime() : 0;
-          const localUpdated = lf.updatedAt || lf.createdAt || 0;
-          if (cloudUpdated > localUpdated) {
-            localMap.set(cf.id, {
-              ...lf,
-              name: cf.name,
-              color: cf.color || lf.color,
-              sortOrder: cf.sort_order ?? lf.sortOrder,
-              isDefault: !!cf.is_default,
-            });
-            changed = true;
-          }
-        }
-      }
-
-      if (changed) {
-        const merged = Array.from(localMap.values());
-        await saveFolders(merged);
-        if (typeof renderFolderSidebar === 'function') {
-          renderFolderSidebar();
-        }
-      }
-    } catch (e) {
-      console.warn('[Sync] Pull folders error:', e);
-    }
-  }
-
-  async function syncPullAll() {
-    if (!isSupabaseLoggedIn()) return;
-    try {
-      const cloudItems = await supabaseApiRequest('wordbook_items', {
-        query: { owner_id: `eq.${_supabaseUser.id}`, select: '*' },
-      });
-      if (!cloudItems || cloudItems.length === 0) return;
-
-      const localWordbook = await getWordbook();
-      const localMap = new Map(localWordbook.map(w => [w.character, w]));
-      let changed = false;
-
-      for (const ci of cloudItems) {
-        const local = localMap.get(ci.character);
-        if (!local) {
-          // New from cloud
-          let english = [];
-          try { english = typeof ci.english === 'string' ? JSON.parse(ci.english) : (ci.english || []); } catch(e) {}
-          let tags = [];
-          try { tags = typeof ci.tags === 'string' ? JSON.parse(ci.tags) : (ci.tags || []); } catch(e) {}
-          localMap.set(ci.character, {
-            id: ci.id || ('w_' + Date.now() + '_' + Math.random().toString(36).slice(2,6)),
-            character: ci.character,
-            simplified: ci.simplified || ci.character,
-            jyutping: ci.jyutping || '',
-            yale: ci.yale || '',
-            english,
-            timestamp: new Date(ci.created_at).getTime(),
-            sourceUrl: ci.source_url || '',
-            sourceTitle: ci.source_title || '',
-            tags,
-            folderId: ci.folder_id || 'default',
-            notes: ci.notes || '',
-            entry_id: ci.entry_id,
-            deletedAt: ci.deleted_at ? new Date(ci.deleted_at).getTime() : undefined,
-          });
-          changed = true;
-        } else {
-          const cloudUpdated = new Date(ci.updated_at).getTime();
-          if (cloudUpdated > (local.timestamp || 0)) {
-            let english = [];
-            try { english = typeof ci.english === 'string' ? JSON.parse(ci.english) : (ci.english || []); } catch(e) {}
-            let tags = [];
-            try { tags = typeof ci.tags === 'string' ? JSON.parse(ci.tags) : (ci.tags || []); } catch(e) {}
-            const merged = {
-              ...local,
-              folderId: ci.folder_id || local.folderId || 'default',
-              jyutping: ci.jyutping || local.jyutping,
-              yale: ci.yale || local.yale,
-              english: english.length > 0 ? english : local.english,
-              tags: tags.length > 0 ? tags : local.tags,
-              notes: ci.notes || local.notes,
-              entry_id: ci.entry_id || local.entry_id,
-              deletedAt: ci.deleted_at ? new Date(ci.deleted_at).getTime() : local.deletedAt,
-            };
-            localMap.set(ci.character, merged);
-            changed = true;
-          }
-        }
-      }
-
-      if (changed) {
-        const merged = Array.from(localMap.values());
-        await saveWordbook(merged);
-        renderWordList(merged);
-      }
-    } catch (e) {
-      console.warn('[Sync] Pull failed:', e);
-    }
-  }
-
-  async function syncPushAll() {
-    if (!isSupabaseLoggedIn()) return;
-    const localWordbook = await getWordbook();
-    if (localWordbook.length === 0) return;
-
-    const BATCH = 50;
-    for (let i = 0; i < localWordbook.length; i += BATCH) {
-      const batch = localWordbook.slice(i, i + BATCH).map(item => ({
-        owner_id: _supabaseUser.id,
-        folder_id: item.folderId || 'default',
-        entry_id: item.entry_id || null,
-        character: item.character,
-        simplified: item.simplified || item.character,
-        jyutping: item.jyutping || '',
-        yale: item.yale || '',
-        english: JSON.stringify(item.english || []),
-        notes: item.notes || '',
-        tags: JSON.stringify(item.tags || []),
-        source_url: item.sourceUrl || '',
-        source_title: item.sourceTitle || '',
-        created_at: item.timestamp ? new Date(item.timestamp).toISOString() : new Date().toISOString(),
-        updated_at: new Date().toISOString(),
-        deleted_at: item.deletedAt ? new Date(item.deletedAt).toISOString() : null,
-      }));
-      try {
-        await supabaseApiRequest('wordbook_items', {
-          method: 'POST', body: batch, query: { on_conflict: 'owner_id,character' },
-        });
-      } catch (e) {
-        console.warn('[Sync] Batch push error:', e);
-      }
-    }
-    console.log(`[Sync] Pushed ${localWordbook.length} items`);
-  }
-
-  async function syncAll() {
-    if (!isSupabaseLoggedIn()) return;
-    await syncPushFolders();
-    await syncPullFolders();
-    await syncPushAll();
-    await syncPullAll();
-    notifyDesktopBridge('sync', {});
-  }
-
-  function startSyncPolling() {
-    if (_syncPollTimer) clearInterval(_syncPollTimer);
-    _syncPollTimer = setInterval(() => {
-      if (isSupabaseLoggedIn()) syncAll();
-    }, 30000);
-  }
-
-  // Expose sync push for addWord hook and external caller
-  globalThis._wordbookSync = { pushItem: syncPushItem, syncAll: syncAll };
+  chrome.storage.onChanged.addListener((changes, area) => {
+    if (area === 'local' && changes.wordbook_sync_status) renderSyncBadge(changes.wordbook_sync_status.newValue);
+  });
 
   // ---- Login modal controller ----
   function initLoginModal() {
@@ -8116,7 +7952,7 @@ if (detailPaneElement) {
     const stepOtp = document.getElementById('loginStepOtp');
     const stepSuccess = document.getElementById('loginStepSuccess');
     const emailInput = document.getElementById('loginEmailInput');
-    const otpInput = document.getElementById('loginOtpInput');
+    const otpBoxes = document.getElementById('loginOtpBoxes');
     const emailDisplay = document.getElementById('loginEmailDisplay');
     const loginError = document.getElementById('loginError');
     const otpError = document.getElementById('loginOtpError');
@@ -8124,91 +7960,47 @@ if (detailPaneElement) {
     const verifyOtpBtn = document.getElementById('loginVerifyOtpBtn');
     const backBtn = document.getElementById('loginBackBtn');
     const closeBtn = document.getElementById('loginCloseBtn');
-
-    const desktopBanner = document.getElementById('desktopAppSyncBanner');
-    const desktopEmail = document.getElementById('desktopAppEmail');
-    const syncFromAppBtn = document.getElementById('btnSyncFromDesktopApp');
     const googleLoginBtn = document.getElementById('loginGoogleBtn');
 
     if (!modal) return;
 
+    let verifyInFlight = false;
+    const otp = globalThis.JyutOtpInput.create(otpBoxes, {
+      onComplete: () => verifyOtp(),
+      onSubmit: () => verifyOtp(),
+      onChange: () => { otpError.style.display = 'none'; },
+    });
+
     // Google One-Click Login
     if (googleLoginBtn) {
       googleLoginBtn.addEventListener('click', async () => {
+        const label = googleLoginBtn.querySelector('span');
         googleLoginBtn.disabled = true;
+        if (label) label.textContent = '登入中…';
         loginError.style.display = 'none';
 
         try {
-          const redirectUrl = chrome.identity?.getRedirectURL ? chrome.identity.getRedirectURL() : '';
-          if (chrome.identity && chrome.identity.launchWebAuthFlow && redirectUrl) {
-            const authUrl = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(redirectUrl)}`;
-            chrome.identity.launchWebAuthFlow({
-              url: authUrl,
-              interactive: true
-            }, async (callbackUrl) => {
-              googleLoginBtn.disabled = false;
-              if (chrome.runtime.lastError || !callbackUrl) {
-                const errMsg = chrome.runtime.lastError?.message;
-                if (errMsg && !errMsg.includes('cancel') && !errMsg.includes('closed')) {
-                  loginError.textContent = errMsg;
-                  loginError.style.display = 'block';
-                }
-                return;
-              }
-              try {
-                const hash = callbackUrl.split('#')[1];
-                if (!hash) throw new Error('未收到登入授權回應');
-                const params = new URLSearchParams(hash);
-                const accessToken = params.get('access_token');
-                const refreshToken = params.get('refresh_token');
-                const expiresIn = parseInt(params.get('expires_in') || '3600', 10);
-                if (!accessToken || !refreshToken) throw new Error('授權憑證無效');
+          const result = await globalThis.JyutOAuthLogin.signInWithGoogle({
+            supabaseUrl: SUPABASE_URL,
+            anonKey: SUPABASE_ANON_KEY,
+          });
+          if (!result?.ok) return;
 
-                const userRes = await fetch(`${SUPABASE_URL}/auth/v1/user`, {
-                  headers: { 'Authorization': `Bearer ${accessToken}`, 'apikey': SUPABASE_ANON_KEY }
-                });
-                const user = await userRes.json();
+          _supabaseSession = result.session;
+          _supabaseUser = result.user;
 
-                _supabaseSession = {
-                  access_token: accessToken,
-                  refresh_token: refreshToken,
-                  expires_at: Math.floor(Date.now() / 1000) + expiresIn,
-                  expires_in: expiresIn,
-                };
-                _supabaseUser = user;
-
-                chrome.storage.local.set({
-                  [SUPABASE_AUTH_KEY]: JSON.stringify(_supabaseSession),
-                  [SUPABASE_USER_KEY]: JSON.stringify(_supabaseUser),
-                  jyut_auth_user: JSON.stringify({
-                    id: user.id,
-                    email: user.email,
-                    name: user.user_metadata?.full_name || user.user_metadata?.name || user.email.split('@')[0],
-                    avatar: user.user_metadata?.avatar_url || '',
-                    provider: 'google',
-                  }),
-                });
-
-                stepEmail.style.display = 'none';
-                stepSuccess.style.display = 'block';
-                renderAuthBadge();
-                syncAll();
-                startSyncPolling();
-                setTimeout(hideModal, 1500);
-              } catch (err) {
-                loginError.textContent = err.message || '登入失敗';
-                loginError.style.display = 'block';
-              }
-            });
-          } else {
-            const bridgeAuthUrl = `${SUPABASE_URL}/auth/v1/authorize?provider=google&redirect_to=${encodeURIComponent(DESKTOP_BRIDGE_URL + '/auth/verify')}`;
-            window.open(bridgeAuthUrl, '_blank');
-            googleLoginBtn.disabled = false;
-          }
+          stepEmail.style.display = 'none';
+          stepSuccess.style.display = 'block';
+          renderAuthBadge();
+          syncAll();
+          startSyncPolling();
+          setTimeout(hideModal, 1500);
         } catch (e) {
-          googleLoginBtn.disabled = false;
-          loginError.textContent = e.message || 'Google 登入出錯';
+          loginError.textContent = e?.message || 'Google 登入出錯';
           loginError.style.display = 'block';
+        } finally {
+          googleLoginBtn.disabled = false;
+          if (label) label.textContent = '使用 Google 帳號一鍵登入';
         }
       });
     }
@@ -8217,57 +8009,24 @@ if (detailPaneElement) {
 
     function showModal() {
       modal.style.display = 'flex';
+      if (googleLoginBtn) {
+        googleLoginBtn.disabled = false;
+        const label = googleLoginBtn.querySelector('span');
+        if (label) label.textContent = '使用 Google 帳號一鍵登入';
+      }
       stepEmail.style.display = 'block';
       stepOtp.style.display = 'none';
       stepSuccess.style.display = 'none';
       loginError.style.display = 'none';
       otpError.style.display = 'none';
       emailInput.value = '';
-      otpInput.value = '';
-
-      // Check if desktop app is logged in
-      checkDesktopApp(1000).then(status => {
-        if (status.isRunning && status.loggedIn && status.userEmail) {
-          if (desktopEmail) desktopEmail.textContent = `桌面端已登入：${status.userEmail}`;
-          if (desktopBanner) desktopBanner.style.display = 'block';
-        } else {
-          if (desktopBanner) desktopBanner.style.display = 'none';
-        }
-      });
+      otp.clear();
 
       emailInput.focus();
     }
 
     function hideModal() {
       modal.style.display = 'none';
-    }
-
-    // One-click sync from desktop app
-    if (syncFromAppBtn) {
-      syncFromAppBtn.addEventListener('click', async () => {
-        syncFromAppBtn.disabled = true;
-        syncFromAppBtn.innerHTML = '<span>⏳ 正在同步桌面端會話…</span>';
-        try {
-          // background 已儲存擴展自己的 session 與顯示用帳號資料
-          await syncSessionFromDesktopApp();
-
-          if (desktopBanner) desktopBanner.style.display = 'none';
-          stepEmail.style.display = 'none';
-          stepOtp.style.display = 'none';
-          stepSuccess.style.display = 'block';
-
-          renderAuthBadge();
-          syncAll();
-          startSyncPolling();
-
-          setTimeout(hideModal, 1500);
-        } catch (e) {
-          alert('從桌面端同步登入失敗: ' + (e.message || e));
-        } finally {
-          syncFromAppBtn.disabled = false;
-          syncFromAppBtn.innerHTML = '<span>⚡ 一鍵同步登入</span>';
-        }
-      });
     }
 
     // Send OTP
@@ -8296,7 +8055,8 @@ if (detailPaneElement) {
         emailDisplay.textContent = email;
         stepEmail.style.display = 'none';
         stepOtp.style.display = 'block';
-        otpInput.focus();
+        otp.clear();
+        otp.focus();
       } catch (e) {
         loginError.textContent = e.message;
         loginError.style.display = 'block';
@@ -8310,17 +8070,23 @@ if (detailPaneElement) {
       if (e.key === 'Enter') sendOtpBtn.click();
     });
 
-    // Verify OTP
-    verifyOtpBtn.addEventListener('click', async () => {
-      const token = otpInput.value.trim();
-      if (!token || token.length < 6) {
+    // Verify OTP（按鈕、Enter、填滿六格自動送出共用；verifyInFlight 防止重複送出）
+    async function verifyOtp() {
+      if (verifyInFlight) return;
+      const token = otp.getValue();
+      if (token.length < 6) {
         otpError.textContent = '請輸入完整的驗證碼';
         otpError.style.display = 'block';
+        otp.setInvalid(true);
+        otp.focus();
         return;
       }
       otpError.style.display = 'none';
+      verifyInFlight = true;
+      otp.setDisabled(true);
       verifyOtpBtn.disabled = true;
       verifyOtpBtn.textContent = '驗證中…';
+      let ok = false;
 
       try {
         const res = await fetch(`${SUPABASE_URL}/auth/v1/verify`, {
@@ -8359,8 +8125,7 @@ if (detailPaneElement) {
           chrome.storage.local.set({ jyut_auth_user: JSON.stringify(unifiedUser) });
         }
 
-        // 桌面 App：background 偵測到新登入後以一次性 token 提議 App 登入（App 端需確認）
-
+        ok = true;
         stepOtp.style.display = 'none';
         stepSuccess.style.display = 'block';
 
@@ -8377,14 +8142,17 @@ if (detailPaneElement) {
         otpError.textContent = e.message;
         otpError.style.display = 'block';
       } finally {
+        verifyInFlight = false;
+        otp.setDisabled(false);
         verifyOtpBtn.disabled = false;
         verifyOtpBtn.textContent = '驗證並登入';
+        if (!ok) {
+          otp.setInvalid(true);
+          otp.focus();
+        }
       }
-    });
-
-    otpInput.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') verifyOtpBtn.click();
-    });
+    }
+    verifyOtpBtn.addEventListener('click', () => verifyOtp());
 
     backBtn.addEventListener('click', () => {
       stepOtp.style.display = 'none';
@@ -8453,23 +8221,10 @@ if (detailPaneElement) {
         badgeEl.onclick = () => {
           if (_loginModalApi) _loginModalApi.show();
         };
-
-        // Background check for desktop app
-        checkDesktopApp(800).then(appStatus => {
-          if (appStatus.isRunning && appStatus.loggedIn && !isSupabaseLoggedIn()) {
-            badgeEl.innerHTML = `
-              <span style="font-size: 13px;">💻</span>
-              <span style="font-weight: 600; color: var(--primary);">同步桌面端</span>
-            `;
-            badgeEl.title = `檢測到桌面端已登入 (${appStatus.userEmail})，點擊一鍵同步！`;
-            badgeEl.style.border = '1px solid rgba(138, 28, 28, 0.4)';
-            badgeEl.style.background = 'rgba(138, 28, 28, 0.08)';
-          }
-        });
       });
     } else {
-      // Logged in — hide badge, sync runs silently in background
-      badgeEl.style.display = 'none';
+      // 已登入：徽章顯示同步狀態（成功、離線、出錯都看得到）
+      refreshSyncBadge();
     }
   }
 
@@ -8479,9 +8234,7 @@ if (detailPaneElement) {
       renderAuthBadge();
       // If already logged in, start sync
       if (isSupabaseLoggedIn()) {
-        globalThis._wordbookSync = { pushItem: syncPushItem, syncAll: syncAll };
-        startSyncPolling();
-        // Pull latest on page load
+        // 開啟頁面時同步一次（之後由 background 負責）
         syncAll();
       }
     });

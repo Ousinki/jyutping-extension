@@ -1,0 +1,710 @@
+// node --test test/
+import assert from 'node:assert/strict';
+import { test, describe } from 'node:test';
+import { createWordbookSync, toStringList, isUuid, META_KEY, STATUS_KEY, WORDBOOK_KEY, FOLDERS_KEY, DEFAULT_FOLDER_KEY } from '../wordbook-sync.js';
+import { createServer, memoryStorage, localWord, newUuid, words, word, folders, SUPA } from './helpers/fake-supabase.mjs';
+
+/** 一個用戶端（瀏覽器）：自己的 storage、時鐘與同步引擎；storage 改動會像 background 一樣被記錄 */
+function client(server, { initial = {}, user = 'u1', token = 'A1' } = {}) {
+  const storage = memoryStorage(initial);
+  const c = { storage, user, token, clockSkew: 0 };
+  c.now = () => server.nowMs + c.clockSkew;
+  c.engine = createWordbookSync({
+    fetch: (...a) => server.fetch(...a),
+    storage,
+    getAuth: async ({ force } = {}) => {
+      if (!c.user) return null;
+      if (force && c.freshToken) c.token = c.freshToken;
+      return { accessToken: c.token, userId: c.user };
+    },
+    supabaseUrl: SUPA,
+    anonKey: 'anon',
+    now: c.now,
+    uuid: newUuid,
+  });
+  storage.onChanged((changes) => c.engine.recordLocalChange(changes));
+  c.sync = (opts) => c.engine.sync(opts);
+  c.status = () => storage.data[STATUS_KEY];
+  c.meta = () => storage.data[META_KEY];
+  // 模擬擴展頁面 / 內容腳本對生詞本的操作
+  c.save = async (character, extra = {}) => {
+    const list = [...words(storage)];
+    const i = list.findIndex((w) => w.character === character);
+    if (i !== -1) {
+      if (!list[i].deletedAt) return; // 已收藏：重複收藏不做任何事
+      const revived = { ...list[i], timestamp: c.now() };
+      delete revived.deletedAt;
+      list.splice(i, 1);
+      list.unshift(revived);
+    } else {
+      list.unshift(localWord(character, { id: `w_${c.now()}_x`, timestamp: c.now(), ...extra }));
+    }
+    await storage.set({ [WORDBOOK_KEY]: list });
+  };
+  c.edit = async (character, updates) => storage.set({ [WORDBOOK_KEY]: words(storage).map((w) => (w.character === character ? { ...w, ...updates } : w)) });
+  c.trash = async (character) => storage.set({ [WORDBOOK_KEY]: words(storage).map((w) => (w.character === character && !w.deletedAt ? { ...w, deletedAt: c.now() } : w)) });
+  c.emptyTrash = async () => storage.set({ [WORDBOOK_KEY]: words(storage).filter((w) => !w.deletedAt) });
+  c.addFolder = async (id, name, color = 'default') => storage.set({ [FOLDERS_KEY]: [...folders(storage), { id, name, color, createdAt: c.now(), isDefault: false }] });
+  c.removeFolder = async (id) => {
+    await storage.set({ [FOLDERS_KEY]: folders(storage).filter((f) => f.id !== id) });
+    await storage.set({ [WORDBOOK_KEY]: words(storage).map((w) => (w.folderId === id ? { ...w, folderId: 'default' } : w)) });
+  };
+  return c;
+}
+
+const active = (storage) => words(storage).filter((w) => !w.deletedAt).map((w) => w.character).sort();
+
+describe('工具函數', () => {
+  test('toStringList 容許舊版的字串編碼', () => {
+    assert.deepEqual(toStringList(['a', 'b']), ['a', 'b']);
+    assert.deepEqual(toStringList('["a","b"]'), ['a', 'b']);
+    assert.deepEqual(toStringList('"[\\"a\\"]"'), ['a']);
+    assert.deepEqual(toStringList('plain'), ['plain']);
+    assert.deepEqual(toStringList(''), []);
+    assert.deepEqual(toStringList(null), []);
+    assert.deepEqual(toStringList('[broken'), ['[broken']);
+  });
+  test('isUuid', () => {
+    assert.equal(isUuid('default'), false);
+    assert.equal(isUuid('folder_1760000000000_ab12'), false);
+    assert.equal(isUuid('3f2b8c1e-9d4a-4c1b-8e2f-0a1b2c3d4e5f'), true);
+  });
+});
+
+describe('空狀態', () => {
+  test('未登入：不發出任何請求，狀態為 signed_out', async () => {
+    const server = createServer();
+    const c = client(server, { user: null, initial: { [WORDBOOK_KEY]: [localWord('你好')] } });
+    const r = await c.sync();
+    assert.equal(r.ok, false);
+    assert.equal(r.error, 'not_signed_in');
+    assert.equal(server.calls.length, 0);
+    assert.equal(c.status().state, 'signed_out');
+  });
+
+  test('本機與伺服器都是空的：只建立預設資料夾，沒有錯誤', async () => {
+    const server = createServer();
+    const c = client(server);
+    const r = await c.sync();
+    assert.equal(r.ok, true);
+    assert.equal(server.items.length, 0);
+    assert.equal(server.folders.length, 1);
+    assert.equal(server.folders[0].is_default, true);
+    assert.ok(isUuid(server.folders[0].id));
+    assert.equal(c.status().state, 'idle');
+    await c.sync();
+    assert.equal(server.folders.length, 1, '重複同步不會再建立資料夾');
+  });
+
+  test('本機是空的、伺服器有詞：全部拉下來（已在廢紙簍的不放進本機）', async () => {
+    const server = createServer();
+    server.upsertItem({ character: '食飯', english: ['eat'], tags: ['food'], notes: 'n' });
+    server.upsertItem({ character: '舊詞', deleted_at: server.stamp() });
+    const c = client(server);
+    await c.sync();
+    assert.deepEqual(active(c.storage), ['食飯']);
+    assert.equal(word(c.storage, '舊詞'), undefined);
+    assert.deepEqual(word(c.storage, '食飯').english, ['eat']);
+    assert.equal(word(c.storage, '食飯').folderId, 'default');
+    assert.equal(server.countCalls('PATCH', 'wordbook_items'), 0, '沒有本機改動就不推送');
+  });
+});
+
+describe('資料夾 id 對照', () => {
+  test("內建 'default' 與 'folder_…' 都以 UUID 上傳，詞條的 folder_id 也是 UUID", async () => {
+    const server = createServer();
+    const c = client(server, {
+      initial: {
+        [FOLDERS_KEY]: [
+          { id: 'default', name: '生詞本', color: 'default', createdAt: 0, isDefault: true },
+          { id: 'folder_1760000000000_ab12', name: 'HSK', color: 'red', createdAt: 1, isDefault: false },
+        ],
+        [WORDBOOK_KEY]: [localWord('你好'), localWord('多謝', { folderId: 'folder_1760000000000_ab12' })],
+      },
+    });
+    const r = await c.sync();
+    assert.equal(r.ok, true, JSON.stringify(r.status));
+    assert.equal(server.folders.length, 2);
+    for (const f of server.folders) assert.ok(isUuid(f.id));
+    const def = server.folders.find((f) => f.is_default);
+    const hsk = server.folders.find((f) => f.name === 'HSK');
+    assert.equal(server.item('你好').folder_id, def.id);
+    assert.equal(server.item('多謝').folder_id, hsk.id);
+    // 本機 id 不變（UI 仍以 'default' 判斷內建資料夾），對照表持久化
+    assert.equal(word(c.storage, '多謝').folderId, 'folder_1760000000000_ab12');
+    assert.equal(c.meta().folderMap.default, def.id);
+    assert.equal(c.meta().folderMap['folder_1760000000000_ab12'], hsk.id);
+  });
+
+  test('伺服器已有預設資料夾：對應到它，不另建', async () => {
+    const server = createServer();
+    const existing = newUuid();
+    server.folders.push({ id: existing, owner_id: 'u1', name: '預設生詞', color: 'default', sort_order: 0, is_default: true, created_at: server.stamp(), updated_at: server.stamp() });
+    const c = client(server, { initial: { [WORDBOOK_KEY]: [localWord('你好')] } });
+    await c.sync();
+    assert.equal(server.folders.length, 1);
+    assert.equal(server.item('你好').folder_id, existing);
+  });
+
+  test('重複的預設「生詞本」：改對應最早的那個，不另建；App 合併刪除重複的之後詞條都還在', async () => {
+    const server = createServer();
+    const later = newUuid();
+    server.folders.push({ id: later, owner_id: 'u1', name: '生詞本', color: 'default', sort_order: 0, is_default: true, created_at: server.stamp(), updated_at: server.stamp() });
+    const c = client(server, { initial: { [WORDBOOK_KEY]: [localWord('你好')] } });
+    await c.sync();
+    assert.equal(c.meta().folderMap.default, later);
+
+    // 另一部裝置更早建立的預設資料夾同步上來了（created_at 較早），裡面有詞
+    const earliest = newUuid();
+    server.folders.push({ id: earliest, owner_id: 'u1', name: '生詞本', color: 'default', sort_order: 0, is_default: true, created_at: '2020-01-01T00:00:00.000000+00:00', updated_at: server.stamp() });
+    server.upsertItem({ character: '落雨', folder_id: earliest });
+    server.advance(1000);
+    await c.sync();
+    assert.equal(server.folders.length, 2, '伺服器已有預設資料夾：不另建');
+    assert.equal(c.meta().folderMap.default, earliest, '與 App 保留的一致：最早的那個');
+    assert.deepEqual(folders(c.storage).map((f) => f.id).filter((id) => id !== 'default'), [], '重複的「生詞本」不會變成本機另一個資料夾');
+    assert.equal(word(c.storage, '你好').folderId, 'default');
+    assert.equal(word(c.storage, '落雨').folderId, 'default');
+
+    // App 合併：詞移到最早的那個，刪除重複的
+    for (const it of server.items) if (it.folder_id === later) Object.assign(it, { folder_id: earliest, updated_at: server.stamp() });
+    server.folders = server.folders.filter((f) => f.id !== later);
+    server.advance(1000);
+    await c.sync();
+    assert.equal(server.folders.length, 1, '不會把刪掉的預設資料夾建回來');
+    assert.equal(server.folders[0].id, earliest);
+    assert.equal(c.meta().folderMap.default, earliest);
+    assert.deepEqual(active(c.storage), ['你好', '落雨']);
+    assert.equal(word(c.storage, '你好').folderId, 'default');
+    assert.equal(server.item('你好').folder_id, earliest);
+    assert.equal(server.item('你好').deleted_at, null);
+  });
+
+  test('重複的預設資料夾被使用者改名、取消預設：變回普通資料夾，詞條留在裡面', async () => {
+    const server = createServer();
+    const mine = newUuid();
+    server.folders.push({ id: mine, owner_id: 'u1', name: '生詞本', color: 'default', sort_order: 0, is_default: true, created_at: server.stamp(), updated_at: server.stamp() });
+    const c = client(server, { initial: { [WORDBOOK_KEY]: [localWord('你好')] } });
+    await c.sync();
+
+    const earliest = newUuid();
+    server.folders.push({ id: earliest, owner_id: 'u1', name: '生詞本', color: 'default', sort_order: 0, is_default: true, created_at: '2020-01-01T00:00:00.000000+00:00', updated_at: server.stamp() });
+    Object.assign(server.folders.find((f) => f.id === mine), { name: '我的生字', is_default: false, updated_at: server.stamp() });
+    server.advance(1000);
+    await c.sync();
+
+    assert.equal(c.meta().folderMap.default, earliest);
+    assert.equal(server.folders.length, 2);
+    const custom = folders(c.storage).find((f) => f.name === '我的生字');
+    assert.ok(custom, '改名的資料夾出現在本機');
+    assert.equal(c.meta().folderMap[custom.id], mine);
+    assert.equal(word(c.storage, '你好').folderId, custom.id);
+    assert.equal(server.item('你好').folder_id, mine);
+  });
+
+  test('伺服器的資料夾出現在本機；同名資料夾對應而不重複建立', async () => {
+    const server = createServer();
+    const a = client(server);
+    await a.addFolder('folder_1_aaaa', '歌詞', 'blue');
+    await a.save('落雨', { folderId: 'folder_1_aaaa' });
+    await a.sync();
+    const b = client(server);
+    await b.addFolder('folder_2_bbbb', '歌詞', 'green');
+    await b.sync();
+    assert.equal(server.folders.filter((f) => f.name === '歌詞').length, 1);
+    assert.equal(word(b.storage, '落雨').folderId, 'folder_2_bbbb');
+    const c = client(server);
+    await c.sync();
+    assert.equal(folders(c.storage).filter((f) => f.name === '歌詞').length, 1);
+    assert.equal(word(c.storage, '落雨').folderId, folders(c.storage).find((f) => f.name === '歌詞').id);
+  });
+
+  test('刪除資料夾會傳到伺服器與另一個用戶端，詞條回到預設資料夾', async () => {
+    const server = createServer();
+    const a = client(server);
+    await a.addFolder('folder_1_aaaa', '臨時');
+    await a.save('落雨', { folderId: 'folder_1_aaaa' });
+    await a.sync();
+    const b = client(server);
+    await b.sync();
+    assert.equal(folders(b.storage).length, 2);
+
+    server.advance(1000);
+    await a.removeFolder('folder_1_aaaa');
+    await a.sync();
+    assert.equal(server.folders.length, 1);
+    server.advance(1000);
+    await b.sync();
+    assert.deepEqual(folders(b.storage).map((f) => f.id), ['default']);
+    assert.equal(word(b.storage, '落雨').folderId, 'default');
+    assert.equal(server.item('落雨').deleted_at, null);
+  });
+});
+
+describe('english / tags 是真正的 JSON 陣列', () => {
+  test('上傳的是陣列，不是字串', async () => {
+    const server = createServer();
+    const c = client(server, { initial: { [WORDBOOK_KEY]: [localWord('你好', { english: ['hello', 'hi'], tags: ['greeting'] })] } });
+    await c.sync();
+    assert.deepEqual(server.item('你好').english, ['hello', 'hi']);
+    assert.deepEqual(server.item('你好').tags, ['greeting']);
+    assert.equal(server.sawStringJson, undefined);
+  });
+
+  test('伺服器上舊版寫入的字串：讀成陣列，並把那一列修正為陣列', async () => {
+    const server = createServer();
+    server.upsertItem({ character: '你好', english: '["hello","hi"]', tags: '["greeting"]' });
+    const c = client(server);
+    await c.sync();
+    assert.deepEqual(word(c.storage, '你好').english, ['hello', 'hi']);
+    assert.deepEqual(word(c.storage, '你好').tags, ['greeting']);
+    assert.deepEqual(server.item('你好').english, ['hello', 'hi']);
+    assert.deepEqual(server.item('你好').tags, ['greeting']);
+  });
+
+  test('本機舊資料的 english 是字串也能同步', async () => {
+    const server = createServer();
+    const c = client(server, { initial: { [WORDBOOK_KEY]: [localWord('你好', { english: 'hello', tags: undefined })] } });
+    const r = await c.sync();
+    assert.equal(r.ok, true);
+    assert.deepEqual(server.item('你好').english, ['hello']);
+    assert.deepEqual(server.item('你好').tags, []);
+  });
+});
+
+describe('只推送改過的詞', () => {
+  test('第二次同步沒有任何寫入；改一個詞只 PATCH 那一列', async () => {
+    const server = createServer();
+    const c = client(server, { initial: { [WORDBOOK_KEY]: [localWord('一'), localWord('二'), localWord('三')] } });
+    await c.sync();
+    assert.equal(server.items.length, 3);
+    const before = server.calls.length;
+    server.advance(60_000);
+    await c.sync();
+    const writes = server.calls.slice(before).filter((x) => x.method !== 'GET');
+    assert.equal(writes.length, 0);
+
+    await c.edit('二', { notes: '筆記' });
+    server.advance(1000);
+    const mark = server.calls.length;
+    await c.sync();
+    const patches = server.calls.slice(mark).filter((x) => x.method === 'PATCH' && x.table === 'wordbook_items');
+    assert.equal(patches.length, 1);
+    assert.equal(patches[0].body.character, '二');
+    assert.equal(server.item('二').notes, '筆記');
+    assert.equal(patches[0].body.updated_at, undefined, '不自己寫 updated_at，由伺服器決定');
+  });
+
+  test('重複收藏、重複刪除不會產生多餘的列或請求', async () => {
+    const server = createServer();
+    const c = client(server);
+    await c.save('你好');
+    await c.save('你好');
+    await c.sync();
+    await c.sync();
+    assert.equal(server.items.length, 1);
+    await c.trash('你好');
+    await c.trash('你好');
+    server.advance(1000);
+    await c.sync();
+    const mark = server.calls.length;
+    await c.sync();
+    assert.equal(server.calls.slice(mark).filter((x) => x.method !== 'GET').length, 0);
+    assert.ok(server.item('你好').deleted_at);
+    assert.equal(server.items.length, 1);
+  });
+
+  test('同時呼叫 sync 多次：只跑一輪再補一輪，不會重複插入', async () => {
+    const server = createServer();
+    const c = client(server, { initial: { [WORDBOOK_KEY]: [localWord('一'), localWord('二')] } });
+    await Promise.all([c.sync(), c.sync(), c.sync()]);
+    await c.sync();
+    assert.equal(server.items.length, 2);
+    assert.equal(server.countCalls('POST', 'wordbook_items'), 1);
+  });
+});
+
+describe('兩個用戶端', () => {
+  async function pair() {
+    const server = createServer();
+    const a = client(server);
+    const b = client(server);
+    await a.save('你好');
+    await a.sync();
+    await b.sync();
+    assert.deepEqual(active(b.storage), ['你好']);
+    return { server, a, b };
+  }
+
+  test('兩邊都編輯同一個詞：較新的贏，兩邊最後一致', async () => {
+    const { server, a, b } = await pair();
+    server.advance(10_000);
+    await a.edit('你好', { notes: 'A 的筆記' });
+    server.advance(10_000);
+    await b.edit('你好', { notes: 'B 的筆記（較新）' });
+    await a.sync(); // A 先推
+    server.advance(1000);
+    // B 的修改時間（T+20s）早於 A 推送到伺服器的時間（T+20s 之後）→ 伺服器較新
+    await b.sync();
+    await a.sync();
+    assert.equal(word(a.storage, '你好').notes, word(b.storage, '你好').notes);
+    assert.equal(server.item('你好').notes, word(a.storage, '你好').notes);
+
+    // 反過來：B 在 A 推送之後才編輯 → B 贏
+    server.advance(10_000);
+    await a.edit('你好', { notes: 'A2' });
+    await a.sync();
+    server.advance(10_000);
+    await b.edit('你好', { notes: 'B2' });
+    await b.sync();
+    server.advance(1000);
+    await a.sync();
+    assert.equal(server.item('你好').notes, 'B2');
+    assert.equal(word(a.storage, '你好').notes, 'B2');
+  });
+
+  test('一邊刪除、另一邊編輯：刪除贏，不會復活', async () => {
+    const { server, a, b } = await pair();
+    server.advance(10_000);
+    await a.trash('你好');
+    await a.sync();
+    server.advance(10_000);
+    await b.edit('你好', { notes: '離線時寫的筆記' }); // B 還不知道已被刪除，而且編輯時間較晚
+    await b.sync();
+    assert.ok(server.item('你好').deleted_at, '伺服器仍是已刪除');
+    assert.ok(word(b.storage, '你好').deletedAt, 'B 本機也進了廢紙簍');
+    server.advance(1000);
+    await a.sync();
+    assert.ok(word(a.storage, '你好').deletedAt);
+    assert.deepEqual(active(a.storage), []);
+    assert.deepEqual(active(b.storage), []);
+  });
+
+  test('一邊編輯並已同步、另一邊之後刪除：刪除贏', async () => {
+    const { server, a, b } = await pair();
+    server.advance(10_000);
+    await b.trash('你好'); // B 離線刪除
+    server.advance(10_000);
+    await a.edit('你好', { notes: '後來的編輯' });
+    await a.sync();
+    server.advance(1000);
+    await b.sync();
+    assert.ok(server.item('你好').deleted_at);
+    server.advance(1000);
+    await a.sync();
+    assert.ok(word(a.storage, '你好').deletedAt);
+  });
+
+  test('刪除之後明確重新收藏：救回來，兩邊都看得到', async () => {
+    const { server, a, b } = await pair();
+    server.advance(10_000);
+    await a.trash('你好');
+    await a.sync();
+    server.advance(1000);
+    await b.sync();
+    assert.deepEqual(active(b.storage), []);
+    server.advance(10_000);
+    await b.save('你好'); // 從廢紙簍還原
+    await b.sync();
+    assert.equal(server.item('你好').deleted_at, null);
+    server.advance(1000);
+    await a.sync();
+    assert.deepEqual(active(a.storage), ['你好']);
+    assert.equal(server.items.length, 1);
+  });
+
+  test('清空廢紙簍會刪除伺服器那一列，另一邊也消失，之後不再出現', async () => {
+    const { server, a, b } = await pair();
+    server.advance(1000);
+    await a.trash('你好');
+    await a.sync();
+    server.advance(1000);
+    await b.sync();
+    await a.emptyTrash();
+    server.advance(1000);
+    await a.sync();
+    assert.equal(server.items.length, 0);
+    server.advance(1000);
+    await b.sync({ full: true });
+    assert.equal(word(b.storage, '你好'), undefined);
+    await a.sync({ full: true });
+    await b.sync({ full: true });
+    assert.equal(server.items.length, 0, '兩邊都不會把它推回去');
+  });
+
+  test('App 在伺服器端永久刪除一個詞：下次全量同步時本機移除，不會推回去', async () => {
+    const { server, a } = await pair();
+    server.hardDelete('你好');
+    server.advance(1000);
+    await a.sync({ full: true });
+    assert.equal(word(a.storage, '你好'), undefined);
+    assert.equal(server.items.length, 0);
+  });
+
+  test('兩邊各自收藏同一個詞（首次登入合併）：只有一列，筆記與標籤互補', async () => {
+    const server = createServer();
+    server.upsertItem({ character: '你好', notes: 'App 的筆記', tags: [], english: ['hello'] });
+    const c = client(server, { initial: { [WORDBOOK_KEY]: [localWord('你好', { tags: ['ext'], notes: '' })] } });
+    const r = await c.sync();
+    assert.equal(r.ok, true);
+    assert.equal(server.items.length, 1);
+    assert.equal(server.item('你好').notes, 'App 的筆記');
+    assert.deepEqual(server.item('你好').tags, ['ext']);
+    assert.equal(word(c.storage, '你好').notes, 'App 的筆記');
+    assert.deepEqual(word(c.storage, '你好').tags, ['ext']);
+  });
+
+  test('伺服器上已刪除的詞，不會被升級前就存在的本機舊詞復活', async () => {
+    const server = createServer();
+    server.upsertItem({ character: '你好', deleted_at: server.stamp() }); // App 上個月刪除
+    // 本機的收藏時間（2026-08）早於刪除時間（2026-11）
+    const c = client(server, { initial: { [WORDBOOK_KEY]: [localWord('你好')] } });
+    await c.sync();
+    assert.ok(server.item('你好').deleted_at);
+    assert.ok(word(c.storage, '你好').deletedAt);
+  });
+
+  test('拉取之後、推送之前伺服器那一列又被改了：不覆寫，下一輪合併', async () => {
+    const { server, a } = await pair();
+    server.advance(10_000);
+    await a.edit('你好', { notes: 'A' });
+    // 在 A 的 PATCH 之前插入 App 的寫入
+    const realFetch = server.fetch;
+    let injected = false;
+    const c = a;
+    c.engine = createWordbookSync({
+      fetch: async (url, opts) => {
+        if (!injected && opts.method === 'PATCH' && url.includes('wordbook_items')) {
+          injected = true;
+          server.advance(5000);
+          server.upsertItem({ character: '你好', notes: 'App 剛剛寫的' });
+        }
+        return realFetch(url, opts);
+      },
+      storage: c.storage,
+      getAuth: async () => ({ accessToken: 'A1', userId: 'u1' }),
+      supabaseUrl: SUPA,
+      anonKey: 'anon',
+      now: c.now,
+      uuid: newUuid,
+    });
+    const r1 = await c.engine.sync();
+    assert.equal(server.item('你好').notes, 'App 剛剛寫的', '條件更新沒有命中，不覆寫');
+    assert.equal(r1.report.conflicts, 1);
+    server.advance(1000);
+    await c.engine.sync();
+    assert.equal(word(c.storage, '你好').notes, 'App 剛剛寫的');
+  });
+});
+
+describe('離線與錯誤', () => {
+  test('離線：狀態為 offline 並記錄錯誤；恢復後把離線期間的改動推上去', async () => {
+    const server = createServer();
+    const c = client(server);
+    await c.save('一');
+    await c.sync();
+    server.offline = true;
+    await c.save('二');
+    await c.trash('一');
+    const r = await c.sync();
+    assert.equal(r.ok, false);
+    assert.equal(c.status().state, 'offline');
+    assert.equal(c.status().lastError.kind, 'network');
+    assert.ok(c.status().retryAt > c.now());
+    assert.equal(server.items.length, 1);
+
+    // 退避期間自動同步略過；使用者手動同步不受限
+    const skipped = await c.sync();
+    assert.equal(skipped.skipped, 'backoff');
+    server.offline = false;
+    const ok = await c.sync({ manual: true });
+    assert.equal(ok.ok, true);
+    assert.equal(c.status().state, 'idle');
+    assert.equal(c.status().lastError, null);
+    assert.equal(c.status().retryAt, 0);
+    assert.ok(server.item('一').deleted_at);
+    assert.equal(server.item('二').deleted_at, null);
+  });
+
+  test('連續失敗時退避時間加倍，時間到了自動重試', async () => {
+    const server = createServer();
+    const c = client(server);
+    await c.save('一');
+    server.offline = true;
+    await c.sync();
+    const first = c.status().retryAt - c.now();
+    server.advance(first + 1);
+    await c.sync();
+    const second = c.status().retryAt - c.now();
+    assert.ok(second >= first * 2 - 1, `${second} vs ${first}`);
+    server.offline = false;
+    server.advance(second + 1);
+    const r = await c.sync();
+    assert.equal(r.ok, true);
+    assert.equal(server.items.length, 1);
+  });
+
+  test('伺服器 5xx：不丟資料，之後重試成功', async () => {
+    const server = createServer();
+    const c = client(server);
+    await c.save('一');
+    server.failNext = { status: 503, body: { message: 'upstream' } };
+    const r = await c.sync();
+    assert.equal(r.ok, false);
+    assert.equal(c.status().state, 'error');
+    const ok = await c.sync({ manual: true });
+    assert.equal(ok.ok, true);
+    assert.equal(server.items.length, 1);
+  });
+
+  test('access token 過期：續期後重試一次', async () => {
+    const server = createServer();
+    const c = client(server, { token: 'expired' });
+    c.freshToken = 'A2';
+    await c.save('一');
+    const r = await c.sync();
+    assert.equal(r.ok, true);
+    assert.equal(server.items.length, 1);
+  });
+
+  test('續期也失敗：狀態為 auth_error，本機資料保留', async () => {
+    const server = createServer();
+    const c = client(server, { token: 'expired' });
+    await c.save('一');
+    const r = await c.sync();
+    assert.equal(r.ok, false);
+    assert.equal(c.status().state, 'auth_error');
+    assert.deepEqual(active(c.storage), ['一']);
+  });
+
+  test('一列被伺服器拒絕：其他詞照常上傳，被拒絕的詞顯示在狀態中', async () => {
+    const server = createServer();
+    const realFetch = server.fetch;
+    const c = client(server);
+    // 伺服器拒絕含有「壞」字的列（模擬 CHECK 限制）
+    const rejecting = async (url, opts) => {
+      const body = opts.body ? JSON.parse(opts.body) : null;
+      const list = Array.isArray(body) ? body : body ? [body] : [];
+      if (url.includes('wordbook_items') && opts.method !== 'GET' && list.some((r) => r.character === '壞')) {
+        return { ok: false, status: 400, text: async () => JSON.stringify({ code: '23514', message: 'violates check constraint' }) };
+      }
+      return realFetch(url, opts);
+    };
+    c.engine = createWordbookSync({ fetch: rejecting, storage: c.storage, getAuth: async () => ({ accessToken: 'A1', userId: 'u1' }), supabaseUrl: SUPA, anonKey: 'anon', now: c.now, uuid: newUuid });
+    await c.storage.set({ [WORDBOOK_KEY]: [localWord('好'), localWord('壞'), localWord('靚')] });
+    const r = await c.engine.sync();
+    assert.equal(r.ok, false);
+    assert.deepEqual(server.items.map((i) => i.character).sort(), ['好', '靚']);
+    const status = c.status();
+    assert.equal(status.state, 'error');
+    assert.equal(status.rejected.length, 1);
+    assert.equal(status.rejected[0].character, '壞');
+    assert.equal(status.rejected[0].code, '23514');
+    assert.equal(status.pending, 1);
+    assert.deepEqual(active(c.storage), ['壞', '好', '靚'].sort(), '被拒絕的詞留在本機');
+
+    // 自動同步不重複送出同一個被拒絕的內容
+    const mark = server.calls.length;
+    await c.engine.sync();
+    assert.equal(server.calls.slice(mark).filter((x) => x.method === 'POST').length, 0);
+  });
+});
+
+describe('分頁', () => {
+  test('伺服器超過 1000 列：全部拉到本機', async () => {
+    const server = createServer();
+    for (let i = 0; i < 2345; i++) server.upsertItem({ character: `詞${i}` });
+    const c = client(server);
+    const r = await c.sync();
+    assert.equal(r.ok, true);
+    assert.equal(words(c.storage).length, 2345);
+    const gets = server.calls.filter((x) => x.method === 'GET' && x.table === 'wordbook_items');
+    assert.ok(gets.length >= 5, `分 ${gets.length} 頁`);
+    assert.ok(gets.every((g) => Number(g.query.limit) <= 1000));
+  });
+
+  test('之後的同步是增量的：只拉游標之後的列', async () => {
+    const server = createServer();
+    for (let i = 0; i < 1200; i++) server.upsertItem({ character: `詞${i}` });
+    const c = client(server);
+    await c.sync();
+    server.advance(60_000);
+    server.upsertItem({ character: '新詞' });
+    const mark = server.calls.length;
+    const r = await c.sync();
+    const gets = server.calls.slice(mark).filter((x) => x.method === 'GET' && x.table === 'wordbook_items');
+    assert.equal(gets.length, 1);
+    assert.ok(gets[0].query.updated_at.startsWith('gte.'));
+    assert.ok(r.report.pulledRows < 10, `拉了 ${r.report.pulledRows} 列`);
+    assert.ok(word(c.storage, '新詞'));
+  });
+
+  test('本機 1200 個新詞：分批上傳，全部成功', async () => {
+    const server = createServer();
+    const list = [];
+    for (let i = 0; i < 1200; i++) list.push(localWord(`詞${i}`));
+    const c = client(server, { initial: { [WORDBOOK_KEY]: list } });
+    const r = await c.sync();
+    assert.equal(r.ok, true);
+    assert.equal(server.items.length, 1200);
+    assert.equal(r.status.pending, 0);
+  });
+});
+
+describe('帳號切換與資料安全', () => {
+  test('換了帳號：同步記錄重設，本機生詞併入新帳號，資料夾取得新的 UUID', async () => {
+    const server = createServer();
+    const c = client(server);
+    await c.addFolder('folder_1_aaaa', '歌詞');
+    await c.save('你好', { folderId: 'folder_1_aaaa' });
+    await c.sync();
+    const firstFolderId = c.meta().folderMap['folder_1_aaaa'];
+    c.user = 'u2';
+    const r = await c.sync();
+    assert.equal(r.ok, true, JSON.stringify(r.status));
+    assert.equal(c.meta().userId, 'u2');
+    assert.ok(server.item('你好', 'u2'));
+    assert.ok(server.item('你好', 'u1'), '原帳號的資料不受影響');
+    assert.notEqual(c.meta().folderMap['folder_1_aaaa'], firstFolderId);
+  });
+
+  test('本機生詞本意外變成空的（沒有刪除記錄）：不會把伺服器資料刪掉，而是補回來', async () => {
+    const server = createServer();
+    const c = client(server, { initial: { [WORDBOOK_KEY]: [localWord('一'), localWord('二')] } });
+    await c.sync();
+    // 繞過 onChanged（模擬 background 沒收到事件就被寫壞）
+    c.storage.data[WORDBOOK_KEY] = [];
+    await c.sync();
+    assert.equal(server.items.length, 2);
+    assert.deepEqual(active(c.storage), ['一', '二']);
+  });
+
+  test('同步寫回本機的資料不會被當成本機改動再推一次', async () => {
+    const server = createServer();
+    server.upsertItem({ character: '你好', notes: 'x' });
+    const c = client(server);
+    await c.sync();
+    server.advance(1000);
+    const mark = server.calls.length;
+    await c.sync();
+    assert.equal(server.calls.slice(mark).filter((x) => x.method !== 'GET').length, 0);
+    assert.deepEqual(c.meta().dirty, {});
+  });
+
+  test('預設資料夾指向已被刪除的資料夾時，改回內建預設', async () => {
+    const server = createServer();
+    const a = client(server);
+    await a.addFolder('folder_1_aaaa', '臨時');
+    await a.sync();
+    const b = client(server);
+    await b.sync();
+    const bFolder = folders(b.storage).find((f) => f.name === '臨時').id;
+    await b.storage.set({ [DEFAULT_FOLDER_KEY]: bFolder });
+    server.advance(1000);
+    await a.removeFolder('folder_1_aaaa');
+    await a.sync();
+    server.advance(1000);
+    await b.sync();
+    assert.equal(b.storage.data[DEFAULT_FOLDER_KEY], 'default');
+  });
+});
