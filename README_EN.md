@@ -20,7 +20,7 @@ A powerful and elegant Chrome / Edge browser extension that instantly displays C
 
 - **Instant Hover Lookup**: Move your mouse over any Chinese character or term to instantly see Cantonese romanization and multilingual definitions.
 - **Dual Romanization Systems**: Seamlessly toggle between **Jyutping** and **Yale** phonetic notations.
-- **Deep Words.hk Integration**: Deeply enriched with Words.hk (粵典) high-quality colloquial definitions and example sentences, merged with CC-Canto for 230,000+ entries.
+- **Offline Cantonese Dictionary**: Bundles 230,000+ Cantonese entries, colloquial definitions, and example sentences (see Data Sources and License & Attribution below).
 - **Cantonese Definition Translation**: Native colloquial definitions marked with `[粵]` support instant translation on badge click or full auto-translation (powered by Google / Bing / custom AI, supporting "Expand Below" or "In-place Replace").
 - **Comprehensive Wordbook & Flashcards**:
   - Save looked-up words to your personal Wordbook with one click;
@@ -104,10 +104,14 @@ This extension integrates and attributes vocabulary from the following open-sour
 
 ## License & Attribution
 
-- **Source Code**: Licensed under the [GNU General Public License v3.0 (GPL-3.0)](LICENSE).
-- **Dictionary Data**:
+- **Source Code**: The extension's source code is licensed under the [GNU General Public License v3.0 (GPL-3.0)](LICENSE) (**excluding** dictionary and translation datasets).
+- **Dictionary & Translation Data** (full copyright notice, disclaimer, and licensor Credits List in [DATA_LICENSE.md](DATA_LICENSE.md)):
   - **Words.hk (粵典)** data is licensed under the [Words.hk Non-Commercial Open Data License 1.0](https://words.hk/base/hoifong/);
-  - **CC-Canto & CC-CEDICT** data is licensed under [Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0)](https://creativecommons.org/licenses/by-sa/3.0/).
+  - **Mandarin Definitions & Example Translations** (`data/zho_trans.jsonl.gz`, `dictionary-zh.json`): translations of Words.hk entries, selected, cleaned and aligned to Words.hk entry IDs by **JYUT.HK**. They are derivative works of those entries and are subject to the Words.hk Non-Commercial Open Data License 1.0 above, exactly as the entries are (non-commercial use only, with its copyright notice, disclaimer, Credits List and a prominent link to <https://words.hk/>). They are **not licensed under GPL-3.0 or MIT**. JYUT.HK grants no licence to Words.hk's content and adds no restriction to it; for JYUT.HK's own selection, alignment and translation contribution (to the extent it is copyrightable), the only condition is credit to **JYUT.HK (<https://jyut.hk>)**;
+  - **`dictionary.json` is a compilation**: Words.hk and CC-Canto / CC-CEDICT material sit side by side under each headword, and each part keeps its own source licence (see Section 2 of [DATA_LICENSE.md](DATA_LICENSE.md) for which fields come from which source);
+  - **Single-syllable recordings** (`audio/jyutping_female/`): from the syllable audio set of the upstream `wordshk` app. They are Words.hk material, distributed under the same Non-Commercial Open Data License 1.0, and are not covered by GPL-3.0;
+  - **CC-Canto** data is licensed under [Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0)](https://creativecommons.org/licenses/by-sa/3.0/);
+  - **CC-CEDICT** data is licensed under [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/).
 
 
 ## Privacy Policy

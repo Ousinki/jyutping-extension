@@ -56,6 +56,8 @@ rm -f "$OUTPUT"
 # 只打包擴展需要的文件
 zip -r "$OUTPUT" \
     manifest.json \
+    LICENSE \
+    DATA_LICENSE.md \
     background.js \
     auth-session.js \
     wordbook-sync.js \
@@ -91,6 +93,8 @@ zip -r "$OUTPUT" \
     theme-init.js \
     popup.css \
     privacy-policy.html \
+    data-licence.html \
+    data-licence.js \
     icon.svg \
     icon_favicon.svg \
     icon16.png \

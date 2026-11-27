@@ -385,6 +385,10 @@
     "message": "Words.hk 開放資料協議",
     "description": "optFooterWordsHkLicense"
   },
+  "optFooterDataLicense": {
+    "message": "詞典與譯文數據授權（版權告示與全文）",
+    "description": "optFooterDataLicense"
+  },
   "optFormat": {
     "message": "發音顯示格式",
     "description": "optFormat"

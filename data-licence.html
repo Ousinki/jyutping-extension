@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>粵語懸浮詞典 - 詞典與譯文數據授權 / Data Licences</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang HK", "Microsoft JhengHei", sans-serif;
+      max-width: 860px;
+      margin: 50px auto;
+      padding: 20px;
+      line-height: 1.8;
+      color: #382222;
+      background: #fff;
+    }
+    h1 { color: #382222; font-size: 26px; line-height: 1.35; }
+    h2 { color: #382222; margin-top: 36px; border-bottom: 1px solid #DBCECE; padding-bottom: 8px; font-size: 19px; line-height: 1.45; }
+    h3 { color: #564040; margin-top: 22px; font-size: 16px; }
+    a { color: #AD2427; text-underline-offset: 3px; }
+    hr { border: 0; border-top: 1px solid #DBCECE; margin: 32px 0; }
+    code { background: #F5F3F3; padding: 1px 5px; border-radius: 4px; font-size: 0.92em; }
+    /* 授權全文：保留原文的分段與縮排，長行自動換行 */
+    pre { background: #F7F2F2; border: 1px solid #DBCECE; border-radius: 10px; padding: 16px 18px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; line-height: 1.65; }
+    pre code { background: none; padding: 0; font-size: inherit; }
+    table { border-collapse: collapse; width: 100%; margin: 15px 0; font-size: 14px; }
+    th, td { border: 1px solid #DBCECE; padding: 9px 12px; text-align: left; vertical-align: top; }
+    th { background: #F7F2F2; }
+    .table-wrap { overflow-x: auto; }
+    .status { color: #644E4E; }
+    @media (prefers-color-scheme: dark) {
+      body { background: #181415; color: #F6F2F2; }
+      h1, h2 { color: #F6F2F2; }
+      h3 { color: #B8A9AA; }
+      h2, hr, th, td, pre { border-color: #352E30; }
+      a { color: #F06E70; }
+      code { background: #2D2729; }
+      pre, th { background: #221D1E; }
+      .status { color: #A39495; }
+    }
+  </style>
+</head>
+<body>
+  <!--
+    這一頁顯示擴展套件內的 DATA_LICENSE.md 全文（Words.hk 的版權告示、免責聲明、授權協議與特別鳴謝名單，
+    普通話譯文、單音節錄音，以及 CC-Canto／CC-CEDICT 等來源的授權）。
+    內容只有一個來源：data-licence.js 讀取 DATA_LICENSE.md 再排版，所以兩者不會不同步。
+    擴展頁面（MV3）不允許內聯腳本，腳本都以檔案載入。
+  -->
+  <main id="licence" lang="en">
+    <p class="status">載入中… / Loading…</p>
+    <noscript>
+      <p>此頁需要 JavaScript 才能排版。你也可以直接開啟純文字版本：<a href="DATA_LICENSE.md">DATA_LICENSE.md</a>。</p>
+      <p>This page needs JavaScript to lay out the text. You can also open the plain-text version: <a href="DATA_LICENSE.md">DATA_LICENSE.md</a>.</p>
+    </noscript>
+  </main>
+  <script src="marked.min.js"></script>
+  <script src="data-licence.js"></script>
+</body>
+</html>

@@ -2,7 +2,7 @@ import globals from 'globals';
 
 export default [
   {
-    files: ['src/**/*.js', 'build.mjs', 'auth-session.js', 'wordbook-sync.js', 'storage-migration.js', 'otp-input.js', 'oauth-login.js', 'whats-new.js', 'install-notice.js', 'context-menus.js', 'test/**/*.mjs'],
+    files: ['src/**/*.js', 'build.mjs', 'auth-session.js', 'wordbook-sync.js', 'storage-migration.js', 'otp-input.js', 'oauth-login.js', 'whats-new.js', 'install-notice.js', 'context-menus.js', 'data-licence.js', 'test/**/*.mjs'],
     languageOptions: {
       ecmaVersion: 2023,
       sourceType: 'module',

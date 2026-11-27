@@ -19,7 +19,7 @@
 
 - **滑鼠懸停即時查詞**：將滑鼠移到任何中文字詞上，即刻顯示粵語拼音與多語釋義。
 - **雙拼音系統切換**：全面支援 **粵拼（Jyutping）** 與 **耶魯拼音（Yale）** 標註。
-- **Words.hk 深度融合**：深度集成 Words.hk（粵典）高質量口語釋義與例句，並結合 CC-Canto 形成超過 23 萬條海量詞庫。
+- **離線粵語詞庫**：內置超過 23 萬條粵語詞條、口語釋義與生活例句（詞典資料來源與授權見下方「授權協議」）。
 - **粵語釋義翻譯**：帶有 `[粵]` 標籤的本土口語釋義支援點擊徽章即時翻譯，或開啟全域自動翻譯（支援 Google / Bing / AI，可選「下方展開」或「原位替換」）。
 - **生詞本與單詞卡（Wordbook）**：
   - 支援將查詢詞條一鍵加入生詞本；
@@ -99,10 +99,14 @@
 
 ## 授權協議 (License & Credits)
 
-- **代碼授權**：本項目的源代碼採用 [GNU General Public License v3.0 (GPL-3.0)](LICENSE) 授權開源。
-- **詞典數據授權**：
-  - **Words.hk (粵典)** 數據採用 [Words.hk 非商業開放資料授權協議 1.0 (Non-Commercial Open Data License 1.0)](https://words.hk/base/hoifong/) 授權；
-  - **CC-Canto & CC-CEDICT** 數據採用 [Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0)](https://creativecommons.org/licenses/by-sa/3.0/) 授權。
+- **源代碼授權**：本擴展的程序源代碼採用 [GNU General Public License v3.0 (GPL-3.0)](LICENSE) 授權開源（**不包含**倉庫內的詞典數據與譯文數據）。
+- **詞典與譯文數據授權**（完整英文版權告示、免責聲明與授權人鳴謝名單見 [DATA_LICENSE.md](DATA_LICENSE.md)）：
+  - **Words.hk (粵典)** 詞典資料依 [Words.hk《非商業開放資料授權協議 1.0》(Non-Commercial Open Data License 1.0)](https://words.hk/base/hoifong/) 授權使用；
+  - **普通話釋義與例句譯文**（`data/zho_trans.jsonl.gz`、`dictionary-zh.json`）：Words.hk 詞條的譯文，由 **JYUT.HK** 選取、清洗與對齊整理。它們是原詞條的衍生作品，與原詞條一樣受上述 Words.hk 授權協議約束（只供非商業使用，須附其版權告示、免責聲明、特別鳴謝名單及 <https://words.hk/> 連結），**不適用 GPL-3.0 或 MIT 協議**。JYUT.HK 不就 Words.hk 的內容授予任何授權，也不對它附加限制；只就 JYUT.HK 自己的整理與翻譯貢獻（在受版權保護的範圍內）要求標明出處：**JYUT.HK（https://jyut.hk）**；
+  - **`dictionary.json` 是彙編**：同一個詞頭下並列 Words.hk 與 CC-Canto／CC-CEDICT 的資料，各部分沿用各自來源的授權（哪些欄位來自哪個來源，見 [DATA_LICENSE.md](DATA_LICENSE.md) 第 2 節）；
+  - **粵語單音節錄音**（`audio/jyutping_female/`）：來自上游 `wordshk` App 的音節錄音，屬 Words.hk 的資料，按同一份《非商業開放資料授權協議 1.0》分發，不適用 GPL-3.0；
+  - **CC-Canto** 詞庫依 [Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0)](https://creativecommons.org/licenses/by-sa/3.0/) 授權；
+  - **CC-CEDICT** 詞庫依 [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/) 授權。
 
 ## 隱私政策 (Privacy Policy)
 

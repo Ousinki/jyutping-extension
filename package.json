@@ -8,7 +8,7 @@
     "build": "node build.mjs",
     "watch": "node build.mjs --watch",
     "lint": "eslint src bookcloth-editions.js build.mjs auth-session.js wordbook-sync.js storage-migration.js otp-input.js oauth-login.js whats-new.js install-notice.js context-menus.js test",
-    "test": "node --test test/auth-session.test.mjs test/edge-tts-client.test.mjs test/wordbook-sync.test.mjs test/storage-migration.test.mjs test/otp-input.test.mjs test/oauth-login.test.mjs test/popup-hide-lifecycle.test.mjs test/popup-render-mode.test.mjs test/whats-new.test.mjs test/install-notice.test.mjs test/context-menus.test.mjs test/zh-translations.test.mjs test/popup-placement.test.mjs test/hover-intent.test.mjs test/hover-guards.test.mjs test/bookcloth-theme.test.mjs test/popover-dismiss.test.mjs test/popup-qa-layout.test.mjs test/wordbook-detail-pane.test.mjs test/wordbook-senses.test.mjs",
+    "test": "node --test test/auth-session.test.mjs test/edge-tts-client.test.mjs test/wordbook-sync.test.mjs test/storage-migration.test.mjs test/otp-input.test.mjs test/oauth-login.test.mjs test/popup-hide-lifecycle.test.mjs test/popup-render-mode.test.mjs test/whats-new.test.mjs test/install-notice.test.mjs test/context-menus.test.mjs test/zh-translations.test.mjs test/popup-placement.test.mjs test/hover-intent.test.mjs test/hover-guards.test.mjs test/bookcloth-theme.test.mjs test/popover-dismiss.test.mjs test/popup-qa-layout.test.mjs test/wordbook-detail-pane.test.mjs test/wordbook-senses.test.mjs test/data-licence.test.mjs",
     "apply-custom": "node scripts/apply-custom-entries.js",
     "build:zh": "node --max-old-space-size=8192 scripts/build-zh-translations.js"
   },

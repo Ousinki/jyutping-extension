@@ -364,6 +364,10 @@
     "message": "Words.hk 오픈 데이터 라이선스",
     "description": "optFooterWordsHkLicense"
   },
+  "optFooterDataLicense": {
+    "message": "사전·번역 데이터 라이선스(저작권 고지 및 전문)",
+    "description": "optFooterDataLicense"
+  },
   "optFormat": {
     "message": "발음 표기법"
   },

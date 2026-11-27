@@ -385,6 +385,10 @@
     "message": "Words.hk Open Data License",
     "description": "optFooterWordsHkLicense"
   },
+  "optFooterDataLicense": {
+    "message": "Dictionary & translation data licences (notices and full text)",
+    "description": "optFooterDataLicense"
+  },
   "optFormat": {
     "message": "Pronunciation System",
     "description": "optFormat"
