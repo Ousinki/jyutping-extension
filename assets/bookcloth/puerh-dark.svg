@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 64" width="360" height="64" preserveAspectRatio="xMidYMid slice">
+  <!-- JHK 書布「普洱」（深）：由 bookcloth-editions.js 生成，請勿手改（npm run build） -->
+  <defs>
+    <linearGradient id="c" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#664028"/>
+      <stop offset=".52" stop-color="#4E301E"/>
+      <stop offset="1" stop-color="#372012"/>
+    </linearGradient>
+    <path id="p" d="M0 0 C.42 -.30 .94 -.24 1 .10 C.90 .54 .36 .52 0 0 Z"/>
+    <filter id="gl" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="1.15" numOctaves="2" seed="7" stitchTiles="stitch"/>
+      <feColorMatrix values="0 0 0 0 1  0 0 0 0 .97  0 0 0 0 .95  9 0 0 0 -5.5"/>
+    </filter>
+    <filter id="gd" x="0" y="0" width="100%" height="100%">
+      <feTurbulence type="fractalNoise" baseFrequency="1.15" numOctaves="2" seed="23" stitchTiles="stitch"/>
+      <feColorMatrix values="0 0 0 0 0.216  0 0 0 0 0.125  0 0 0 0 0.071  9 0 0 0 -5.5"/>
+    </filter>
+  </defs>
+  <rect width="360" height="64" fill="url(#c)"/>
+  <g fill="#170A04" fill-opacity="0.24">
+    <use href="#p" transform="translate(313.2 32.64) rotate(183.6) scale(165.6)"/>
+    <use href="#p" transform="translate(313.2 32.64) rotate(259.2) scale(142.42)"/>
+    <use href="#p" transform="translate(313.2 32.64) rotate(338.4) scale(158.98)"/>
+    <use href="#p" transform="translate(313.2 32.64) rotate(414) scale(135.79)"/>
+    <use href="#p" transform="translate(313.2 32.64) rotate(486) scale(152.35)"/>
+  </g>
+  <g fill="#ECCFA8" fill-opacity="0.12">
+    <use href="#p" transform="translate(313.2 32.64) rotate(378) scale(122.54)"/>
+    <use href="#p" transform="translate(313.2 32.64) rotate(453.6) scale(96.05)"/>
+  </g>
+  <rect width="360" height="64" filter="url(#gl)" opacity=".3"/>
+  <rect width="360" height="64" filter="url(#gd)" opacity=".3"/>
+</svg>

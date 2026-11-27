@@ -11,28 +11,28 @@
 
 #cantonese-popup-dict,
 #cantonese-translate-popup {
-  /* 默認主題變量（經典白色） */
-  --popup-bg: #ffffff;
-  --popup-border: #d0d0d0;
-  --popup-text: #333333;
-  --popup-text-muted: #666666;
-  --popup-text-label: #888888;
-  --popup-accent: #8A1C1C;
-  --popup-accent-hover: #B42929;
-  --popup-word-color: #1a1a1a;
-  --popup-def-color: #555555;
-  --popup-def-yue: #b8860b;
-  --popup-divider: rgba(0, 0, 0, 0.08);
-  --popup-divider-strong: #eeeeee;
-  --popup-example-bg: #f9f9f9;
-  --popup-btn-bg: #f0f0f0;
-  --popup-btn-hover: #e0e0e0;
-  --popup-btn-speaking: #8A1C1C;
-  --popup-btn-speaking-text: #ffffff;
+  /* 默認主題變量（書布「酒紅」× 淺紙面；實際值由 content 腳本依版本與明暗設定） */
+  --popup-bg: #FBF7F1;
+  --popup-border: rgba(84, 29, 35, 0.26);
+  --popup-text: #2A2224;
+  --popup-text-muted: #655e5d;
+  --popup-text-label: #6d6666;
+  --popup-accent: #6E2831;
+  --popup-accent-hover: #8A333E;
+  --popup-word-color: #FFF7F3;
+  --popup-def-color: #655e5d;
+  --popup-def-yue: #2A2224;
+  --popup-divider: rgba(84, 29, 35, 0.09);
+  --popup-divider-strong: rgba(84, 29, 35, 0.14);
+  --popup-example-bg: #f7f0eb;
+  --popup-btn-bg: rgba(84, 29, 35, 0.06);
+  --popup-btn-hover: rgba(84, 29, 35, 0.1);
+  --popup-btn-speaking: #6E2831;
+  --popup-btn-speaking-text: #FFF7F3;
   --popup-shadow: 0px 0.5px 0.5px rgba(0, 0, 0, 0.08),
                   1px 2px 1px rgba(0, 0, 0, 0.08),
                   2px 4px 8px rgba(0, 0, 0, 0.08);
-  --popup-active-bg: #F9EBEB;
+  --popup-active-bg: rgba(110, 40, 49, 0.07);
 
   z-index: 2147483647;
   padding: 0;
@@ -74,10 +74,10 @@
   padding: 0;
   border: none;
   background: transparent;
+  /* 不過渡 top：彈窗在詞語上方時高度變化是即時的，top 必須同步跳動，底邊與箭頭才能始終貼住詞語 */
   transition:
     width 0.2s ease-in-out,
-    left 0.2s ease-in-out,
-    top 0.2s ease-in-out;
+    left 0.2s ease-in-out;
 }
 
 #cantonese-translate-popup {
@@ -105,12 +105,6 @@
   position: relative !important;
 }
 
-/* 毛玻璃主題特殊樣式 */
-#cantonese-popup-dict.popup-theme-glass .popup-inner,
-#cantonese-translate-popup.popup-theme-glass .popup-inner {
-  backdrop-filter: blur(48px) saturate(200%);
-  -webkit-backdrop-filter: blur(48px) saturate(200%);
-}
 
 
 .popup-container {
@@ -134,6 +128,97 @@
   border-left: 1px solid var(--popup-divider-strong);
   box-sizing: border-box;
   display: none;
+}
+
+/* ========== 完整模式：高度上限 + 內部滾動 ==========
+ * --jyut-popup-max-height 由 content 腳本依詞語上下方可用空間動態設定（見 popup-placement.js），
+ * 長詞條在彈窗內部滾動，彈窗本身始終貼住目標詞、不再頂到視口頂部。
+ * 釋義欄與例句欄各自獨立滾動；問答 / 報告表單位於滾動區之外，始終可見。 */
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) > .popup-inner {
+  max-height: var(--jyut-popup-max-height, 440px) !important;
+}
+
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-container {
+  flex: 0 1 auto;
+  min-height: 0;
+  align-items: stretch;
+}
+
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-main,
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-examples {
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  scrollbar-gutter: auto;
+}
+
+/* 極細半透明捲軸：不設 scrollbar-width / scrollbar-color（Chrome 設了標準屬性就會忽略下面的
+   ::-webkit-scrollbar），改用 8px 軌道 + 透明邊框，實際可見的拇指只有約 3px，
+   與右緣和 chevron 之間留出呼吸空間；靜止時幾乎隱形，懸停滾動區時稍微浮現。 */
+#cantonese-popup-dict .popup-main-body::-webkit-scrollbar,
+#cantonese-popup-dict .popup-examples::-webkit-scrollbar {
+  width: 8px;
+  background: transparent;
+}
+
+#cantonese-popup-dict .popup-main-body::-webkit-scrollbar-track,
+#cantonese-popup-dict .popup-examples::-webkit-scrollbar-track {
+  background: transparent;
+  margin: 8px 0;
+}
+
+/* 例句欄的軌道避開右上角操作按鈕 */
+#cantonese-popup-dict .popup-examples::-webkit-scrollbar-track {
+  margin-top: 40px;
+}
+
+#cantonese-popup-dict .popup-main-body::-webkit-scrollbar-thumb,
+#cantonese-popup-dict .popup-examples::-webkit-scrollbar-thumb {
+  min-height: 28px;
+  border: 2.5px solid transparent;
+  border-right-width: 2.5px;
+  border-radius: 999px;
+  background-clip: padding-box;
+  background-color: color-mix(in srgb, var(--popup-text) 12%, transparent);
+}
+
+#cantonese-popup-dict .popup-main-body:hover::-webkit-scrollbar-thumb,
+#cantonese-popup-dict .popup-examples:hover::-webkit-scrollbar-thumb {
+  background-color: color-mix(in srgb, var(--popup-text) 24%, transparent);
+}
+
+#cantonese-popup-dict .popup-main-body::-webkit-scrollbar-thumb:hover,
+#cantonese-popup-dict .popup-examples::-webkit-scrollbar-thumb:hover,
+#cantonese-popup-dict .popup-main-body::-webkit-scrollbar-thumb:active,
+#cantonese-popup-dict .popup-examples::-webkit-scrollbar-thumb:active {
+  background-color: color-mix(in srgb, var(--popup-text) 38%, transparent);
+}
+
+#cantonese-popup-dict .popup-main-body::-webkit-scrollbar-button,
+#cantonese-popup-dict .popup-examples::-webkit-scrollbar-button,
+#cantonese-popup-dict .popup-main-body::-webkit-scrollbar-corner,
+#cantonese-popup-dict .popup-examples::-webkit-scrollbar-corner {
+  display: none;
+  background: transparent;
+}
+
+/* 詞頭固定在滾動區頂部，長詞條滾動時仍可看見當前詞（右上角操作按鈕位於滾動區外，本就常駐） */
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-main > .word-section {
+  position: sticky;
+  top: -12px; /* 抵銷滾動區的 padding-top，讓詞頭貼住滾動區頂邊 */
+  z-index: 2;
+  margin-top: -12px;
+  padding-top: 12px;
+  background: var(--popup-bg);
+}
+
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-examples > .example-title {
+  position: sticky;
+  top: -12px; /* 抵銷滾動區的 padding-top，讓詞頭貼住滾動區頂邊 */
+  z-index: 2;
+  margin-top: -12px;
+  padding-top: 12px;
+  background: var(--popup-example-bg);
 }
 
 /* Definition active state (when examples shown) */
@@ -1134,6 +1219,12 @@
     font-size: 13px;
   }
 
+  /* 窄視口彈窗上限 280px：釋義欄跟隨收窄，避免文字被裁切 */
+  #cantonese-popup-dict:not(.expanded-mode):not(.compact-mode) .popup-main {
+    width: 100%;
+    min-width: 0;
+  }
+
   #cantonese-popup-dict .word-text {
     font-size: 18px;
   }
@@ -1152,8 +1243,8 @@
 }
 
 #cantonese-popup-dict.compact-mode .popup-arrow::before {
-  background-color: #ffffff !important;
-  border-color: #d0d0d0 !important;
+  background-color: var(--popup-bg) !important;
+  border-color: var(--popup-border) !important;
 }
 
 
@@ -1169,9 +1260,9 @@
   min-width: unset !important;
   box-sizing: border-box !important;
   border-radius: 0 !important;
-  border: 1px solid #d0d0d0 !important;
+  border: 1px solid var(--popup-border) !important;
   box-shadow: none !important;
-  background: #ffffff !important;
+  background: var(--popup-bg) !important;
 }
 
 #cantonese-popup-dict.compact-mode .popup-container {
@@ -1188,7 +1279,7 @@
   display: inline-block;
   font-size: 15px !important;
   font-weight: 500 !important;
-  color: #1890ff !important;
+  color: var(--popup-accent) !important;
   font-family: system-ui, -apple-system, sans-serif !important;
   letter-spacing: 0 !important;
   line-height: 1.2 !important;
@@ -1209,7 +1300,7 @@
 
 .compact-text.playing {
   animation: compactPopClick 0.25s cubic-bezier(0.25, 0.46, 0.45, 0.94);
-  color: #096dd9 !important;
+  color: var(--popup-accent-hover) !important;
 }
 
 .compact-expand-btn {
@@ -1219,12 +1310,12 @@
   margin-left: 4px;
   font-size: 12px;
   cursor: pointer;
-  opacity: 0.5;
+  opacity: 0.9;
   transition: opacity 0.15s ease, transform 0.15s ease;
   vertical-align: middle;
   line-height: 1;
   user-select: none;
-  padding: 4px; /* 增加點擊區域 */
+  padding: 3px; /* 增加點擊區域（16px 圖標 + 3px = 22px，與舊版高度一致） */
 }
 
 .compact-expand-btn:hover {
@@ -1232,8 +1323,8 @@
   transform: scale(1.15);
 }
 
-.compact-expand-btn:hover img {
-  filter: grayscale(0%) !important;
+.compact-expand-btn img {
+  filter: none !important;
 }
 
 /* 粵拼聲調數字右上角角標樣式 */
@@ -1608,3 +1699,849 @@ ruby.jyutping-ruby-injected rt {
   color: var(--popup-accent);
 }
 
+
+/* ==========================================================================
+   JHK 編輯式視覺層（Editorial refresh）
+   紙面 / 曜石表面、墨色層級、深紅點綴、髮絲分隔線、柔和多層投影。
+   作為覆蓋層集中放在檔尾，所有顏色仍由主題變量驅動（深淺主題通用）。
+   ========================================================================== */
+
+#cantonese-popup-dict,
+#cantonese-translate-popup {
+  --jy-serif: "Songti TC", "Noto Serif TC", "Source Han Serif TC", "Noto Serif CJK TC",
+    "Source Han Serif", "PMingLiU", "MingLiU", "HanaMinB", serif;
+  --jy-accent-soft: color-mix(in srgb, var(--popup-accent) 8%, transparent);
+  --jy-accent-line: color-mix(in srgb, var(--popup-accent) 45%, transparent);
+  --jy-ease: cubic-bezier(0.2, 0, 0, 1);
+  /* 分層投影：髮絲接觸陰影（清晰輪廓）+ 短距離 + 遠距離環境陰影，白底與深色網頁上都乾淨浮起
+     （filter 讓本體與箭頭陰影融合） */
+  filter: drop-shadow(0 0.5px 0.5px rgba(30, 18, 10, 0.14))
+    drop-shadow(0 2px 5px rgba(30, 18, 10, 0.07))
+    drop-shadow(0 10px 22px rgba(30, 18, 10, 0.08));
+}
+
+/* 出現：極短的淡入，不位移、不彈跳 */
+#cantonese-popup-dict:not(.popup-ruby-mode),
+#cantonese-translate-popup {
+  animation: jy-fade-in 110ms var(--jy-ease);
+}
+
+@keyframes jy-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+#cantonese-popup-dict .popup-inner,
+#cantonese-translate-popup .popup-inner {
+  border-radius: 9px !important;
+  /* 1px 帶色邊框：在主題邊框色上再疊一點墨色，輪廓更利落 */
+  border: 1px solid color-mix(in srgb, var(--popup-border) 75%, var(--popup-text) 12%) !important;
+}
+
+#cantonese-popup-dict .popup-arrow::before,
+#cantonese-translate-popup .popup-arrow::before {
+  border-color: var(--popup-border);
+}
+
+#cantonese-popup-dict .popup-main {
+  padding: 0 16px 10px;
+}
+
+/* ── 詞頭 ── */
+/* 標題帶：極淡的主題色調底 + 下方髮絲線，與下方滾動正文在結構上清楚分開 */
+#cantonese-popup-dict .word-section {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 2px 10px;
+  margin: 0 -16px 8px;
+  padding: 11px 64px 9px 16px; /* 右側為操作按鈕留位 */
+  background: var(--jy-cloth, var(--popup-bg));
+  border-bottom: 1px solid var(--popup-divider-strong);
+}
+
+#cantonese-popup-dict .word-text {
+  font-family: var(--jy-serif) !important;
+  font-size: 23px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: 0.02em;
+  color: var(--popup-word-color);
+  margin-right: 0;
+  transition: color 140ms var(--jy-ease);
+}
+
+#cantonese-popup-dict .word-text:hover {
+  color: var(--popup-accent);
+}
+
+#cantonese-popup-dict .word-simplified {
+  font-family: var(--jy-serif) !important;
+  font-size: 15px;
+  color: var(--popup-text-label);
+  letter-spacing: 0.02em;
+}
+
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-main > .word-section {
+  margin-top: 0;
+  padding-top: 11px;
+  top: 0;
+  background: var(--jy-cloth, var(--popup-bg));
+}
+
+/* ── 讀音 ── */
+#cantonese-popup-dict .pronunciation-section {
+  gap: 8px;
+  margin-bottom: 4px;
+}
+
+#cantonese-popup-dict .pronunciation-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--popup-text-label);
+}
+
+#cantonese-popup-dict .reading-speaker-btn,
+#cantonese-popup-dict .reading-speaker-btn .syllable-item {
+  color: var(--popup-accent) !important;
+}
+
+#cantonese-popup-dict .reading-speaker-btn {
+  gap: 5px !important;
+  padding: 1px 4px !important;
+  margin: 0 -4px !important;
+  border-radius: 5px !important;
+  font-size: 15px !important;
+  letter-spacing: 0.01em !important;
+  transition: background-color 140ms var(--jy-ease), color 140ms var(--jy-ease) !important;
+}
+
+#cantonese-popup-dict .reading-speaker-btn:hover {
+  background: var(--jy-accent-soft) !important;
+}
+
+#cantonese-popup-dict .reading-speaker-btn svg {
+  opacity: 0.45 !important;
+}
+
+#cantonese-popup-dict .reading-speaker-btn:hover svg {
+  opacity: 0.9 !important;
+  transform: none !important;
+}
+
+#cantonese-popup-dict .syllable-item.speaking-active {
+  color: var(--popup-accent-hover) !important;
+  font-weight: 600 !important;
+}
+
+#cantonese-popup-dict .reading-separator {
+  color: var(--popup-divider-strong) !important;
+}
+
+/* ── 釋義：序號欄 + 正文（粵語釋義為主墨色）+ 對譯（淡墨、左側髮絲線） ── */
+#cantonese-popup-dict .definition-section {
+  counter-reset: jy-def;
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--popup-text);
+}
+
+#cantonese-popup-dict .def-item,
+#cantonese-popup-dict .def-item.active {
+  display: grid;
+  grid-template-columns: 14px minmax(0, 1fr);
+  column-gap: 8px;
+  align-items: start;
+  margin: 0 -8px;
+  padding: 6px 6px 6px 8px;
+  border-radius: 6px;
+  border-bottom: none;
+  position: relative;
+  transition: background-color 140ms var(--jy-ease), box-shadow 140ms var(--jy-ease);
+}
+
+#cantonese-popup-dict .def-item + .def-item::after {
+  content: "";
+  position: absolute;
+  left: 30px;
+  right: 8px;
+  top: 0;
+  border-top: 1px solid var(--popup-divider);
+  pointer-events: none;
+}
+
+#cantonese-popup-dict .def-item::before {
+  counter-increment: jy-def;
+  content: counter(jy-def);
+  grid-column: 1;
+  grid-row: 1 / span 4;
+  font: 600 10.5px/2.1 var(--popup-font-en, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  color: var(--popup-text-label);
+  text-align: right;
+  user-select: none;
+}
+
+#cantonese-popup-dict .def-item:only-child {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+#cantonese-popup-dict .def-item:only-child::before {
+  display: none;
+}
+
+#cantonese-popup-dict .def-item > * {
+  grid-column: -2;
+  min-width: 0;
+}
+
+#cantonese-popup-dict .def-main-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+#cantonese-popup-dict .def-main-row .def-content-text {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--popup-text);
+}
+
+#cantonese-popup-dict .def-yue,
+#cantonese-popup-dict .def-yue .def-content-text {
+  color: var(--popup-def-yue);
+}
+
+#cantonese-popup-dict .def-yue .def-content-text {
+  font-weight: 500;
+}
+
+/* 對譯：不用引用線，只以字號、字色與間距區分層級（同成熟詞典軟件的做法） */
+#cantonese-popup-dict .def-eng-row {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--popup-def-color);
+  margin: 2px 0 0;
+  padding: 0;
+  border: none;
+}
+
+#cantonese-popup-dict .yue-def-translation {
+  margin: 2px 0 0;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  font-size: 12.5px;
+  color: var(--popup-def-color);
+  animation: jy-fade-in 160ms var(--jy-ease);
+}
+
+/* 翻譯開關：由行內「粵 🌐」徽章改為行尾的細圖標，懸停該釋義時才浮現 */
+#cantonese-popup-dict .def-main-row .badge-yue,
+#cantonese-popup-dict .def-main-row .badge-trans-lang {
+  order: 2;
+}
+
+#cantonese-popup-dict .badge-yue {
+  font-size: 0 !important;
+  width: 20px;
+  height: 20px;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 0;
+  margin: 1px 0 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--popup-text-label);
+  opacity: 0;
+  transition: opacity 140ms var(--jy-ease), background-color 140ms var(--jy-ease), color 140ms var(--jy-ease);
+}
+
+#cantonese-popup-dict .def-item:hover .badge-yue,
+#cantonese-popup-dict .badge-yue:focus-visible,
+#cantonese-popup-dict .badge-yue.loading {
+  opacity: 0.8;
+}
+
+#cantonese-popup-dict .badge-yue:hover {
+  opacity: 1;
+  background: var(--popup-btn-bg);
+  color: var(--popup-accent);
+  border-color: transparent;
+  transform: none;
+  box-shadow: none;
+}
+
+#cantonese-popup-dict .badge-yue svg {
+  width: 12px !important;
+  height: 12px !important;
+  max-width: 12px !important;
+  max-height: 12px !important;
+  opacity: 1;
+}
+
+#cantonese-popup-dict .badge-yue:hover svg {
+  transform: none;
+}
+
+#cantonese-popup-dict .badge-trans-lang,
+#cantonese-popup-dict .badge-trans-lang.badge-clickable {
+  background: transparent;
+  color: var(--popup-text-label);
+  border: 1px solid var(--popup-divider-strong);
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  line-height: 15px;
+  padding: 0 4px;
+  margin: 3px 0 0;
+  transform: none;
+  box-shadow: none;
+  transition: color 140ms var(--jy-ease), border-color 140ms var(--jy-ease);
+}
+
+#cantonese-popup-dict .yue-def-translation .badge-trans-lang {
+  margin: 2px 4px 0 0;
+}
+
+#cantonese-popup-dict .badge-trans-lang.badge-clickable:hover,
+:root[data-theme="dark"] #cantonese-popup-dict .badge-trans-lang.badge-clickable:hover {
+  background: transparent;
+  color: var(--popup-accent);
+  border-color: var(--jy-accent-line);
+  transform: none;
+  box-shadow: none;
+}
+
+/* 可展開例句：右對齊 chevron，整條釋義可點，展開時以深紅細線標示 */
+#cantonese-popup-dict .has-examples {
+  cursor: pointer;
+}
+
+#cantonese-popup-dict .has-examples .def-content-text,
+#cantonese-popup-dict .has-examples .def-eng-row {
+  cursor: pointer;
+}
+
+#cantonese-popup-dict .has-examples:hover {
+  background: var(--popup-btn-bg);
+}
+
+#cantonese-popup-dict .example-arrow-icon {
+  order: 3;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 20px;
+  height: 20px;
+  margin: 1px 0 0;
+  font-size: 0;
+  color: var(--popup-text-label);
+  opacity: 0.7;
+  vertical-align: initial;
+  transition: transform 160ms var(--jy-ease), color 140ms var(--jy-ease), opacity 140ms var(--jy-ease);
+}
+
+#cantonese-popup-dict .example-arrow-icon svg {
+  width: 12px !important;
+  height: 12px !important;
+  display: block !important;
+}
+
+#cantonese-popup-dict .has-examples:hover .example-arrow-icon {
+  color: var(--popup-accent);
+  opacity: 1;
+  transform: translateX(1px);
+}
+
+/* 展開中的釋義：平整淡色底 + 深紅序號，不加任何豎線 */
+#cantonese-popup-dict .def-item.active,
+#cantonese-popup-dict .has-examples.active:hover {
+  background: var(--popup-active-bg);
+  box-shadow: none;
+}
+
+#cantonese-popup-dict .def-item.active::before {
+  color: var(--popup-accent);
+}
+
+#cantonese-popup-dict .has-examples.active .example-arrow-icon {
+  transform: none;
+  color: var(--popup-accent);
+  opacity: 1;
+}
+
+#cantonese-popup-dict .def-item.active::after,
+#cantonese-popup-dict .def-item.active + .def-item::after {
+  display: none;
+}
+
+/* ── 參見 / 粵語說法 ── */
+#cantonese-popup-dict .see-also-section {
+  margin-top: 8px;
+  padding-top: 9px;
+  border-top: 1px solid var(--popup-divider);
+  font-size: 12.5px;
+  line-height: 1.75;
+}
+
+#cantonese-popup-dict .see-also-label {
+  font-size: 11.5px;
+  color: var(--popup-text-label);
+  margin-right: 2px;
+}
+
+#cantonese-popup-dict .see-also-link {
+  color: var(--popup-accent);
+  text-decoration: none;
+  border-radius: 3px;
+  transition: color 140ms var(--jy-ease), background-color 140ms var(--jy-ease);
+}
+
+#cantonese-popup-dict .see-also-link:hover {
+  opacity: 1;
+  color: var(--popup-accent-hover);
+  text-decoration: underline;
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+/* 釋義正文內的交叉參照（白話、廣東話……）：墨紅文字 + 幾乎不可見的髮絲下劃線，懸停才加深 */
+#cantonese-popup-dict .def-content-text .see-also-link {
+  color: var(--popup-accent);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--popup-accent) 22%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+
+#cantonese-popup-dict .def-content-text .see-also-link:hover {
+  color: var(--popup-accent-hover);
+  text-decoration-color: color-mix(in srgb, var(--popup-accent) 70%, transparent);
+}
+
+/* ── 詞性分頁 ── */
+#cantonese-popup-dict .pos-tabs-bar {
+  gap: 6px !important;
+  margin-top: 10px !important;
+  padding-top: 10px !important;
+  border-top: 1px solid var(--popup-divider) !important;
+}
+
+#cantonese-popup-dict .pos-tab-pill {
+  padding: 2px 9px !important;
+  border-radius: 999px !important;
+  color: var(--popup-text-muted) !important;
+  background: transparent !important;
+  border: 1px solid var(--popup-divider-strong) !important;
+  transition: color 140ms var(--jy-ease), border-color 140ms var(--jy-ease), background-color 140ms var(--jy-ease) !important;
+}
+
+#cantonese-popup-dict .pos-tab-pill:hover {
+  color: var(--popup-text) !important;
+  border-color: var(--popup-text-label) !important;
+}
+
+#cantonese-popup-dict .pos-tab-pill.active {
+  color: var(--popup-accent) !important;
+  background: var(--jy-accent-soft) !important;
+  border-color: var(--jy-accent-line) !important;
+  box-shadow: none !important;
+}
+
+/* ── 例句欄：依內容排版，頂部淡色漸隱，不再是整欄灰色大空洞 ── */
+#cantonese-popup-dict .popup-examples {
+  background: linear-gradient(to bottom, var(--popup-example-bg), var(--popup-bg) 220px);
+  border-left: 1px solid var(--popup-divider);
+  padding: 14px 16px 12px;
+}
+
+#cantonese-popup-dict .example-title,
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-examples > .example-title {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: var(--popup-text-label);
+  border-bottom: none;
+  padding-bottom: 6px;
+  margin-bottom: 6px;
+  background: var(--popup-example-bg);
+}
+
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-examples > .example-title {
+  margin-top: -14px;
+  padding-top: 14px;
+  top: -14px;
+}
+
+#cantonese-popup-dict .example-item {
+  position: relative;
+  padding: 8px 0;
+  margin: 0;
+}
+
+#cantonese-popup-dict .example-item + .example-item {
+  border-top: 1px solid var(--popup-divider);
+}
+
+#cantonese-popup-dict .example-item:first-of-type {
+  padding-top: 2px;
+}
+
+#cantonese-popup-dict .example-yue {
+  font-size: 14px;
+  line-height: 1.6;
+  color: var(--popup-text);
+}
+
+#cantonese-popup-dict .example-eng {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--popup-def-color);
+  margin-top: 2px;
+}
+
+/* ── 子詞面板 ── */
+#cantonese-popup-dict .popup-subwords-flyout {
+  border-radius: 9px !important;
+  box-shadow: 0 1px 2px rgba(30, 18, 10, 0.06), 0 6px 16px rgba(30, 18, 10, 0.10) !important;
+}
+
+#cantonese-popup-dict .subword-item {
+  font-family: var(--jy-serif);
+}
+
+/* ── 精簡模式：跟隨主題的小紙籤，深紅墨色拼音 ── */
+#cantonese-popup-dict.compact-mode .popup-inner {
+  border-radius: 6px !important;
+  border: 1px solid var(--popup-border) !important;
+  background: var(--popup-bg) !important;
+}
+
+#cantonese-popup-dict.compact-mode .popup-arrow::before {
+  background-color: var(--popup-bg) !important;
+  border-color: var(--popup-border) !important;
+}
+
+#cantonese-popup-dict.compact-mode .popup-main {
+  padding: 3px 9px !important;
+}
+
+#cantonese-popup-dict .compact-text {
+  color: var(--popup-accent) !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.01em !important;
+}
+
+#cantonese-popup-dict .compact-text:hover {
+  opacity: 1;
+  transform: none;
+  color: var(--popup-accent-hover) !important;
+}
+
+#cantonese-popup-dict .compact-text.playing {
+  animation: none;
+  color: var(--popup-accent-hover) !important;
+}
+
+#cantonese-popup-dict .compact-expand-btn {
+  opacity: 0.75;
+  border-radius: 5px;
+  transition: opacity 140ms var(--jy-ease), background-color 140ms var(--jy-ease);
+}
+
+#cantonese-popup-dict .compact-expand-btn:hover {
+  opacity: 1;
+  transform: none;
+  background: var(--popup-btn-bg);
+}
+
+/* ── 選區翻譯浮窗：語言標籤改為低調髮絲標，移除彩色閃爍 ── */
+#cantonese-translate-popup .popup-inner {
+  padding: 10px 16px !important;
+}
+
+#cantonese-popup-dict .popup-translate .translate-label,
+#cantonese-translate-popup .translate-label {
+  color: var(--popup-text-label);
+  background: transparent;
+  border: 1px solid var(--popup-divider-strong);
+  border-radius: 4px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  padding: 1px 5px;
+  transition: color 140ms var(--jy-ease), border-color 140ms var(--jy-ease);
+}
+
+#cantonese-popup-dict .popup-translate .translate-label:hover,
+#cantonese-translate-popup .translate-label:hover {
+  color: var(--popup-accent);
+  border-color: var(--jy-accent-line);
+  transform: none;
+  filter: none;
+  box-shadow: none;
+  background-image: none;
+  animation: none;
+}
+
+#cantonese-translate-popup .translate-row + .translate-row {
+  border-top: 1px solid var(--popup-divider);
+}
+
+#cantonese-translate-popup .translate-text,
+#cantonese-translate-popup .translate-body {
+  color: var(--popup-text);
+}
+
+/* ── 動態減弱 ── */
+@media (prefers-reduced-motion: reduce) {
+  #cantonese-popup-dict,
+  #cantonese-translate-popup,
+  #cantonese-popup-dict * {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* ── 滾動區底部淡出提示：下方仍有內容時柔和淡出最後一行，捲到底自動消失 ── */
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-main-body.jy-more-below,
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-examples.jy-more-below {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+}
+
+/* ==========================================================================
+   書布主題（JHK Bookcloth：酒紅 / 維港靛 / 松綠 / 普洱 / 茄紫 / 墨 × 淺 / 深紙面）
+   標題帶 = JHK 書布面：左上受光的酒紅布面、重疊半透明洋紫荊花瓣、固定種子細紙紋（assets/bookcloth-wine.svg），
+   上面是象牙白襯線詞頭；正文 = 帶極淡斑駁紙紋的暖象牙紙、酒紅墨色。
+   色值與透明度級別同 app/lib/ui/theme/bookcloth.dart：象牙白 #FFF7F3，1 / .94 / .88 / .70，圓底 .12。
+   --jy-bookcloth-img / --jy-paper-img 由 content 腳本（及選項頁預覽）以擴展 URL 設定；缺失時退回純布面漸層。
+   ========================================================================== */
+#cantonese-popup-dict.popup-theme-bookcloth,
+#cantonese-translate-popup.popup-theme-bookcloth {
+  /* 布面三段漸層：顏色由 content 腳本依版本與明暗設定（--jy-cloth-edge / mid / deep，見 bookcloth-editions.js）
+     沒有設定時退回酒紅 */
+  --jy-cloth: linear-gradient(135deg, var(--jy-cloth-edge, #8a333e) 0%, var(--jy-cloth-mid, #6e2831) 52%, var(--jy-cloth-deep, #541d23) 100%);
+  /* 布面前景：深色布面為象牙白，淺色布面（素麻）為暖深炭墨；由 content 腳本以 --jy-on-cloth-* 依版本設定 */
+  --jy-ivory: var(--jy-on-cloth, #fff7f3);
+  --jy-ivory-secondary: var(--jy-on-cloth-secondary, rgba(255, 247, 243, 0.88));
+  --jy-ivory-graphic: var(--jy-on-cloth-graphic, rgba(255, 247, 243, 0.7));
+  --jy-ivory-disc: var(--jy-on-cloth-disc, rgba(255, 247, 243, 0.12));
+  filter: drop-shadow(0 0.5px 0.5px rgba(64, 20, 26, 0.18))
+    drop-shadow(0 2px 5px rgba(64, 20, 26, 0.08))
+    drop-shadow(0 10px 22px rgba(64, 20, 26, 0.10));
+}
+
+/* 紙面：暖象牙底 + 平鋪的極淡紙紋 */
+#cantonese-popup-dict.popup-theme-bookcloth .popup-inner,
+#cantonese-translate-popup.popup-theme-bookcloth .popup-inner {
+  background: var(--jy-paper-img, none) 0 0 / 128px 128px repeat, var(--popup-bg) !important;
+  border-color: var(--popup-border) !important;
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth .popup-examples {
+  background: transparent;
+}
+
+/* ── 標題帶：書布面 + 象牙白襯線詞頭 ── */
+#cantonese-popup-dict.popup-theme-bookcloth .word-section,
+#cantonese-popup-dict.popup-theme-bookcloth:not(.compact-mode):not(.popup-ruby-mode) .popup-main > .word-section {
+  background: var(--jy-bookcloth-img, none) right center / cover no-repeat, var(--jy-cloth);
+  border-bottom: 1px solid var(--jy-cloth-line, var(--jy-cloth-deep, #541d23));
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth .word-text {
+  color: var(--jy-ivory);
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth .word-text:hover {
+  color: var(--jy-ivory-secondary);
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth .word-simplified {
+  color: var(--jy-ivory-secondary);
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth .word-section ::selection {
+  background: color-mix(in srgb, var(--jy-ivory) 26%, transparent);
+  color: var(--jy-ivory);
+}
+
+/* 右上角操作鍵在布面上：象牙白圖示（靜止 .70），滑出的報告 / 收藏鍵用象牙白半透明圓底 */
+#cantonese-popup-dict.popup-theme-bookcloth .popup-settings-btn {
+  opacity: 0.7 !important;
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth .popup-settings-btn:hover {
+  opacity: 1 !important;
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth .popup-settings-btn svg {
+  stroke: var(--jy-ivory) !important;
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth .popup-report-btn,
+#cantonese-popup-dict.popup-theme-bookcloth .popup-bookmark-btn {
+  background-color: var(--jy-ivory-disc) !important;
+  color: var(--jy-ivory) !important;
+}
+
+/* 彈窗在詞語下方時，向上的箭頭長在布面上 */
+#cantonese-popup-dict.popup-theme-bookcloth:not(.compact-mode) .popup-arrow-up::before {
+  background-color: var(--jy-cloth-arrow, #84313b);
+  border-color: var(--jy-cloth-line, var(--jy-cloth-deep, #541d23));
+}
+
+/* ── 精簡標籤 / 選區發音：整枚書布小籤，象牙白拼音 ── */
+#cantonese-popup-dict.popup-theme-bookcloth.compact-mode .popup-inner {
+  background: var(--jy-bookcloth-img, none) right center / cover no-repeat, var(--jy-cloth) !important;
+  border: 1px solid var(--jy-cloth-line, var(--jy-cloth-deep, #541d23)) !important;
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth.compact-mode .popup-arrow-up::before {
+  background-color: var(--jy-cloth-arrow, #84313b) !important;
+  border-color: var(--jy-cloth-line, var(--jy-cloth-deep, #541d23)) !important;
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth.compact-mode .popup-arrow-down::before {
+  background-color: var(--jy-cloth-deep, #541d23) !important;
+  border-color: var(--jy-cloth-line, var(--jy-cloth-deep, #541d23)) !important;
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth .compact-text {
+  color: var(--jy-ivory) !important;
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth .compact-text:hover,
+#cantonese-popup-dict.popup-theme-bookcloth .compact-text.playing {
+  color: var(--jy-ivory-secondary) !important;
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth.compact-mode .tts-speaker-btn {
+  color: var(--jy-ivory) !important;
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth .compact-expand-btn:hover {
+  background: var(--jy-ivory-disc);
+}
+
+/* ── 選區翻譯浮窗：紙面 + 頂端一道酒紅書脊 ── */
+#cantonese-translate-popup.popup-theme-bookcloth .popup-inner {
+  box-shadow: inset 0 3px 0 var(--jy-cloth-spine, var(--jy-cloth-mid, #6e2831)) !important;
+}
+
+#cantonese-translate-popup.popup-theme-bookcloth .popup-arrow-up::before {
+  background-color: var(--jy-cloth-spine, var(--jy-cloth-mid, #6e2831));
+  border-color: var(--jy-cloth-line, var(--jy-cloth-deep, #541d23));
+}
+
+/* ==========================================================================
+   標題帶固定 + 只滾動正文（所有主題）
+   .popup-main 變成不滾動的直欄：上方是標題帶（左右貼齊彈窗邊緣），下方 .popup-main-body 才滾動。
+   捲軸因此只出現在標題帶下方，不會在標題帶右側留出一條紙色縫，也不會擠到設定齒輪。
+   ========================================================================== */
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-main {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+}
+
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-main > .word-section {
+  position: relative;
+  top: auto;
+  flex: 0 0 auto;
+  margin: 0;
+  padding: 11px 52px 9px 16px; /* 右側為操作按鈕留出舒適空間 */
+}
+
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-main-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  overscroll-behavior: contain;
+  padding: 8px 16px 10px;
+}
+
+/* 右上角操作按鈕：與彈窗邊緣保持一致的呼吸空間 */
+#cantonese-popup-dict .popup-actions-wrapper {
+  top: 12px !important;
+  right: 12px !important;
+}
+
+/* 例句欄標題避開右上角操作按鈕 */
+#cantonese-popup-dict .popup-examples > .example-title {
+  padding-right: 32px;
+}
+
+/* 書布：例句欄展開時保持乾淨紙面；齒輪 / 報告 / 收藏鍵此時落在紙面上，改用墨色（單欄時仍是布面上的象牙白） */
+#cantonese-popup-dict.popup-theme-bookcloth.expanded-mode .popup-settings-btn svg {
+  stroke: var(--popup-text-muted) !important;
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth.expanded-mode .popup-settings-btn {
+  opacity: 0.75 !important;
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth.expanded-mode .popup-settings-btn:hover {
+  opacity: 1 !important;
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth.expanded-mode .popup-report-btn,
+#cantonese-popup-dict.popup-theme-bookcloth.expanded-mode .popup-bookmark-btn {
+  background-color: var(--popup-btn-bg) !important;
+  color: var(--popup-text) !important;
+}
+
+/* 箭頭落在例句欄（紙面）上方時用紙色 */
+#cantonese-popup-dict.popup-theme-bookcloth:not(.compact-mode) .popup-arrow-up.arrow-over-paper::before {
+  background-color: var(--popup-bg);
+  border-color: var(--popup-border);
+}
+
+/* ── 深色紙面（暖曜石）：投影改為中性深色，邊框用象牙白髮絲 ── */
+#cantonese-popup-dict.popup-theme-bookcloth.jy-surface-dark,
+#cantonese-translate-popup.popup-theme-bookcloth.jy-surface-dark {
+  filter: drop-shadow(0 0.5px 0.5px rgba(0, 0, 0, 0.5))
+    drop-shadow(0 2px 6px rgba(0, 0, 0, 0.28))
+    drop-shadow(0 12px 26px rgba(0, 0, 0, 0.34));
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth.jy-surface-dark .word-section ::selection,
+#cantonese-popup-dict.popup-theme-bookcloth.jy-surface-dark ::selection {
+  background: rgba(255, 247, 243, 0.24);
+}
+
+/* ── 詞性分頁列固定在彈窗底部 ──
+   同一詞條內切換分頁時，content 腳本會把 .popup-inner 的 min-height 鎖在切換前的高度；
+   容器隨之撐滿、正文改為直向 flex，分頁列以 margin-top:auto 貼在底部：
+   從較長的「1 動詞」切到較短的「2 動詞」時，分頁列不會從游標下跳走。 */
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-container {
+  flex: 1 1 auto;
+}
+
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-main-body {
+  display: flex;
+  flex-direction: column;
+}
+
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-main-body > * {
+  flex: 0 0 auto;
+}
+
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-main-body > .pos-tabs-bar {
+  margin-top: auto !important;
+}
+
+/* 分頁列與上方內容至少保持原有的 10px 間距（margin-top 已讓給 auto） */
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-main-body > :has(+ .pos-tabs-bar) {
+  margin-bottom: 10px;
+}

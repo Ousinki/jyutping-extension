@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
+  <!-- 書布主題深紙面紋理：由 bookcloth-editions.js 生成，請勿手改（npm run build） -->
+  <filter id="s" x="0" y="0" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency="1.1" numOctaves="2" seed="11" stitchTiles="stitch"/>
+    <feColorMatrix values="0 0 0 0 1  0 0 0 0 .97  0 0 0 0 .95  9 0 0 0 -5.6"/>
+  </filter>
+  <filter id="m" x="0" y="0" width="100%" height="100%">
+    <feTurbulence type="fractalNoise" baseFrequency=".035" numOctaves="3" seed="5" stitchTiles="stitch"/>
+    <feColorMatrix values="0 0 0 0 1  0 0 0 0 .96  0 0 0 0 .92  0 0 0 .9 -.35"/>
+  </filter>
+  <rect width="128" height="128" filter="url(#m)" opacity=".04"/>
+  <rect width="128" height="128" filter="url(#s)" opacity=".10"/>
+</svg>
