@@ -9,6 +9,9 @@ dist/
 dictionary.json
 data/*
 !data/custom_entries.json
+!data/zho_trans.jsonl.gz
+# 由 scripts/build-zh-translations.js 從 data/zho_trans.jsonl.gz 生成（npm run build:zh）
+dictionary-zh.json
 
 # Local tools and server (not for distribution)
 wordshk-tools/
