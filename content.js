@@ -276,14 +276,14 @@
       const match = syl.match(/^([a-z]+)([1-6])?$/);
       if (!match) return syl;
       let letters = match[1];
-      const tone = parseInt(match[2] || "3", 10);
-      const isLowTone = tone === 4 || tone === 5 || tone === 6;
+      const tone2 = parseInt(match[2] || "3", 10);
+      const isLowTone = tone2 === 4 || tone2 === 5 || tone2 === 6;
       if (letters === "m") {
-        const v = VOWEL_ACCENTS["m"][tone];
+        const v = VOWEL_ACCENTS["m"][tone2];
         return isLowTone ? v + "h" : v;
       }
       if (letters === "ng") {
-        const v = VOWEL_ACCENTS["n"][tone] + "g";
+        const v = VOWEL_ACCENTS["n"][tone2] + "g";
         return isLowTone ? v + "h" : v;
       }
       if (letters.startsWith("gw")) {
@@ -311,7 +311,7 @@
         return isLowTone ? letters + "h" : letters;
       }
       const origVowel = letters[targetVowelIdx];
-      const accentedVowel = VOWEL_ACCENTS[origVowel] ? VOWEL_ACCENTS[origVowel][tone] : origVowel;
+      const accentedVowel = VOWEL_ACCENTS[origVowel] ? VOWEL_ACCENTS[origVowel][tone2] : origVowel;
       letters = letters.slice(0, targetVowelIdx) + accentedVowel + letters.slice(targetVowelIdx + 1);
       if (isLowTone) {
         const vowelMatch = letters.match(/[aeiouāēīōūáéíóúàèìòù]+/);
@@ -414,23 +414,33 @@
     }
     return textNodes;
   }
-  function getAccurateOffset(textNode, clientX, clientY) {
+  function getAccurateOffset(textNode, clientX, clientY, caretHint) {
     const text = textNode.textContent;
     if (!text) return -1;
     const range = document.createRange();
-    for (let i = 0; i < text.length; i++) {
-      const char = text[i];
-      if (!/[一-鿿]/.test(char)) continue;
+    const hit = (i) => {
+      if (i < 0 || i >= text.length) return false;
+      if (!/[一-鿿]/.test(text[i])) return false;
       try {
         range.setStart(textNode, i);
         range.setEnd(textNode, i + 1);
-        const rect = range.getBoundingClientRect();
-        if (rect.width === 0 || rect.height === 0) continue;
-        if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) {
-          return i;
+        const rects = range.getClientRects();
+        for (const rect of rects) {
+          if (rect.width === 0 || rect.height === 0) continue;
+          if (clientX >= rect.left && clientX <= rect.right && clientY >= rect.top && clientY <= rect.bottom) return true;
         }
       } catch (e) {
       }
+      return false;
+    };
+    if (typeof caretHint === "number" && caretHint >= 0) {
+      for (const i of [caretHint, caretHint - 1, caretHint + 1, caretHint - 2]) {
+        if (hit(i)) return i;
+      }
+      return -1;
+    }
+    for (let i = 0; i < text.length; i++) {
+      if (hit(i)) return i;
     }
     return -1;
   }
@@ -629,9 +639,6 @@
     wordbook.unshift(entry);
     return new Promise((resolve) => {
       chrome.storage.local.set({ [WORDBOOK_KEY]: wordbook }, () => {
-        if (typeof globalThis._wordbookSync !== "undefined" && globalThis._wordbookSync) {
-          globalThis._wordbookSync.pushItem(entry).catch((e) => console.warn("[Sync] Push failed:", e));
-        }
         resolve({ success: true, isNew: true, entry });
       });
     });
@@ -652,6 +659,787 @@
     });
   }
 
+  // src/content/popup-hide-lifecycle.js
+  function createPopupHideLifecycle({
+    hide,
+    isMouseOverPopup,
+    isAutoHideBlocked = () => false,
+    getHideDelay = (delay) => delay,
+    setTimer = (fn, ms) => setTimeout(fn, ms),
+    clearTimer = (id) => clearTimeout(id)
+  } = {}) {
+    if (typeof hide !== "function") throw new TypeError("hide is required");
+    if (typeof isMouseOverPopup !== "function") throw new TypeError("isMouseOverPopup is required");
+    let hideTimer = null;
+    let awaitingExpandEntry = false;
+    function cancelScheduledHide() {
+      if (hideTimer !== null) {
+        clearTimer(hideTimer);
+        hideTimer = null;
+      }
+    }
+    function beginExpandAwaitingEntry() {
+      awaitingExpandEntry = true;
+      cancelScheduledHide();
+    }
+    function endExpandAwaitingEntry() {
+      awaitingExpandEntry = false;
+    }
+    function isAwaitingExpandEntry() {
+      return awaitingExpandEntry;
+    }
+    function canAutoHide() {
+      if (awaitingExpandEntry) return false;
+      return !isAutoHideBlocked();
+    }
+    function scheduleHide(delay = 150) {
+      cancelScheduledHide();
+      if (!canAutoHide()) return false;
+      hideTimer = setTimer(() => {
+        hideTimer = null;
+        if (!isMouseOverPopup() && canAutoHide()) hide();
+      }, getHideDelay(delay));
+      return true;
+    }
+    function hideNow() {
+      cancelScheduledHide();
+      if (!canAutoHide() || isMouseOverPopup()) return false;
+      hide();
+      return true;
+    }
+    function applyDismissDecision(decision) {
+      if (!decision || decision.action === "keep") {
+        cancelScheduledHide();
+        return "keep";
+      }
+      if (decision.action === "grace") {
+        if (!canAutoHide()) return "blocked";
+        if (hideTimer === null) scheduleHide(decision.delay);
+        return "grace";
+      }
+      return hideNow() ? "hidden" : "blocked";
+    }
+    function shouldIgnoreHover(event) {
+      if (!awaitingExpandEntry) return false;
+      if (event && event.isTriggerKey) {
+        endExpandAwaitingEntry();
+        return false;
+      }
+      return true;
+    }
+    function notePointerInsidePopup() {
+      endExpandAwaitingEntry();
+      cancelScheduledHide();
+    }
+    function reconcile({ popupVisible }) {
+      if (popupVisible) return false;
+      const stale = awaitingExpandEntry || hideTimer !== null;
+      if (stale) {
+        endExpandAwaitingEntry();
+        cancelScheduledHide();
+      }
+      return stale;
+    }
+    function notifyHidden() {
+      endExpandAwaitingEntry();
+      cancelScheduledHide();
+    }
+    return {
+      cancelScheduledHide,
+      beginExpandAwaitingEntry,
+      endExpandAwaitingEntry,
+      isAwaitingExpandEntry,
+      canAutoHide,
+      scheduleHide,
+      hideNow,
+      applyDismissDecision,
+      shouldIgnoreHover,
+      notePointerInsidePopup,
+      notifyHidden,
+      reconcile,
+      hasPendingHide: () => hideTimer !== null
+    };
+  }
+
+  // src/content/popup-render-mode.js
+  function resolvePopupRenderMode({ displayStyle, forceFull = false, inPlaceNavigation = false, showingFull = false }) {
+    if (forceFull) return "full";
+    if (inPlaceNavigation && showingFull) return "full";
+    if (displayStyle === "ruby") return "ruby";
+    if (displayStyle === "compact") return "compact";
+    return "full";
+  }
+
+  // src/content/popup-qa-layout.js
+  var POPUP_WIDTH = 320;
+  var POPUP_EXPANDED_WIDTH = 640;
+  var QA_DBLCLICK_EXCLUDE = [
+    "textarea",
+    "input",
+    "button",
+    ".see-also-link",
+    ".has-examples",
+    ".pos-tab-pill"
+  ].join(", ");
+  function shouldOpenQaOnDblclick(target) {
+    const el = target && target.nodeType === 1 ? target : target?.parentElement;
+    if (!el || typeof el.closest !== "function") return false;
+    return !el.closest(QA_DBLCLICK_EXCLUDE);
+  }
+  function applyQaWidth(activePopup) {
+    const inner = activePopup.querySelector(".popup-inner");
+    if (activePopup.id === "cantonese-translate-popup") {
+      const w = `${POPUP_WIDTH}px`;
+      activePopup.style.setProperty("width", w, "important");
+      activePopup.style.setProperty("min-width", w, "important");
+      activePopup.style.setProperty("max-width", w, "important");
+      if (inner) {
+        inner.style.setProperty("width", "100%", "important");
+        inner.style.setProperty("max-width", "100%", "important");
+        inner.style.setProperty("min-width", "100%", "important");
+        inner.style.setProperty("box-sizing", "border-box", "important");
+      }
+      return;
+    }
+    activePopup.style.removeProperty("min-width");
+    activePopup.style.removeProperty("max-width");
+    setExamplesExpanded(activePopup, activePopup.classList.contains("expanded-mode"));
+  }
+  function setExamplesExpanded(popup, expanded) {
+    popup.classList.toggle("expanded-mode", expanded);
+    popup.style.removeProperty("max-width");
+    popup.style.removeProperty("min-width");
+    popup.style.setProperty("width", `${expanded ? POPUP_EXPANDED_WIDTH : POPUP_WIDTH}px`);
+  }
+
+  // src/content/popup-placement.js
+  var PLACEMENT_DEFAULTS = Object.freeze({
+    arrowHeight: 8,
+    // 箭頭高度
+    gap: 2,
+    // 箭頭與文字的間距
+    edge: 8,
+    // 與視口邊緣保持的安全距離
+    ceilingRatio: 0.5,
+    // 最高佔視口高度比例
+    maxCeiling: 440,
+    // 絕對上限
+    minCeiling: 220,
+    // 上限的下限（矮視口時仍保證可讀）
+    minUsableHeight: 120,
+    // 單側空間低於此值視為「放不下」，進入覆蓋模式
+    arrowInset: 16
+    // 箭頭距離彈窗左右邊緣的最小距離（避開圓角）
+  });
+  function computeAnchoredPlacement({
+    anchorRect,
+    popupWidth,
+    contentHeight,
+    viewportWidth,
+    viewportHeight,
+    preferredSide = "below",
+    minLeft,
+    showArrow = true,
+    options = {}
+  }) {
+    const o = { ...PLACEMENT_DEFAULTS, ...options };
+    const offset = o.arrowHeight + o.gap;
+    const edge = o.edge;
+    const ceiling = Math.max(o.minCeiling, Math.min(o.maxCeiling, Math.round(viewportHeight * o.ceilingRatio)));
+    const wanted = Math.max(0, Math.min(contentHeight, ceiling));
+    const spaceBelow = Math.max(0, viewportHeight - anchorRect.bottom - offset - edge);
+    const spaceAbove = Math.max(0, anchorRect.top - offset - edge);
+    const spaceOf = (side2) => side2 === "above" ? spaceAbove : spaceBelow;
+    const other = (side2) => side2 === "above" ? "below" : "above";
+    const preferred = preferredSide === "above" ? "above" : "below";
+    let side;
+    if (spaceOf(preferred) >= wanted) side = preferred;
+    else if (spaceOf(other(preferred)) >= wanted) side = other(preferred);
+    else side = spaceAbove > spaceBelow ? "above" : "below";
+    let maxHeight;
+    let top;
+    let overlapsAnchor = false;
+    const sideSpace = spaceOf(side);
+    if (sideSpace >= Math.min(wanted, o.minUsableHeight)) {
+      maxHeight = Math.floor(Math.min(ceiling, sideSpace));
+      const height2 = Math.min(contentHeight, maxHeight);
+      top = side === "below" ? anchorRect.bottom + offset : anchorRect.top - offset - height2;
+    } else {
+      maxHeight = Math.floor(Math.max(0, Math.min(ceiling, viewportHeight - edge * 2)));
+      const height2 = Math.min(contentHeight, maxHeight);
+      top = side === "below" ? anchorRect.bottom + offset : anchorRect.top - offset - height2;
+      top = Math.max(edge, Math.min(top, viewportHeight - edge - height2));
+    }
+    const height = Math.min(contentHeight, maxHeight);
+    if (top < anchorRect.bottom && top + height > anchorRect.top) overlapsAnchor = true;
+    const centerX = anchorRect.left + anchorRect.width / 2;
+    let left = centerX - popupWidth / 2;
+    const leftFloor = typeof minLeft === "number" ? minLeft : edge;
+    if (left < leftFloor) left = leftFloor;
+    if (left + popupWidth > viewportWidth - edge) left = viewportWidth - popupWidth - edge;
+    if (left < edge) left = Math.min(edge, Math.max(0, viewportWidth - popupWidth) / 2);
+    const relCenter = centerX - left;
+    const arrowLeft = Math.max(o.arrowInset, Math.min(relCenter, popupWidth - o.arrowInset));
+    const centerInside = relCenter >= 0 && relCenter <= popupWidth;
+    let arrow;
+    if (!showArrow || overlapsAnchor || !centerInside) arrow = "hidden";
+    else arrow = side === "below" ? "up" : "down";
+    return { left, top, side, maxHeight, height, arrow, arrowLeft, overlapsAnchor };
+  }
+
+  // src/content/hover-intent.js
+  var HOVER_INTENT_DEFAULTS = Object.freeze({
+    graceMs: 300,
+    // 移向彈窗時的寬限時間
+    edgeSlack: 24,
+    // 三角形底邊左右放寬（容許輕微斜向移動）
+    tolerance: 2
+    // 命中測試容差（次像素 / 邊框）
+  });
+  function pointInRect(p, r, tol = 0) {
+    if (!p || !r) return false;
+    return p.x >= r.left - tol && p.x <= r.right + tol && p.y >= r.top - tol && p.y <= r.bottom + tol;
+  }
+  function cross(o, a, b) {
+    return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  }
+  function pointInTriangle(p, a, b, c) {
+    const d1 = cross(p, a, b);
+    const d2 = cross(p, b, c);
+    const d3 = cross(p, c, a);
+    const hasNeg = d1 < 0 || d2 < 0 || d3 < 0;
+    const hasPos = d1 > 0 || d2 > 0 || d3 > 0;
+    return !(hasNeg && hasPos);
+  }
+  function facingEdge(anchorRect, popupRect, tol = 2) {
+    if (!anchorRect || !popupRect) return null;
+    if (popupRect.top >= anchorRect.bottom - tol) return "top";
+    if (popupRect.bottom <= anchorRect.top + tol) return "bottom";
+    return null;
+  }
+  function inCorridor(pointer, anchorRect, popupRect, edge, tol = 2) {
+    if (!pointer || !anchorRect || !popupRect || !edge) return false;
+    const nearY = edge === "top" ? anchorRect.bottom : anchorRect.top;
+    const farY = edge === "top" ? popupRect.top : popupRect.bottom;
+    const yMin = Math.min(nearY, farY) - tol;
+    const yMax = Math.max(nearY, farY) + tol;
+    if (pointer.y < yMin || pointer.y > yMax) return false;
+    const span = farY - nearY;
+    const t = span === 0 ? 1 : Math.max(0, Math.min(1, (pointer.y - nearY) / span));
+    const l = anchorRect.left + (popupRect.left - anchorRect.left) * t;
+    const r = anchorRect.right + (popupRect.right - anchorRect.right) * t;
+    return pointer.x >= l - tol && pointer.x <= r + tol;
+  }
+  function decideHoverDismiss({ pointer, prevPointer = null, anchorRect, popupRect, options = {} }) {
+    const o = { ...HOVER_INTENT_DEFAULTS, ...options };
+    if (!pointer) return { action: "hide", delay: 0, reason: "no-pointer" };
+    if (anchorRect && pointInRect(pointer, anchorRect, o.tolerance)) return { action: "keep", delay: 0, reason: "on-anchor" };
+    if (popupRect && pointInRect(pointer, popupRect, o.tolerance)) return { action: "keep", delay: 0, reason: "on-popup" };
+    if (!popupRect || !anchorRect) return { action: "hide", delay: 0, reason: "no-popup" };
+    const edge = facingEdge(anchorRect, popupRect);
+    if (!edge) return { action: "hide", delay: 0, reason: "no-facing-edge" };
+    const edgeY = edge === "top" ? popupRect.top : popupRect.bottom;
+    const left = popupRect.left - o.edgeSlack;
+    const right = popupRect.right + o.edgeSlack;
+    const apex = prevPointer || pointer;
+    const dy = pointer.y - apex.y;
+    const towardDy = edge === "top" ? dy : -dy;
+    const movingAway = towardDy < -o.tolerance;
+    if (!movingAway && inCorridor(pointer, anchorRect, popupRect, edge, o.tolerance)) {
+      return { action: "keep", delay: 0, reason: "in-corridor" };
+    }
+    if (towardDy >= 0 && prevPointer) {
+      const a = { x: left, y: edgeY };
+      const b = { x: right, y: edgeY };
+      if (pointInTriangle(pointer, apex, a, b)) return { action: "grace", delay: o.graceMs, reason: "toward-popup" };
+    }
+    return { action: "hide", delay: 0, reason: "away" };
+  }
+  function isGhostLeave(pointer, popupRect, tol = 1) {
+    return pointInRect(pointer, popupRect, tol);
+  }
+  function decideShrinkHold({ pointer, prevPointer = null, holdRect, popupRect, pad = 8, tolerance = 2 }) {
+    if (!pointer || !holdRect) return { action: "release", reason: "no-hold" };
+    const area = popupRect ? { left: Math.min(holdRect.left, popupRect.left), top: Math.min(holdRect.top, popupRect.top), right: Math.max(holdRect.right, popupRect.right), bottom: Math.max(holdRect.bottom, popupRect.bottom) } : holdRect;
+    if (!pointInRect(pointer, area, pad)) return { action: "release", reason: "left-hold-area" };
+    if (popupRect && prevPointer) {
+      const now = distanceToRect(pointer, popupRect);
+      const before = distanceToRect(prevPointer, popupRect);
+      if (now > before + tolerance) return { action: "release", reason: "moving-away" };
+    }
+    return { action: "keep", reason: "within-hold" };
+  }
+  function distanceToRect(p, r) {
+    const dx = Math.max(r.left - p.x, 0, p.x - r.right);
+    const dy = Math.max(r.top - p.y, 0, p.y - r.bottom);
+    return Math.hypot(dx, dy);
+  }
+
+  // src/content/hover-guards.js
+  function healHoverGuards(flags, env) {
+    const next = { ...flags };
+    const healed = [];
+    const anyPopupVisible = !!env.popupVisible || !!env.translateVisible;
+    if (next.isMouseOverPopup) {
+      if (!anyPopupVisible) {
+        next.isMouseOverPopup = false;
+        healed.push("isMouseOverPopup:hidden");
+      } else if (env.pointerInPopup === false) {
+        next.isMouseOverPopup = false;
+        healed.push("isMouseOverPopup:pointer-outside");
+      }
+    }
+    if (next.isSelecting && typeof env.buttons === "number" && env.buttons === 0) {
+      next.isSelecting = false;
+      healed.push("isSelecting:no-button");
+    }
+    if (next.hasUserSelection && env.selectionEmpty === true) {
+      next.hasUserSelection = false;
+      healed.push("hasUserSelection:empty");
+    }
+    if (next.justNavigated && !env.popupVisible) {
+      next.justNavigated = false;
+      healed.push("justNavigated:hidden");
+    }
+    return { flags: next, healed };
+  }
+  function resetHoverGuards() {
+    return { isMouseOverPopup: false, isSelecting: false, hasUserSelection: false, justNavigated: false };
+  }
+  function isStaleFrame(scheduledAt, now, maxAgeMs = 250) {
+    return scheduledAt > 0 && now - scheduledAt > maxAgeMs;
+  }
+
+  // bookcloth-editions.js
+  var IVORY = "#FFF7F3";
+  var ON_CLOTH_ALPHA = Object.freeze({ body: 0.94, secondary: 0.88, graphic: 0.7, disc: 0.12, press: 0.06 });
+  var PETAL_ALPHA = 61 / 255;
+  var GLOW_ALPHA_LIGHT = 36 / 255;
+  var GLOW_ALPHA_DARK = 31 / 255;
+  var tone = (edge, mid, deep, petal, glow, glowAlpha, petalAlpha = PETAL_ALPHA) => Object.freeze({ edge, mid, deep, petal, petalAlpha, glow, glowAlpha });
+  var LINEN_INK = "#211A17";
+  var EDITIONS = Object.freeze([
+    Object.freeze({
+      id: "wine",
+      names: { "zh-HK": "酒紅", "zh-CN": "酒红", en: "Wine", ja: "ワイン", ko: "와인" },
+      light: tone("#8A333E", "#6E2831", "#541D23", "#2A0A10", "#F0B8BC", GLOW_ALPHA_LIGHT),
+      dark: tone("#7C2D38", "#61222B", "#46171D", "#1C0509", "#F0B8BC", GLOW_ALPHA_DARK),
+      hub: { x: 0.62, y: 0.3 },
+      turn: 0,
+      mirrored: false
+    }),
+    Object.freeze({
+      id: "harbour",
+      names: { "zh-HK": "維港靛", "zh-CN": "维港靛", en: "Harbour", ja: "ハーバー", ko: "하버" },
+      light: tone("#394C70", "#2C3C5C", "#1E2A44", "#0B1224", "#B9C8EA", GLOW_ALPHA_LIGHT),
+      dark: tone("#314263", "#263450", "#19233A", "#070C1A", "#B9C8EA", GLOW_ALPHA_DARK),
+      hub: { x: 0.7, y: 0.55 },
+      turn: 0.08,
+      mirrored: false
+    }),
+    Object.freeze({
+      id: "pine",
+      names: { "zh-HK": "松綠", "zh-CN": "松绿", en: "Pine", ja: "パイン", ko: "파인" },
+      light: tone("#2F4F44", "#2A463C", "#1C322A", "#0A1C15", "#BFE0D0", GLOW_ALPHA_LIGHT),
+      dark: tone("#2E4C41", "#233B32", "#172A23", "#06140F", "#BFE0D0", GLOW_ALPHA_DARK),
+      hub: { x: 0.56, y: 0.1 },
+      turn: 0.31,
+      mirrored: true
+    }),
+    Object.freeze({
+      id: "puerh",
+      names: { "zh-HK": "普洱", "zh-CN": "普洱", en: "Pu-erh", ja: "プーアル", ko: "보이차" },
+      light: tone("#684128", "#5A3823", "#402616", "#200F06", "#ECCFA8", GLOW_ALPHA_LIGHT),
+      dark: tone("#664028", "#4E301E", "#372012", "#170A04", "#ECCFA8", GLOW_ALPHA_DARK),
+      hub: { x: 0.74, y: 0.02 },
+      turn: 0.55,
+      mirrored: false
+    }),
+    Object.freeze({
+      id: "aubergine",
+      names: { "zh-HK": "茄紫", "zh-CN": "茄紫", en: "Aubergine", ja: "オーベルジーヌ", ko: "가지색" },
+      light: tone("#5E3A5C", "#482B48", "#331C34", "#180A1A", "#E2C2E0", GLOW_ALPHA_LIGHT),
+      dark: tone("#53324F", "#3F253D", "#2B172B", "#110613", "#E2C2E0", GLOW_ALPHA_DARK),
+      hub: { x: 0.52, y: 0.62 },
+      turn: 0.72,
+      mirrored: true
+    }),
+    Object.freeze({
+      id: "ink",
+      names: { "zh-HK": "墨", "zh-CN": "墨", en: "Ink", ja: "墨", ko: "먹" },
+      light: tone("#4C4245", "#3A3134", "#282023", "#0E090B", "#E6D6D8", GLOW_ALPHA_LIGHT),
+      dark: tone("#453B3E", "#342B2E", "#231B1E", "#080405", "#E6D6D8", GLOW_ALPHA_DARK),
+      hub: { x: 0.8, y: 0.4 },
+      turn: 0.9,
+      mirrored: false
+    }),
+    // 素麻：未漂白的檔案亞麻布面。唯一的淺色布面——前景改用暖深炭墨（onCloth），花瓣是極淡的暖褐「素壓」，
+    // 白色花瓣像布面受光；細紙紋加上一層橫向的麻紗紋理。點綴色用克制的 JHK 深紅。
+    // app 的 bookcloth.dart 沒有這一款：只在擴展提供，且不加入每日輪換（見 DAILY_EDITION_IDS）。
+    Object.freeze({
+      id: "linen",
+      names: { "zh-HK": "素麻", "zh-CN": "素麻", en: "Linen", ja: "リネン", ko: "리넨" },
+      light: tone("#F1EBDF", "#E7DECF", "#DCD1BE", "#5E4C38", "#FFFFFF", 0.4, 0.075),
+      dark: tone("#E6DDCD", "#DBD0BD", "#CFC2AB", "#56442F", "#FFFFFF", 0.32, 0.075),
+      hub: { x: 0.58, y: 0.48 },
+      turn: 0.42,
+      mirrored: true,
+      lightCloth: true,
+      onCloth: LINEN_INK,
+      // 淺布在白色網頁上需要清楚的邊：標題帶下緣 / 精簡標籤邊框（line）與選區浮窗書脊（spine）用麻線色
+      line: "#B3A186",
+      spine: "#8F7C63",
+      speck: "#7A6650",
+      accent: { light: "#8A1C1C", lightHover: "#A82626", dark: "#E8A39B", darkHover: "#F2C2BB" }
+    })
+  ]);
+  var EDITION_IDS = Object.freeze(EDITIONS.map((e) => e.id));
+  var DAILY_EDITION_IDS = Object.freeze(["wine", "harbour", "pine", "puerh", "aubergine", "ink"]);
+  var DEFAULT_EDITION = "wine";
+  var DAILY = "daily";
+  var THEME_VERSION = 2;
+  function editionById(id) {
+    return EDITIONS.find((e) => e.id === id) || null;
+  }
+  function editionForDate(date = /* @__PURE__ */ new Date()) {
+    const day = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(2026, 0, 1)) / 864e5);
+    const n = DAILY_EDITION_IDS.length;
+    return editionById(DAILY_EDITION_IDS[(day % n + n) % n]);
+  }
+  function onClothColor(edition) {
+    return edition && edition.onCloth || IVORY;
+  }
+  function resolveEdition(setting, date = /* @__PURE__ */ new Date()) {
+    if (setting === DAILY) return editionForDate(date);
+    return editionById(setting) || editionById(DEFAULT_EDITION);
+  }
+  function hexToRgb(hex) {
+    const h = String(hex).replace("#", "");
+    return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16));
+  }
+  function rgbToHex(rgb) {
+    return "#" + rgb.map((c) => Math.max(0, Math.min(255, Math.round(c))).toString(16).padStart(2, "0")).join("");
+  }
+  function mix(a, b, t) {
+    const A = hexToRgb(a);
+    const B = hexToRgb(b);
+    return rgbToHex(A.map((c, i) => c + (B[i] - c) * t));
+  }
+  function rgba(hex, alpha) {
+    const [r, g, b] = hexToRgb(hex);
+    return `rgba(${r}, ${g}, ${b}, ${+alpha.toFixed(3)})`;
+  }
+  var LIGHT_PAPER = "#FBF7F1";
+  var LIGHT_INK = "#2A2224";
+  var DARK_PAPER = "#1C1A1A";
+  var DARK_INK = "#ECE6E1";
+  function paperPalette(edition, surface) {
+    const e = edition || editionById(DEFAULT_EDITION);
+    if (surface === "dark") {
+      const bg = e.lightCloth ? mix(DARK_PAPER, e.spine || e.dark.deep, 0.06) : mix(DARK_PAPER, e.dark.deep, 0.18);
+      const accent2 = e.accent ? e.accent.dark : mix(e.light.glow, e.light.edge, 0.15);
+      return {
+        surface: "dark",
+        bg,
+        text: DARK_INK,
+        muted: mix(DARK_INK, bg, 0.3),
+        label: mix(DARK_INK, bg, 0.42),
+        accent: accent2,
+        accentHover: e.accent ? e.accent.darkHover : mix(accent2, IVORY, 0.35),
+        defColor: mix(DARK_INK, bg, 0.3),
+        exampleBg: mix(bg, IVORY, 0.03),
+        border: rgba(IVORY, 0.13),
+        divider: rgba(IVORY, 0.08),
+        dividerStrong: rgba(IVORY, 0.12),
+        btnBg: rgba(IVORY, 0.07),
+        btnHover: rgba(IVORY, 0.12),
+        activeBg: rgba(accent2, 0.12),
+        highlightUnderline: rgba(accent2, 0.8)
+      };
+    }
+    const accent = e.accent ? e.accent.light : e.light.mid;
+    return {
+      surface: "light",
+      bg: LIGHT_PAPER,
+      text: LIGHT_INK,
+      muted: mix(LIGHT_INK, LIGHT_PAPER, 0.28),
+      label: mix(LIGHT_INK, LIGHT_PAPER, 0.32),
+      accent,
+      accentHover: e.accent ? e.accent.lightHover : e.light.edge,
+      defColor: mix(LIGHT_INK, LIGHT_PAPER, 0.28),
+      exampleBg: mix(LIGHT_PAPER, e.light.edge, 0.035),
+      border: rgba(e.spine || e.light.deep, e.spine ? 0.4 : 0.26),
+      divider: rgba(e.spine || e.light.deep, 0.09),
+      dividerStrong: rgba(e.spine || e.light.deep, 0.14),
+      btnBg: rgba(e.spine || e.light.deep, 0.06),
+      btnHover: rgba(e.spine || e.light.deep, 0.1),
+      activeBg: rgba(accent, 0.07),
+      highlightUnderline: rgba(accent, 0.6)
+    };
+  }
+  function buildThemeVars(edition, surface) {
+    const e = edition || editionById(DEFAULT_EDITION);
+    const p = paperPalette(e, surface);
+    const t = surface === "dark" ? e.dark : e.light;
+    return {
+      "--popup-bg": p.bg,
+      "--popup-border": p.border,
+      "--popup-text": p.text,
+      "--popup-text-muted": p.muted,
+      "--popup-text-label": p.label,
+      "--popup-accent": p.accent,
+      "--popup-accent-hover": p.accentHover,
+      "--popup-word-color": onClothColor(e),
+      "--popup-def-color": p.defColor,
+      "--popup-def-yue": p.text,
+      "--popup-divider": p.divider,
+      "--popup-divider-strong": p.dividerStrong,
+      "--popup-example-bg": p.exampleBg,
+      "--popup-btn-bg": p.btnBg,
+      "--popup-btn-hover": p.btnHover,
+      "--popup-btn-speaking": p.accent,
+      "--popup-btn-speaking-text": surface === "dark" ? p.bg : IVORY,
+      "--popup-active-bg": p.activeBg,
+      "--jy-cloth-edge": t.edge,
+      "--jy-cloth-mid": t.mid,
+      "--jy-cloth-deep": t.deep,
+      // 箭頭接在布面受光的上緣：取 edge 與 mid 之間
+      "--jy-cloth-arrow": mix(t.edge, t.mid, 0.4),
+      // 布面前景（標題詞頭、齒輪、精簡標籤拼音）與其透明度級別
+      "--jy-on-cloth": onClothColor(e),
+      "--jy-on-cloth-secondary": rgba(onClothColor(e), ON_CLOTH_ALPHA.secondary),
+      "--jy-on-cloth-graphic": rgba(onClothColor(e), ON_CLOTH_ALPHA.graphic),
+      "--jy-on-cloth-disc": rgba(onClothColor(e), e.lightCloth ? 0.08 : ON_CLOTH_ALPHA.disc),
+      // 布面邊線（標題帶下緣、精簡標籤邊框、箭頭描邊）與選區浮窗書脊
+      "--jy-cloth-line": e.line || t.deep,
+      "--jy-cloth-spine": e.spine || t.mid
+    };
+  }
+  function clothAssetPath(id, surface) {
+    return `assets/bookcloth/${id}-${surface === "dark" ? "dark" : "light"}.svg`;
+  }
+  function paperAssetPath(surface) {
+    return `assets/bookcloth/paper-${surface === "dark" ? "dark" : "light"}.svg`;
+  }
+  var THEME_MODES = Object.freeze(["manual", "follow_system", "follow_page", "auto_time"]);
+  function parseHm(v, fallback) {
+    const [h, m] = String(v || fallback).split(":").map(Number);
+    return (Number.isFinite(h) ? h : 0) * 60 + (Number.isFinite(m) ? m : 0);
+  }
+  function resolveSurface({ mode, surface, now = /* @__PURE__ */ new Date(), dayStart = "07:00", nightStart = "19:00", systemDark = false, pageDark = false }) {
+    if (mode === "follow_system") return systemDark ? "dark" : "light";
+    if (mode === "follow_page") return pageDark ? "dark" : "light";
+    if (mode === "auto_time") {
+      const cur = now.getHours() * 60 + now.getMinutes();
+      const d = parseHm(dayStart, "07:00");
+      const n = parseHm(nightStart, "19:00");
+      const isDay = d < n ? cur >= d && cur < n : cur >= d || cur < n;
+      return isDay ? "light" : "dark";
+    }
+    return surface === "dark" ? "dark" : "light";
+  }
+  var LEGACY_THEME_MAP = Object.freeze({
+    classic: ["wine", "light"],
+    academic: ["wine", "light"],
+    // 香港紅
+    hk_red: ["wine", "light"],
+    bookcloth: ["wine", "light"],
+    ocean: ["harbour", "light"],
+    mint: ["pine", "light"],
+    warm: ["puerh", "light"],
+    dark: ["ink", "dark"],
+    night: ["ink", "dark"],
+    // 深邃夜色
+    ink: ["ink", "dark"],
+    // 墨韻（舊版深灰主題）
+    glass: ["ink", "dark"]
+    // 毛玻璃
+  });
+  function migrateLegacyThemeSettings(stored = {}) {
+    if (Number(stored.popupThemeVersion) >= THEME_VERSION) return null;
+    const mode = THEME_MODES.includes(stored.popupThemeMode) ? stored.popupThemeMode : "manual";
+    const map = (key) => {
+      if (key === DAILY || EDITION_IDS.includes(key)) {
+        if (key in LEGACY_THEME_MAP) return LEGACY_THEME_MAP[key];
+        return [key, "light"];
+      }
+      return LEGACY_THEME_MAP[key] || null;
+    };
+    let edition;
+    let surface;
+    if (mode === "manual") {
+      [edition, surface] = map(stored.popupTheme) || [DEFAULT_EDITION, "light"];
+    } else {
+      const picked = map(stored.popupThemeDay) || map(stored.popupThemeNight) || map(stored.popupTheme) || [DEFAULT_EDITION, "light"];
+      edition = picked[0];
+      surface = stored.popupSurface === "dark" ? "dark" : "light";
+    }
+    return {
+      set: { popupTheme: edition, popupSurface: surface, popupThemeMode: mode, popupThemeVersion: THEME_VERSION },
+      remove: ["popupThemeDay", "popupThemeNight"]
+    };
+  }
+  function normalizeThemeSettings(stored = {}) {
+    const migrated = migrateLegacyThemeSettings(stored);
+    const s = migrated ? { ...stored, ...migrated.set } : stored;
+    const popupTheme = s.popupTheme === DAILY || EDITION_IDS.includes(s.popupTheme) ? s.popupTheme : DEFAULT_EDITION;
+    return {
+      popupTheme,
+      popupSurface: s.popupSurface === "dark" ? "dark" : "light",
+      popupThemeMode: THEME_MODES.includes(s.popupThemeMode) ? s.popupThemeMode : "manual",
+      popupThemeDayStart: s.popupThemeDayStart || "07:00",
+      popupThemeNightStart: s.popupThemeNightStart || "19:00"
+    };
+  }
+
+  // src/content/zh-translations.js
+  var ZH_DATA_FILE = "dictionary-zh.json";
+  var ZH_CHARMAP_FILE = "zh-hant-to-hans.json";
+  function isChineseUiLang(uiLang) {
+    return typeof uiLang === "string" && /^zh/i.test(uiLang);
+  }
+  function resolveDefTranslationLang(stored, uiLang) {
+    if (stored === "zh" || stored === "en") return stored;
+    return isChineseUiLang(uiLang) ? "zh" : "en";
+  }
+  function wantsSimplified(uiLang) {
+    return uiLang === "zh-CN" || uiLang === "zh_CN" || uiLang === "zh-Hans";
+  }
+  var ZH_SCRIPT_VALUES = Object.freeze(["auto", "hans", "hant"]);
+  function normalizeZhScript(stored) {
+    return stored === "hans" || stored === "hant" ? stored : "auto";
+  }
+  function resolveZhSimplified(zhScript, uiLang) {
+    const v = normalizeZhScript(zhScript);
+    if (v === "hans") return true;
+    if (v === "hant") return false;
+    return wantsSimplified(uiLang);
+  }
+  function createCharConverter(charMapData) {
+    const map = /* @__PURE__ */ new Map();
+    const cps = Array.from(charMapData && charMapData.pairs || "");
+    for (let i = 0; i + 1 < cps.length; i += 2) map.set(cps[i], cps[i + 1]);
+    return function convert(text) {
+      if (!text || map.size === 0) return text;
+      let out = "";
+      for (const ch of text) out += map.get(ch) || ch;
+      return out;
+    };
+  }
+  var identity = (s) => s;
+  function getZhRow(zhData, entryObj) {
+    if (!zhData || !entryObj) return null;
+    const id = Number(entryObj.id);
+    if (!(id > 0)) return null;
+    const row = zhData[id];
+    if (!Array.isArray(row)) return null;
+    const defs = entryObj.defs || [];
+    if (row.length !== defs.length) return null;
+    return row;
+  }
+  function localizeEntryDefs(entryObj, zhData, convert = identity) {
+    const row = getZhRow(zhData, entryObj);
+    if (!row) return entryObj;
+    const conv = typeof convert === "function" ? convert : identity;
+    const defs = entryObj.defs.map((d, i) => {
+      const cell = row[i];
+      if (!Array.isArray(cell)) return d;
+      const [zhDef, zhEgs] = cell;
+      const next = { ...d };
+      if (typeof zhDef === "string" && zhDef) {
+        next.eng = conv(zhDef);
+        next.zh = true;
+      }
+      const egs = Array.isArray(d.egs) ? d.egs : [];
+      if (Array.isArray(zhEgs) && zhEgs.length === egs.length && egs.length > 0) {
+        next.egs = egs.map((eg, j) => {
+          const zhEg = zhEgs[j];
+          if (typeof zhEg !== "string" || !zhEg || !eg) return eg;
+          return { ...eg, eng: conv(zhEg), zh: true };
+        });
+      }
+      return next;
+    });
+    return { ...entryObj, defs };
+  }
+  function buildLegacyLists(entryObj) {
+    const english = [];
+    const examples = [];
+    (entryObj && entryObj.defs ? entryObj.defs : []).forEach((d) => {
+      if (d.yue) {
+        english.push(`[粵] ${d.yue}`);
+        examples.push(d.egs && d.egs.length > 0 ? d.egs : null);
+      }
+      if (d.eng) {
+        english.push(d.eng);
+        examples.push(null);
+      }
+    });
+    return { english, examples };
+  }
+  function localizeLegacyEntry(dictEntry, zhData, convert = identity) {
+    if (!dictEntry || !zhData || !Array.isArray(dictEntry.entries) || dictEntry.entries.length === 0) return dictEntry;
+    const first = dictEntry.entries[0];
+    const localized = localizeEntryDefs(first, zhData, convert);
+    if (localized === first) return dictEntry;
+    const { english, examples } = buildLegacyLists(localized);
+    const entries = dictEntry.entries.map((e, i) => i === 0 ? localized : localizeEntryDefs(e, zhData, convert));
+    return { ...dictEntry, english, examples, entries };
+  }
+  function createZhTranslationLoader({ getUrl, fetchImpl } = {}) {
+    const doFetch = fetchImpl || ((...args) => fetch(...args));
+    let data = null;
+    let dataPromise = null;
+    let convertFn = null;
+    let convertPromise = null;
+    async function fetchJson(file) {
+      const res = await doFetch(getUrl(file));
+      if (!res.ok) throw new Error(`HTTP ${res.status} for ${file}`);
+      return res.json();
+    }
+    function loadData() {
+      if (!dataPromise) {
+        dataPromise = fetchJson(ZH_DATA_FILE).then((json) => {
+          data = json;
+          return data;
+        }).catch((err) => {
+          dataPromise = null;
+          throw err;
+        });
+      }
+      return dataPromise;
+    }
+    function loadConverter() {
+      if (!convertPromise) {
+        convertPromise = fetchJson(ZH_CHARMAP_FILE).then((json) => {
+          convertFn = createCharConverter(json);
+          return convertFn;
+        }).catch((err) => {
+          convertPromise = null;
+          throw err;
+        });
+      }
+      return convertPromise;
+    }
+    return {
+      /** 確保數據（以及需要時的簡體字表）已載入 */
+      async ensure(needSimplified = false) {
+        await Promise.all([loadData(), needSimplified ? loadConverter() : null]);
+        return true;
+      },
+      /** 數據是否可用（簡體介面需要字表也到位） */
+      isReady(needSimplified = false) {
+        return !!data && (!needSimplified || !!convertFn);
+      },
+      getData() {
+        return data;
+      },
+      getConverter(needSimplified = false) {
+        return needSimplified ? convertFn || identity : identity;
+      }
+    };
+  }
+
   // src/content/index.js
   (function() {
     "use strict";
@@ -659,16 +1447,14 @@
     document.documentElement.setAttribute("data-jyutping-tts-owner", contentScriptId);
     let dictionary = {};
     let popup = null;
-    let lastPopupShowTime = 0;
     let popupArrow = null;
     let isEnabled = true;
     let displayMode = "jyutping";
     let toneStyle = "superscript";
     let popupDisplayStyle = "full";
     let popupThemeMode = "manual";
-    let popupTheme = "classic";
-    let popupThemeDay = "classic";
-    let popupThemeNight = "night";
+    let popupTheme = "wine";
+    let popupSurface = "light";
     let popupThemeDayStart = "07:00";
     let popupThemeNightStart = "19:00";
     let ttsEnabled = true;
@@ -695,20 +1481,128 @@
     let currentContextSentence = "";
     let hoverModifier = "none";
     let isMouseOverPopup = false;
-    let hideTimeout = null;
+    let popupShowingFull = false;
+    const popupLifecycle = createPopupHideLifecycle({
+      hide: () => hidePopup(),
+      isMouseOverPopup: () => isMouseOverPopup,
+      isAutoHideBlocked: () => !!(popup && popup.querySelector(".popup-qa-container")) || // 主彈窗問答開啟
+      !!(translatePopup && translatePopup.querySelector(".popup-qa-container")) || // 翻譯浮窗問答開啟
+      !!(popup && popup.classList.contains("jyutping-popup-pinned")) || // AI 翻譯中
+      isReportFormOpen() || // 報告表單開啟（明確操作，僅 Esc / 點擊外部關閉）
+      !!(translatePopup && translatePopup.classList.contains("jyutping-popup-pinned")),
+      // 翻譯浮窗顯示時給更長的移動時間
+      getHideDelay: (delay) => translatePopup && translatePopup.style.display !== "none" ? Math.max(delay, 300) : delay
+    });
     let justNavigated = false;
-    let lastTabSwitchTime = 0;
+    let resetHoverGuardsHook = null;
+    const pointerHistory = [];
+    let hoverMoveRaf = 0;
+    let hoverMoveRafAt = 0;
+    let pendingHoverEvent = null;
+    function isElementShown(el) {
+      return !!el && el.style.display !== "none" && el.isConnected;
+    }
+    function isPointerInAnyPopup(x, y) {
+      const pt2 = { x, y };
+      for (const el of [popup, translatePopup, popupSubwordsFlyout]) {
+        if (!isElementShown(el)) continue;
+        if (el === popupSubwordsFlyout && !isElementShown(popup)) continue;
+        if (pointInRect(pt2, el.getBoundingClientRect(), 12)) return true;
+      }
+      return false;
+    }
+    function isBrowserSelectionEmpty() {
+      try {
+        const sel = window.getSelection();
+        return !sel || sel.rangeCount === 0 || sel.isCollapsed || sel.toString().trim().length === 0;
+      } catch (e) {
+        return true;
+      }
+    }
+    function isPointerInFocusedEditable(targetElement) {
+      if (!targetElement || !hasEditableFocus()) return false;
+      let active = document.activeElement;
+      while (active && active.shadowRoot && active.shadowRoot.activeElement) active = active.shadowRoot.activeElement;
+      if (!active) return false;
+      return active === targetElement || active.contains(targetElement) || targetElement.contains && targetElement.contains(active);
+    }
+    function cancelHoverFrame() {
+      if (hoverMoveRaf) cancelAnimationFrame(hoverMoveRaf);
+      hoverMoveRaf = 0;
+      hoverMoveRafAt = 0;
+      pendingHoverEvent = null;
+    }
+    function isReportFormOpen() {
+      const form = popup && popup.querySelector(".popup-report-form");
+      return !!form && form.style.display === "flex" && popup.style.display !== "none";
+    }
+    function recordPointer(x, y) {
+      const now = performance.now();
+      pointerHistory.push({ x, y, t: now });
+      while (pointerHistory.length > 8 || pointerHistory.length > 2 && now - pointerHistory[0].t > 200) pointerHistory.shift();
+    }
+    function getPointer() {
+      const last = pointerHistory[pointerHistory.length - 1];
+      return last ? { x: last.x, y: last.y } : { x: currentMouseX, y: currentMouseY };
+    }
+    function getPointerApex() {
+      if (pointerHistory.length < 2) return null;
+      const last = pointerHistory[pointerHistory.length - 1];
+      for (let i = pointerHistory.length - 2; i >= 0; i--) {
+        if (last.t - pointerHistory[i].t >= 60) return { x: pointerHistory[i].x, y: pointerHistory[i].y };
+      }
+      return { x: pointerHistory[0].x, y: pointerHistory[0].y };
+    }
+    let popupShrinkHold = null;
+    function beginPopupShrinkHold() {
+      if (!popup || popup.style.display === "none") return;
+      const r = popup.getBoundingClientRect();
+      if (!r.width || !r.height) return;
+      const prev = popupShrinkHold && popupShrinkHold.rect;
+      popupShrinkHold = {
+        rect: prev ? { top: Math.min(prev.top, r.top), bottom: Math.max(prev.bottom, r.bottom), left: Math.min(prev.left, r.left), right: Math.max(prev.right, r.right) } : { top: r.top, bottom: r.bottom, left: r.left, right: r.right }
+      };
+    }
+    function isShrinkHoldKeeping() {
+      if (!popupShrinkHold) return false;
+      if (!popup || popup.style.display === "none") {
+        popupShrinkHold = null;
+        return false;
+      }
+      const d = decideShrinkHold({
+        pointer: getPointer(),
+        prevPointer: getPointerApex(),
+        holdRect: popupShrinkHold.rect,
+        popupRect: popup.getBoundingClientRect()
+      });
+      if (d.action === "keep") return true;
+      popupShrinkHold = null;
+      return false;
+    }
+    function holdPopupHeight() {
+      const inner = popup && popup.querySelector(".popup-inner");
+      if (!inner) return;
+      const h = Math.max(inner.offsetHeight, parseFloat(inner.style.minHeight) || 0);
+      if (h > 0) inner.style.minHeight = h + "px";
+    }
+    function releasePopupHeightHold() {
+      const inner = popup && popup.querySelector(".popup-inner");
+      if (inner) inner.style.minHeight = "";
+    }
     let compactExpandBtn = true;
-    const EXPAND_GRACE_MS = 400;
-    let expandGraceUntil = 0;
     let rubyFadeMask = null;
     let _currentSubwordRoot = "";
     let currentSubwordCandidates = [];
     let popupSubwordsFlyout = null;
     let enableSubwordsFlyout = true;
     let flyoutHideTimeout = null;
+    let flyoutDwellTimeout = null;
+    const FLYOUT_DWELL_MS = 200;
     let lastPopupResult = null;
     let lastPopupRect = null;
+    let popupAnchor = null;
+    let popupResizeObserver = null;
+    let popupRepositionRaf = 0;
     let lastTranslateRect = null;
     let currentMouseX = 0;
     let currentMouseY = 0;
@@ -1077,6 +1971,7 @@
       if (raw) {
         currentLang = normalizeUiLang(raw);
         updatePopupActionButtons();
+        onDefTranslationPrefChanged();
       }
     });
     chrome.storage.onChanged.addListener((changes, area) => {
@@ -1085,6 +1980,7 @@
         if (nextRaw) {
           currentLang = normalizeUiLang(nextRaw);
           updatePopupActionButtons();
+          onDefTranslationPrefChanged();
         }
       }
     });
@@ -1111,265 +2007,61 @@
       }
     };
     const tt = (key) => (toastI18n[currentLang] || toastI18n["zh-HK"])[key] || key;
-    const POPUP_THEMES = {
-      classic: {
-        name: "經典",
-        vars: {
-          "--popup-bg": "#ffffff",
-          "--popup-border": "#d0d0d0",
-          "--popup-text": "#333333",
-          "--popup-text-muted": "#666666",
-          "--popup-text-label": "#888888",
-          "--popup-accent": "#2196f3",
-          "--popup-accent-hover": "#1976d2",
-          "--popup-word-color": "#1a1a1a",
-          "--popup-def-color": "#555555",
-          "--popup-def-yue": "#b8860b",
-          "--popup-divider": "rgba(0, 0, 0, 0.08)",
-          "--popup-divider-strong": "#eeeeee",
-          "--popup-example-bg": "#f9f9f9",
-          "--popup-btn-bg": "#f0f0f0",
-          "--popup-btn-hover": "#e0e0e0",
-          "--popup-btn-speaking": "#2196f3",
-          "--popup-btn-speaking-text": "#ffffff",
-          "--popup-shadow": "0 4px 12px rgba(0, 0, 0, 0.15)",
-          "--popup-active-bg": "#f0f7ff"
-        }
-      },
-      academic: {
-        name: "香港紅",
-        vars: {
-          "--popup-bg": "#ffeaeb",
-          "--popup-border": "#fba5a8",
-          "--popup-text": "#8A1C1C",
-          "--popup-text-muted": "#d46a6a",
-          "--popup-text-label": "#e38a8a",
-          "--popup-accent": "#D83131",
-          "--popup-accent-hover": "#8A1C1C",
-          "--popup-word-color": "#610c0c",
-          "--popup-def-color": "#8A1C1C",
-          "--popup-def-yue": "#D83131",
-          "--popup-divider": "rgba(138, 28, 28, 0.12)",
-          "--popup-divider-strong": "#fccacc",
-          "--popup-example-bg": "#fce1e3",
-          "--popup-btn-bg": "#fce1e3",
-          "--popup-btn-hover": "#fba5a8",
-          "--popup-btn-speaking": "#D83131",
-          "--popup-btn-speaking-text": "#ffffff",
-          "--popup-shadow": "0 4px 12px rgba(138, 28, 28, 0.2)",
-          "--popup-active-bg": "#fce1e3"
-        }
-      },
-      night: {
-        name: "深邃夜色",
-        vars: {
-          "--popup-bg": "#1a1a2e",
-          "--popup-border": "#16213e",
-          "--popup-text": "#e0e0e0",
-          "--popup-text-muted": "#a0a0b0",
-          "--popup-text-label": "#8888a0",
-          "--popup-accent": "#7c8cf8",
-          "--popup-accent-hover": "#9aa6ff",
-          "--popup-word-color": "#f0f0ff",
-          "--popup-def-color": "#c0c0d0",
-          "--popup-def-yue": "#e8b84e",
-          "--popup-divider": "rgba(255, 255, 255, 0.08)",
-          "--popup-divider-strong": "#2a2a40",
-          "--popup-example-bg": "#141425",
-          "--popup-btn-bg": "#2a2a40",
-          "--popup-btn-hover": "#3a3a55",
-          "--popup-btn-speaking": "#7c8cf8",
-          "--popup-btn-speaking-text": "#1a1a2e",
-          "--popup-shadow": "0 4px 16px rgba(0, 0, 0, 0.4)",
-          "--popup-active-bg": "#222240"
-        }
-      },
-      ink: {
-        name: "墨韻",
-        vars: {
-          "--popup-bg": "#2d2d2d",
-          "--popup-border": "#444444",
-          "--popup-text": "#e0e0e0",
-          "--popup-text-muted": "#aaaaaa",
-          "--popup-text-label": "#999999",
-          "--popup-accent": "#64b5f6",
-          "--popup-accent-hover": "#90caf9",
-          "--popup-word-color": "#f0f0f0",
-          "--popup-def-color": "#cccccc",
-          "--popup-def-yue": "#daa520",
-          "--popup-divider": "rgba(255, 255, 255, 0.08)",
-          "--popup-divider-strong": "#3d3d3d",
-          "--popup-example-bg": "#252525",
-          "--popup-btn-bg": "#444444",
-          "--popup-btn-hover": "#555555",
-          "--popup-btn-speaking": "#64b5f6",
-          "--popup-btn-speaking-text": "#1a1a1a",
-          "--popup-shadow": "0 4px 16px rgba(0, 0, 0, 0.4)",
-          "--popup-active-bg": "#383838"
-        }
-      },
-      dark: {
-        name: "深色",
-        vars: {
-          "--popup-bg": "#1e1e1e",
-          "--popup-border": "#333333",
-          "--popup-text": "#e0e0e0",
-          "--popup-text-muted": "#aaaaaa",
-          "--popup-text-label": "#888888",
-          "--popup-accent": "#ef4444",
-          "--popup-accent-hover": "#f87171",
-          "--popup-word-color": "#f5f5f5",
-          "--popup-def-color": "#cccccc",
-          "--popup-def-yue": "#d4af37",
-          "--popup-divider": "rgba(255, 255, 255, 0.1)",
-          "--popup-divider-strong": "#444444",
-          "--popup-example-bg": "#2a2a2a",
-          "--popup-btn-bg": "#333333",
-          "--popup-btn-hover": "#444444",
-          "--popup-btn-speaking": "#ef4444",
-          "--popup-btn-speaking-text": "#ffffff",
-          "--popup-shadow": "0px 4px 16px rgba(0, 0, 0, 0.5)",
-          "--popup-active-bg": "#3f1a1a"
-        }
-      },
-      ocean: {
-        name: "海洋藍",
-        vars: {
-          "--popup-bg": "#e3f2fd",
-          "--popup-border": "#90caf9",
-          "--popup-text": "#1565c0",
-          "--popup-text-muted": "#42a5f5",
-          "--popup-text-label": "#64b5f6",
-          "--popup-accent": "#0d47a1",
-          "--popup-accent-hover": "#1565c0",
-          "--popup-word-color": "#0d47a1",
-          "--popup-def-color": "#1976d2",
-          "--popup-def-yue": "#e65100",
-          "--popup-divider": "rgba(13, 71, 161, 0.1)",
-          "--popup-divider-strong": "#bbdefb",
-          "--popup-example-bg": "#bbdefb",
-          "--popup-btn-bg": "#bbdefb",
-          "--popup-btn-hover": "#90caf9",
-          "--popup-btn-speaking": "#1565c0",
-          "--popup-btn-speaking-text": "#ffffff",
-          "--popup-shadow": "0 4px 12px rgba(21, 101, 192, 0.2)",
-          "--popup-active-bg": "#bbdefb"
-        }
-      },
-      warm: {
-        name: "暖陽",
-        vars: {
-          "--popup-bg": "#fff8e1",
-          "--popup-border": "#ffe082",
-          "--popup-text": "#5d4037",
-          "--popup-text-muted": "#8d6e63",
-          "--popup-text-label": "#a1887f",
-          "--popup-accent": "#e65100",
-          "--popup-accent-hover": "#f57c00",
-          "--popup-word-color": "#3e2723",
-          "--popup-def-color": "#6d4c41",
-          "--popup-def-yue": "#c62828",
-          "--popup-divider": "rgba(93, 64, 55, 0.1)",
-          "--popup-divider-strong": "#ffe0b2",
-          "--popup-example-bg": "#fff3e0",
-          "--popup-btn-bg": "#ffe0b2",
-          "--popup-btn-hover": "#ffcc80",
-          "--popup-btn-speaking": "#e65100",
-          "--popup-btn-speaking-text": "#ffffff",
-          "--popup-shadow": "0 4px 12px rgba(230, 81, 0, 0.15)",
-          "--popup-active-bg": "#fff3e0"
-        }
-      },
-      mint: {
-        name: "薄荷綠",
-        vars: {
-          "--popup-bg": "#e8f5e9",
-          "--popup-border": "#a5d6a7",
-          "--popup-text": "#2e7d32",
-          "--popup-text-muted": "#4caf50",
-          "--popup-text-label": "#66bb6a",
-          "--popup-accent": "#1b5e20",
-          "--popup-accent-hover": "#2e7d32",
-          "--popup-word-color": "#1b5e20",
-          "--popup-def-color": "#388e3c",
-          "--popup-def-yue": "#bf360c",
-          "--popup-divider": "rgba(46, 125, 50, 0.1)",
-          "--popup-divider-strong": "#c8e6c9",
-          "--popup-example-bg": "#c8e6c9",
-          "--popup-btn-bg": "#c8e6c9",
-          "--popup-btn-hover": "#a5d6a7",
-          "--popup-btn-speaking": "#2e7d32",
-          "--popup-btn-speaking-text": "#ffffff",
-          "--popup-shadow": "0 4px 12px rgba(46, 125, 50, 0.2)",
-          "--popup-active-bg": "#c8e6c9"
-        }
-      },
-      glass: {
-        name: "毛玻璃",
-        vars: {
-          "--popup-bg": "rgba(255, 255, 255, 0.95)",
-          "--popup-border": "rgba(255, 255, 255, 0.3)",
-          "--popup-text": "#1F1F1F",
-          "--popup-text-muted": "#555555",
-          "--popup-text-label": "#777777",
-          "--popup-accent": "#8A1C1C",
-          "--popup-accent-hover": "#B42929",
-          "--popup-word-color": "#111111",
-          "--popup-def-color": "#333333",
-          "--popup-def-yue": "#8A1C1C",
-          "--popup-divider": "rgba(0, 0, 0, 0.06)",
-          "--popup-divider-strong": "rgba(0, 0, 0, 0.08)",
-          "--popup-example-bg": "rgba(255, 255, 255, 0.5)",
-          "--popup-btn-bg": "rgba(0, 0, 0, 0.06)",
-          "--popup-btn-hover": "rgba(0, 0, 0, 0.1)",
-          "--popup-btn-speaking": "#8A1C1C",
-          "--popup-btn-speaking-text": "#ffffff",
-          "--popup-shadow": "0 8px 32px rgba(0, 0, 0, 0.12)",
-          "--popup-active-bg": "rgba(138, 28, 28, 0.08)"
-        }
-      }
-    };
     function resolveEffectivePopupTheme(targetElement = null) {
-      if (popupThemeMode === "auto_time") {
-        const now = /* @__PURE__ */ new Date();
-        const curMins = now.getHours() * 60 + now.getMinutes();
-        const [dH, dM] = (popupThemeDayStart || "07:00").split(":").map(Number);
-        const [nH, nM] = (popupThemeNightStart || "19:00").split(":").map(Number);
-        const dayStart = (dH || 7) * 60 + (dM || 0);
-        const nightStart = (nH || 19) * 60 + (nM || 0);
-        let isDay = false;
-        if (dayStart < nightStart) {
-          isDay = curMins >= dayStart && curMins < nightStart;
-        } else {
-          isDay = curMins >= dayStart || curMins < nightStart;
-        }
-        return isDay ? popupThemeDay || "classic" : popupThemeNight || "night";
-      }
-      if (popupThemeMode === "follow_system") {
-        const isDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
-        return isDark ? popupThemeNight || "night" : popupThemeDay || "classic";
-      }
+      let pageDark = false;
       if (popupThemeMode === "follow_page") {
         const el = targetElement || (currentRange && currentRange.startContainer ? currentRange.startContainer.nodeType === Node.TEXT_NODE ? currentRange.startContainer.parentElement : currentRange.startContainer : document.body);
-        const isDark = isElementOnDarkBackground(el);
-        return isDark ? popupThemeNight || "night" : popupThemeDay || "classic";
+        pageDark = isElementOnDarkBackground(el);
       }
-      return popupTheme || "classic";
+      const systemDark = popupThemeMode === "follow_system" && !!(window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches);
+      return {
+        edition: resolveEdition(popupTheme),
+        surface: resolveSurface({
+          mode: popupThemeMode,
+          surface: popupSurface,
+          dayStart: popupThemeDayStart,
+          nightStart: popupThemeNightStart,
+          systemDark,
+          pageDark
+        })
+      };
     }
-    function applyPopupTheme(themeName = null, targetElement = null) {
+    function applyHighlightEditionColor(edition) {
+      try {
+        let el = document.getElementById("jyutping-hl-edition");
+        if (!el) {
+          el = document.createElement("style");
+          el.id = "jyutping-hl-edition";
+          (document.head || document.documentElement).appendChild(el);
+        }
+        const light = paperPalette(edition, "light").highlightUnderline;
+        const dark = paperPalette(edition, "dark").highlightUnderline;
+        el.textContent = `::highlight(jyutping-highlight-yellow), .jyutping-highlight.hl-yellow { text-decoration-color: ${light} !important; }
+::highlight(jyutping-highlight-yellow-dark), .jyutping-highlight.hl-yellow.hl-on-dark { text-decoration-color: ${dark} !important; }`;
+      } catch (e) {
+      }
+    }
+    function applyPopupTheme(_legacyThemeName = null, targetElement = null) {
       if (!popup) return;
-      const activeThemeName = themeName || resolveEffectivePopupTheme(targetElement);
-      const theme = POPUP_THEMES[activeThemeName] || POPUP_THEMES.classic;
-      for (const [prop, value] of Object.entries(theme.vars)) {
-        popup.style.setProperty(prop, value);
-        if (translatePopup) translatePopup.style.setProperty(prop, value);
+      const { edition, surface } = resolveEffectivePopupTheme(targetElement);
+      const vars = buildThemeVars(edition, surface);
+      let clothUrl = "";
+      let paperUrl = "";
+      try {
+        clothUrl = `url("${chrome.runtime.getURL(clothAssetPath(edition.id, surface))}")`;
+        paperUrl = `url("${chrome.runtime.getURL(paperAssetPath(surface))}")`;
+      } catch (e) {
       }
-      popup.classList.remove("popup-theme-glass");
-      if (translatePopup) translatePopup.classList.remove("popup-theme-glass");
-      if (activeThemeName === "glass") {
-        popup.classList.add("popup-theme-glass");
-        if (translatePopup) translatePopup.classList.add("popup-theme-glass");
+      for (const el of [popup, translatePopup]) {
+        if (!el) continue;
+        for (const [prop, value] of Object.entries(vars)) el.style.setProperty(prop, value);
+        if (clothUrl) el.style.setProperty("--jy-bookcloth-img", clothUrl);
+        if (paperUrl) el.style.setProperty("--jy-paper-img", paperUrl);
+        el.classList.add("popup-theme-bookcloth");
+        el.classList.toggle("jy-surface-dark", surface === "dark");
+        el.dataset.edition = edition.id;
       }
+      applyHighlightEditionColor(edition);
       if (customZhFont) {
         popup.style.setProperty("--popup-font-zh", customZhFont);
         if (translatePopup) translatePopup.style.setProperty("--popup-font-zh", customZhFont);
@@ -1426,8 +2118,18 @@
       .jyutping-highlight {
         font-size: inherit !important;
       }
+      /* 預設高亮：柔和暖色底 + 細墨紅下劃線（取代刺眼的螢光黃色塊）；深色網頁改用亮暖色版本 */
       ::highlight(jyutping-highlight-yellow), .jyutping-highlight.hl-yellow, .jyutping-highlight:not([class*="hl-"]) {
-        background-color: rgba(255, 220, 80, 0.45) !important;
+        background-color: rgba(222, 170, 80, 0.20) !important;
+        text-decoration: underline solid rgba(138, 28, 28, 0.55) !important;
+        text-decoration-thickness: 1.5px !important;
+        text-underline-offset: 3px !important;
+      }
+      ::highlight(jyutping-highlight-yellow-dark), .jyutping-highlight.hl-yellow.hl-on-dark {
+        background-color: rgba(255, 205, 140, 0.16) !important;
+        text-decoration: underline solid rgba(255, 180, 150, 0.75) !important;
+        text-decoration-thickness: 1.5px !important;
+        text-underline-offset: 3px !important;
       }
       ::highlight(jyutping-highlight-blue), .jyutping-highlight.hl-blue {
         background-color: rgba(96, 165, 250, 0.35) !important;
@@ -1696,9 +2398,9 @@
         isMouseOverPopup = true;
         cancelScheduledHide();
       });
-      translatePopup.addEventListener("mouseleave", () => {
+      translatePopup.addEventListener("mouseleave", (e) => {
+        if (isGhostLeave({ x: e.clientX, y: e.clientY }, translatePopup.getBoundingClientRect())) return;
         isMouseOverPopup = false;
-        if (Date.now() - lastPopupShowTime < 400) return;
         scheduleHidePopup();
       });
       translatePopup.addEventListener("dblclick", (e) => {
@@ -1895,7 +2597,6 @@
     let currentSentenceTranslationText = "";
     function showTranslatePopup(originalText, translations, loading) {
       cancelScheduledHide();
-      lastPopupShowTime = Date.now();
       if (originalText !== null && typeof originalText !== "undefined") {
         currentSentenceTranslationText = originalText;
         activeQAContext.word = "";
@@ -2089,7 +2790,7 @@
         inner.style.setProperty("min-width", "0", "important");
         inner.style.setProperty("box-sizing", "border-box", "important");
       }
-      if (typeof popupTheme !== "undefined") applyPopupTheme(popupTheme);
+      applyPopupTheme();
       let posRect = null;
       const selection = window.getSelection();
       if (selection.rangeCount > 0) {
@@ -2281,7 +2982,7 @@
         inner.style.setProperty("min-width", "0", "important");
         inner.style.setProperty("box-sizing", "border-box", "important");
       }
-      if (typeof popupTheme !== "undefined") applyPopupTheme(popupTheme);
+      applyPopupTheme();
       let posRect = targetRect;
       if (!posRect) {
         const selection = window.getSelection();
@@ -2312,7 +3013,7 @@
           simplified: entry ? entry.simplified : word,
           jyutping: reading ? reading.jyutping : entry ? entry.jyutping : "",
           yale: reading ? reading.yale || jyutpingToYale(reading.jyutping) : entry ? jyutpingToYale(entry.jyutping) : "",
-          english: reading ? reading.english || [] : entry ? entry.english || [] : [],
+          english: reading ? reading.english || [] : entry ? localizeLegacyForDisplay(entry).english || [] : [],
           sourceUrl: window.location.href,
           sourceTitle: document.title,
           entry_id: entry && entry.entries && entry.entries[0] ? entry.entries[0].id : null
@@ -2347,6 +3048,11 @@
       if (existingPopup) {
         existingPopup.remove();
       }
+      if (popupResizeObserver) {
+        popupResizeObserver.disconnect();
+        popupResizeObserver = null;
+      }
+      popupAnchor = null;
       popup = document.createElement("div");
       popup.id = "cantonese-popup-dict";
       popup.style.display = "none";
@@ -2505,7 +3211,7 @@
           e.stopPropagation();
         }
         reportForm.style.display = "none";
-        popupContainer.style.display = "block";
+        popupContainer.style.display = "";
         actionsWrapper.style.display = "flex";
       };
       popup.querySelector(".report-cancel-btn").addEventListener("click", closeReportForm);
@@ -2566,17 +3272,22 @@ ${userDesc || "未提供具體描述"}`;
       popup.addEventListener("mouseenter", () => {
         isMouseOverPopup = true;
         justNavigated = false;
-        endExpandGrace();
-        cancelScheduledHide();
+        popupShrinkHold = null;
+        popupLifecycle.notePointerInsidePopup();
       });
-      popup.addEventListener("mouseleave", () => {
+      popup.addEventListener("mousemove", () => {
+        if (!popupLifecycle.isAwaitingExpandEntry()) return;
+        isMouseOverPopup = true;
+        popupLifecycle.notePointerInsidePopup();
+      });
+      popup.addEventListener("mouseleave", (e) => {
+        const pointer = { x: e.clientX, y: e.clientY };
+        if (isGhostLeave(pointer, popup.getBoundingClientRect())) return;
         isMouseOverPopup = false;
-        if (Date.now() - lastPopupShowTime < 400) return;
-        if (Date.now() - lastTabSwitchTime < 1e3) return;
-        if (justNavigated) {
-          return;
-        }
-        scheduleHidePopup();
+        recordPointer(e.clientX, e.clientY);
+        if (isShrinkHoldKeeping()) return;
+        if (justNavigated) return;
+        requestHoverDismiss();
       });
       popup.addEventListener("mousedown", (e) => {
         if (e.target.closest(".popup-qa-container")) {
@@ -2592,29 +3303,81 @@ ${userDesc || "未提供具體描述"}`;
         e.stopPropagation();
       });
       popup.addEventListener("dblclick", (e) => {
-        if (e.target.closest("textarea") || e.target.closest("input") || e.target.closest("button") || e.target.closest(".see-also-link")) {
-          return;
-        }
+        if (!shouldOpenQaOnDblclick(e.target)) return;
         e.stopPropagation();
         showPopupQA(popup);
       });
     }
     let dictionaryLoadPromise = null;
+    let dictionaryRetryAfter = 0;
     function loadDictionary() {
-      if (!dictionaryLoadPromise) {
+      ensureZhTranslationsLoaded();
+      if (!dictionaryLoadPromise && Date.now() >= dictionaryRetryAfter) {
         dictionaryLoadPromise = (async () => {
           try {
             const manifest = chrome.runtime.getManifest();
             const url = chrome.runtime.getURL("dictionary.json") + "?v=" + manifest.version;
             const response = await fetch(url, { cache: "no-cache" });
+            if (!response.ok) throw new Error("HTTP " + response.status);
             dictionary = await response.json();
             console.log("粵語詞典已載入，詞條數：", Object.keys(dictionary).length);
           } catch (error) {
             console.warn("載入詞典失敗：", error.message || error);
+            dictionaryRetryAfter = Date.now() + 2e3;
+            dictionaryLoadPromise = null;
           }
         })();
       }
-      return dictionaryLoadPromise;
+      return dictionaryLoadPromise || Promise.resolve();
+    }
+    let defTranslationLangSetting;
+    let zhScriptSetting = "auto";
+    function needZhSimplified() {
+      return resolveZhSimplified(zhScriptSetting, currentLang);
+    }
+    const zhTranslations = createZhTranslationLoader({ getUrl: (file) => chrome.runtime.getURL(file) });
+    function isZhDefMode() {
+      return resolveDefTranslationLang(defTranslationLangSetting, currentLang) === "zh";
+    }
+    function ensureZhTranslationsLoaded() {
+      if (!isZhDefMode()) return;
+      const needSimp = needZhSimplified();
+      if (zhTranslations.isReady(needSimp)) return;
+      zhTranslations.ensure(needSimp).then(() => {
+        if (isZhDefMode() && popup && popup.style.display !== "none" && popupShowingFull && lastPopupResult && !popup.querySelector(".popup-qa-container")) {
+          showPopup(lastPopupResult, null, true);
+        }
+      }).catch((err) => {
+        console.warn("[ZH] 載入普通話釋義失敗：", err && err.message ? err.message : err);
+      });
+    }
+    function onZhScriptChanged() {
+      if (!isZhDefMode()) return;
+      const needSimp = needZhSimplified();
+      const redraw = () => {
+        if (popup && popup.style.display !== "none" && popupShowingFull && lastPopupResult && !popup.querySelector(".popup-qa-container")) {
+          showPopup(lastPopupResult, null, true);
+        }
+      };
+      if (zhTranslations.isReady(needSimp)) redraw();
+      else zhTranslations.ensure(needSimp).then(redraw).catch((err) => {
+        console.warn("[ZH] 載入普通話字表失敗：", err && err.message ? err.message : err);
+      });
+    }
+    function onDefTranslationPrefChanged() {
+      if (isZhDefMode() && dictionaryLoadPromise) ensureZhTranslationsLoaded();
+    }
+    function localizeEntryForDisplay(entryObj) {
+      if (!isZhDefMode()) return entryObj;
+      const needSimp = needZhSimplified();
+      if (!zhTranslations.isReady(needSimp)) return entryObj;
+      return localizeEntryDefs(entryObj, zhTranslations.getData(), zhTranslations.getConverter(needSimp));
+    }
+    function localizeLegacyForDisplay(dictEntry) {
+      if (!dictEntry || !isZhDefMode()) return dictEntry;
+      const needSimp = needZhSimplified();
+      if (!zhTranslations.isReady(needSimp)) return dictEntry;
+      return localizeLegacyEntry(dictEntry, zhTranslations.getData(), zhTranslations.getConverter(needSimp));
     }
     let toneDisplayStyle = "normal";
     let rubyTextOpacity = "0.85";
@@ -2636,6 +3399,8 @@ ${userDesc || "未提供具體描述"}`;
         "popupThemeMode",
         "popupThemeDay",
         "popupThemeNight",
+        "popupSurface",
+        "popupThemeVersion",
         "popupThemeDayStart",
         "popupThemeNightStart",
         "customZhFont",
@@ -2667,8 +3432,13 @@ ${userDesc || "未提供具體描述"}`;
         "enableAutoTranslateYueDefs",
         "autoTranslateYueDefsTargetLang",
         "autoTranslateYueDefsEngine",
-        "yueDefDisplayMode"
+        "yueDefDisplayMode",
+        "defTranslationLang",
+        "zhScript"
       ], (result) => {
+        defTranslationLangSetting = result.defTranslationLang;
+        zhScriptSetting = normalizeZhScript(result.zhScript);
+        onDefTranslationPrefChanged();
         if (result.enabled !== void 0) isEnabled = result.enabled !== false;
         enableSubwordsFlyout = result.enableSubwordsFlyout !== false;
         yueDefDisplayMode = result.yueDefDisplayMode || "expand";
@@ -2683,12 +3453,7 @@ ${userDesc || "未提供具體描述"}`;
         paragraphTransEngine = result.paragraphTransEngine || "bing";
         paragraphTransDirection = result.paragraphTransDirection || "yue_to_target";
         popupDisplayStyle = result.popupDisplayStyle || "full";
-        popupThemeMode = result.popupThemeMode || "manual";
-        popupTheme = result.popupTheme || "classic";
-        popupThemeDay = result.popupThemeDay || "classic";
-        popupThemeNight = result.popupThemeNight || "night";
-        popupThemeDayStart = result.popupThemeDayStart || "07:00";
-        popupThemeNightStart = result.popupThemeNightStart || "19:00";
+        ({ popupTheme, popupSurface, popupThemeMode, popupThemeDayStart, popupThemeNightStart } = normalizeThemeSettings(result));
         customZhFont = result.customZhFont || "";
         customEnFont = result.customEnFont || "";
         highlightStyle = result.highlightStyle || "yellow";
@@ -2746,8 +3511,20 @@ ${userDesc || "未提供具體描述"}`;
     }
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area === "sync") {
+        if (changes.defTranslationLang) {
+          defTranslationLangSetting = changes.defTranslationLang.newValue;
+          onDefTranslationPrefChanged();
+        }
+        if (changes.zhScript) {
+          const next = normalizeZhScript(changes.zhScript.newValue);
+          if (next !== zhScriptSetting) {
+            zhScriptSetting = next;
+            onZhScriptChanged();
+          }
+        }
         if (changes.enabled !== void 0) {
           isEnabled = changes.enabled.newValue !== false;
+          if (isEnabled) reEnableHover();
         }
         if (changes.popupDisplayStyle) {
           popupDisplayStyle = changes.popupDisplayStyle.newValue || "full";
@@ -2767,29 +3544,11 @@ ${userDesc || "未提供具體描述"}`;
         if (changes.hoverModifier) {
           hoverModifier = changes.hoverModifier.newValue || "none";
         }
-        if (changes.popupThemeMode) {
-          popupThemeMode = changes.popupThemeMode.newValue || "manual";
-          applyPopupTheme();
-        }
-        if (changes.popupTheme) {
-          popupTheme = changes.popupTheme.newValue || "classic";
-          applyPopupTheme();
-        }
-        if (changes.popupThemeDay) {
-          popupThemeDay = changes.popupThemeDay.newValue || "classic";
-          applyPopupTheme();
-        }
-        if (changes.popupThemeNight) {
-          popupThemeNight = changes.popupThemeNight.newValue || "night";
-          applyPopupTheme();
-        }
-        if (changes.popupThemeDayStart) {
-          popupThemeDayStart = changes.popupThemeDayStart.newValue || "07:00";
-          applyPopupTheme();
-        }
-        if (changes.popupThemeNightStart) {
-          popupThemeNightStart = changes.popupThemeNightStart.newValue || "19:00";
-          applyPopupTheme();
+        if (changes.popupTheme || changes.popupThemeMode || changes.popupSurface || changes.popupThemeVersion || changes.popupThemeDayStart || changes.popupThemeNightStart) {
+          chrome.storage.sync.get(["popupTheme", "popupThemeMode", "popupSurface", "popupThemeVersion", "popupThemeDay", "popupThemeNight", "popupThemeDayStart", "popupThemeNightStart"], (res) => {
+            ({ popupTheme, popupSurface, popupThemeMode, popupThemeDayStart, popupThemeNightStart } = normalizeThemeSettings(res || {}));
+            applyPopupTheme();
+          });
         }
         if (changes.customZhFont) {
           customZhFont = changes.customZhFont.newValue || "";
@@ -2854,7 +3613,7 @@ ${userDesc || "未提供具體描述"}`;
           paragraphTransEngine = changes.paragraphTransEngine.newValue || "bing";
         }
         if (changes.uiTheme) {
-          applyPopupTheme(popupTheme);
+          applyPopupTheme();
         }
         if (changes.toneDisplayStyle) {
           toneDisplayStyle = changes.toneDisplayStyle.newValue;
@@ -3444,12 +4203,33 @@ ${userDesc || "未提供具體描述"}`;
       });
     }
     function setupEventListeners() {
-      let lastX = 0, lastY = 0;
-      let isThrottled = false;
       let isSelecting = false;
       document.addEventListener("mousemove", (e) => {
         currentMouseX = e.clientX;
         currentMouseY = e.clientY;
+        recordPointer(e.clientX, e.clientY);
+        {
+          const wasSelecting = isSelecting;
+          const { flags, healed } = healHoverGuards(
+            { isMouseOverPopup, isSelecting, hasUserSelection, justNavigated },
+            {
+              buttons: e.buttons,
+              popupVisible: isElementShown(popup),
+              translateVisible: isElementShown(translatePopup),
+              pointerInPopup: isMouseOverPopup ? isPointerInAnyPopup(e.clientX, e.clientY) : null,
+              selectionEmpty: hasUserSelection ? isBrowserSelectionEmpty() : null
+            }
+          );
+          if (healed.length) {
+            ({ isMouseOverPopup, isSelecting, hasUserSelection, justNavigated } = flags);
+            if (wasSelecting && !isSelecting && !isBrowserSelectionEmpty()) {
+              const t = window.getSelection().toString().trim();
+              hasUserSelection = t.length > 1 && /[\u4e00-\u9fff]/.test(t);
+            }
+          }
+          popupLifecycle.reconcile({ popupVisible: isElementShown(popup) });
+          if (hoverMoveRaf && isStaleFrame(hoverMoveRafAt, performance.now())) cancelHoverFrame();
+        }
         if (!isEnabled || isSelecting) return;
         loadDictionary();
         if (popup && popup.querySelector(".popup-qa-container")) return;
@@ -3478,29 +4258,41 @@ ${userDesc || "未提供具體描述"}`;
         }
         if (isMouseOverPopup) return;
         if (justNavigated) return;
-        if (hasEditableFocus()) {
-          return;
-        }
         const targetElement = document.elementFromPoint(e.clientX, e.clientY);
+        if (isPointerInFocusedEditable(targetElement)) return;
         if (isEditableElement2(targetElement)) {
           return;
         }
-        if (isThrottled) return;
-        if (Math.abs(e.clientX - lastX) < 5 && Math.abs(e.clientY - lastY) < 5) {
-          return;
+        pendingHoverEvent = e;
+        if (!hoverMoveRaf) {
+          hoverMoveRafAt = performance.now();
+          hoverMoveRaf = requestAnimationFrame(() => {
+            hoverMoveRaf = 0;
+            hoverMoveRafAt = 0;
+            const ev = pendingHoverEvent;
+            pendingHoverEvent = null;
+            if (ev && !isMouseOverPopup) handleMouseOver(ev);
+          });
         }
-        lastX = e.clientX;
-        lastY = e.clientY;
-        isThrottled = true;
-        setTimeout(() => {
-          isThrottled = false;
-        }, 50);
-        handleMouseOver(e);
       });
+      const resetHoverOnFocusLoss = () => {
+        ({ isMouseOverPopup, isSelecting, hasUserSelection, justNavigated } = resetHoverGuards());
+        if (!isBrowserSelectionEmpty()) {
+          const t = window.getSelection().toString().trim();
+          hasUserSelection = t.length > 1 && /[\u4e00-\u9fff]/.test(t);
+        }
+        cancelHoverFrame();
+        popupLifecycle.reconcile({ popupVisible: isElementShown(popup) });
+      };
+      window.addEventListener("blur", resetHoverOnFocusLoss);
+      document.addEventListener("visibilitychange", resetHoverOnFocusLoss);
+      resetHoverGuardsHook = resetHoverOnFocusLoss;
       document.addEventListener("mouseleave", () => {
         if (!canAutoHide()) return;
         if (hasEditableFocus()) {
           if (popup) popup.style.display = "none";
+          popupLifecycle.notifyHidden();
+          isMouseOverPopup = false;
           return;
         }
         hidePopup();
@@ -3698,6 +4490,10 @@ ${userDesc || "未提供具體描述"}`;
             }, 650);
           }
           const onDragMove = (moveEvt) => {
+            if (typeof moveEvt.buttons === "number" && moveEvt.buttons === 0) {
+              document.removeEventListener("mousemove", onDragMove);
+              return;
+            }
             const dx = moveEvt.clientX - startX;
             const dy = moveEvt.clientY - startY;
             const distSq = dx * dx + dy * dy;
@@ -3742,9 +4538,11 @@ ${userDesc || "未提供具體描述"}`;
         pendingTranslateWord = null;
         isSelecting = true;
         currentWord = null;
-        endExpandGrace();
+        popupLifecycle.endExpandAwaitingEntry();
         if (hasEditableFocus()) {
           if (popup) popup.style.display = "none";
+          popupLifecycle.notifyHidden();
+          isMouseOverPopup = false;
           return;
         }
         hidePopup();
@@ -3920,8 +4718,6 @@ ${userDesc || "未提供具體描述"}`;
         const keyMap = { "alt": "Alt", "ctrl": "Control", "shift": "Shift", "meta": "Meta" };
         if (!isEditableElement2(e.target) && e.key === keyMap[hoverModifier] && currentMouseX !== 0 && currentMouseY !== 0) {
           console.log("[Debug] Trigger key pressed! Key:", e.key, "mouseX:", currentMouseX, "mouseY:", currentMouseY);
-          lastX = currentMouseX;
-          lastY = currentMouseY;
           handleMouseOver({
             clientX: currentMouseX,
             clientY: currentMouseY,
@@ -4003,7 +4799,11 @@ ${userDesc || "未提供具體描述"}`;
         return;
       }
       if (!e.isTriggerKey && isMouseOverPopup) return;
-      if (!e.isTriggerKey && isInExpandGrace()) return;
+      if (!e.isTriggerKey && isShrinkHoldKeeping()) {
+        cancelScheduledHide();
+        return;
+      }
+      if (popupLifecycle.shouldIgnoreHover(e)) return;
       const modifierPressed = popupDisplayStyle === "compact" || hoverModifier === "none" || hoverModifier === "alt" && e.altKey || hoverModifier === "ctrl" && e.ctrlKey || hoverModifier === "shift" && e.shiftKey || hoverModifier === "meta" && e.metaKey;
       const clientX = e.clientX;
       const clientY = e.clientY;
@@ -4095,7 +4895,7 @@ ${userDesc || "未提供具體描述"}`;
         maybeScheduleHide();
         return;
       }
-      const offset = getAccurateOffset(textNode, clientX, clientY);
+      const offset = getAccurateOffset(textNode, clientX, clientY, range.startOffset);
       if (offset === -1) {
         maybeScheduleHide();
         return;
@@ -4127,7 +4927,7 @@ ${userDesc || "未提供具體描述"}`;
           }
         }
         const freshTextNode = range.startContainer;
-        const freshOffset = getAccurateOffset(freshTextNode, clientX, clientY);
+        const freshOffset = getAccurateOffset(freshTextNode, clientX, clientY, range.startOffset);
         if (freshOffset === -1) {
           maybeScheduleHide();
           return;
@@ -4382,17 +5182,17 @@ ${userDesc || "未提供具體描述"}`;
         expandBtn.className = "compact-expand-btn";
         let iconUrl = "";
         try {
-          iconUrl = chrome.runtime.getURL("icon_favicon.svg");
+          iconUrl = chrome.runtime.getURL("assets/logo-flower-badge.svg");
         } catch (e) {
           console.warn("[Content] Failed to get URL, extension might be reloaded.", e);
         }
-        expandBtn.innerHTML = `<img src="${iconUrl}" style="width: 14px; height: 14px; filter: grayscale(100%); transition: filter 0.15s ease; vertical-align: middle; display: block; pointer-events: none;" />`;
+        expandBtn.innerHTML = `<img src="${iconUrl}" alt="" draggable="false" style="width: 16px; height: 16px; max-width: none; margin: 0; padding: 0; border: 0; vertical-align: middle; display: block; pointer-events: none;" />`;
         expandBtn.title = "Show full dictionary";
         expandBtn.addEventListener("mousedown", (e) => {
           if (e.button !== 0) return;
           e.stopPropagation();
           e.preventDefault();
-          beginExpandGrace();
+          popupLifecycle.beginExpandAwaitingEntry();
           showPopup(result, rect, true);
         });
         const compactPron = popupMain.querySelector(".compact-pronunciation");
@@ -4427,6 +5227,7 @@ ${userDesc || "未提供具體描述"}`;
           top = rect.bottom + GAP + ARROW_HEIGHT;
           arrowDirection = "up";
         }
+        setPopupAnchor(rect, { word: result.word, mode: "compact", side: arrowDirection === "down" ? "above" : "below" });
         popup.style.position = "absolute";
         popup.style.left = left + window.scrollX + "px";
         popup.style.top = top + window.scrollY + "px";
@@ -4750,10 +5551,11 @@ ${userDesc || "未提供具體描述"}`;
           e.stopPropagation();
           const word = link.dataset.word;
           if (dictionary && dictionary[word]) {
+            beginPopupShrinkHold();
             isMouseOverPopup = true;
             justNavigated = true;
             currentWord = word;
-            showPopup({ word, entry: dictionary[word], length: word.length }, null);
+            showPopup({ word, entry: dictionary[word], length: word.length }, null, true);
             isMouseOverPopup = true;
           }
         };
@@ -4768,7 +5570,7 @@ ${userDesc || "未提供具體描述"}`;
       const cacheKey = `${engine}_${targetLang}_${text}`;
       const cached = yueDefTranslationCache.get(cacheKey);
       const langLabel = getTargetLangLabel(targetLang);
-      const yueIconSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>`;
+      const yueIconSvg = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"></circle><path d="M1.75 8h12.5"></path><ellipse cx="8" cy="8" rx="2.6" ry="6.25"></ellipse></svg>`;
       const toggleIconSvg = `<svg class="trans-toggle-icon" viewBox="0 0 24 24" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"></polyline><polyline points="23 20 23 14 17 14"></polyline><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"></path></svg>`;
       if (mode === "replace") {
         const textSpan = defItemEl.querySelector(".def-content-text");
@@ -4856,7 +5658,6 @@ ${userDesc || "未提供具體描述"}`;
     function showPopup(result, rect, forceFull = false) {
       console.log("[Debug] showPopup called. word:", result.word, "rect:", rect, "forceFull:", forceFull);
       cancelScheduledHide();
-      lastPopupShowTime = Date.now();
       if (activePopupRubyElement) {
         activePopupRubyElement.classList.remove("jyutping-popup-active");
         activePopupRubyElement = null;
@@ -4886,11 +5687,18 @@ ${userDesc || "未提供具體描述"}`;
       if (pronunciation && toneStyle === "superscript" && displayMode !== "yale") {
         pronunciation = convertToSuperscriptTone(pronunciation);
       }
-      if (popupDisplayStyle === "ruby" && !forceFull) {
+      const renderMode = resolvePopupRenderMode({
+        displayStyle: popupDisplayStyle,
+        forceFull,
+        inPlaceNavigation: rect == null,
+        showingFull: popupShowingFull && !!popup && popup.style.display !== "none"
+      });
+      popupShowingFull = renderMode === "full";
+      if (renderMode === "ruby") {
         showRubyFloatingPopup(result, entry, pronunciation, rect);
         return;
       }
-      if (popupDisplayStyle === "compact" && !forceFull) {
+      if (renderMode === "compact") {
         showCompactPopup(result, entry, pronunciation, rect);
         return;
       }
@@ -4899,7 +5707,8 @@ ${userDesc || "未提供具體描述"}`;
         parentElem = currentRange.startContainer.nodeType === Node.TEXT_NODE ? currentRange.startContainer.parentElement : currentRange.startContainer;
       }
       applyPopupTheme(null, parentElem);
-      const posEntries = entry.entries && Array.isArray(entry.entries) && entry.entries.length > 0 ? entry.entries : [
+      if (isZhDefMode()) ensureZhTranslationsLoaded();
+      const rawPosEntries = entry.entries && Array.isArray(entry.entries) && entry.entries.length > 0 ? entry.entries : [
         {
           id: 0,
           pos: "",
@@ -4916,6 +5725,7 @@ ${userDesc || "未提供具體描述"}`;
           }))
         }
       ];
+      const posEntries = rawPosEntries.map(localizeEntryForDisplay);
       let currentActiveEntryIndex = 0;
       let currentEntryObj = posEntries[0];
       function updateActiveContext(curEntry) {
@@ -4966,6 +5776,7 @@ ${userDesc || "未提供具體描述"}`;
         </div>
       `;
       }
+      const EXAMPLE_CHEVRON_HTML = `<span class="example-arrow-icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"></path></svg></span>`;
       function generateDefinitionHtml(entryObj) {
         if (!entryObj || !entryObj.defs || entryObj.defs.length === 0) return "";
         const badgeTitle = pt("badgeClickToTranslate") || "點擊翻譯此釋義";
@@ -4980,17 +5791,17 @@ ${userDesc || "未提供具體描述"}`;
             const cleanTranslateText = rawText.replace(/<[^>]+>/g, "").trim();
             innerHtml = `
             <div class="def-main-row">
-              <span class="badge-yue" data-text="${cleanTranslateText.replace(/"/g, "&quot;")}" data-orig-html="${rawText.replace(/"/g, "&quot;")}" title="${badgeTitle}" role="button">粵<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg></span>
+              <span class="badge-yue" data-text="${cleanTranslateText.replace(/"/g, "&quot;")}" data-orig-html="${rawText.replace(/"/g, "&quot;")}"${d.zh ? ' data-offline-zh="1"' : ""} title="${badgeTitle}" role="button">粵<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"></circle><path d="M1.75 8h12.5"></path><ellipse cx="8" cy="8" rx="2.6" ry="6.25"></ellipse></svg></span>
               <span class="def-content-text">${rawText}</span>
-              ${hasExamples ? '<span class="example-arrow-icon"> ▷</span>' : ""}
+              ${hasExamples ? EXAMPLE_CHEVRON_HTML : ""}
             </div>
-            ${d.eng ? `<div class="def-eng-row">${d.eng}</div>` : ""}
+            ${d.eng ? `<div class="def-eng-row${d.zh ? " def-zh-row" : ""}">${d.eng}</div>` : ""}
           `;
           } else if (d.eng) {
             innerHtml = `
             <div class="def-main-row">
               <span class="def-content-text">${d.eng}</span>
-              ${hasExamples ? '<span class="example-arrow-icon"> ▷</span>' : ""}
+              ${hasExamples ? EXAMPLE_CHEVRON_HTML : ""}
             </div>
           `;
           }
@@ -5017,7 +5828,7 @@ ${userDesc || "未提供具體描述"}`;
       const hasSubwords = enableSubwordsFlyout && currentSubwordCandidates && currentSubwordCandidates.length > 1;
       let html = `
       <div class="word-section ${hasSubwords ? "has-subwords" : ""}">
-        <span class="word-text">${entry.traditional}${hasSubwords ? `<span class="word-subwords-hint" title="${pt("hoverSubwords") || "懸停查看相關詞與單字"}">◂</span>` : ""}</span>
+        <span class="word-text"${hasSubwords ? ` title="${pt("hoverSubwords") || "懸停查看相關詞與單字"}"` : ""}>${entry.traditional}</span>
         ${entry.simplified !== entry.traditional ? `<span class="word-simplified">${entry.simplified}</span>` : ""}
       </div>
       ${generatePronunciationHtml(currentEntryObj)}
@@ -5075,6 +5886,7 @@ ${userDesc || "未提供具體描述"}`;
       const reportForm = popup.querySelector(".popup-report-form");
       if (reportForm) reportForm.style.display = "none";
       popupMain.innerHTML = html;
+      wrapPopupMainBody(popupMain);
       function bindPronunciationEvents(container, curEntry) {
         container.querySelectorAll(".reading-speaker-btn").forEach((btn) => {
           btn.addEventListener("click", (e) => {
@@ -5099,6 +5911,7 @@ ${userDesc || "未提供具體描述"}`;
         });
         if (enableAutoTranslateYueDefs) {
           container.querySelectorAll(".badge-yue").forEach((badge) => {
+            if (badge.dataset.offlineZh === "1") return;
             const defItem = badge.closest(".def-item");
             if (defItem) translateBadgeElement(badge, defItem);
           });
@@ -5107,10 +5920,11 @@ ${userDesc || "未提供具體描述"}`;
           el.addEventListener("click", (e) => {
             e.stopPropagation();
             if (el.classList.contains("active")) {
+              beginPopupShrinkHold();
+              holdPopupHeight();
               el.classList.remove("active");
               popupExamples.style.display = "none";
-              popup.classList.remove("expanded-mode");
-              popup.style.width = "320px";
+              setExamplesExpanded(popup, false);
               adjustPopupPosition();
               return;
             }
@@ -5121,8 +5935,7 @@ ${userDesc || "未提供具體描述"}`;
             if (examples && examples.length > 0) {
               renderExamples(examples);
               popupExamples.style.display = "block";
-              popup.classList.add("expanded-mode");
-              popup.style.width = "640px";
+              setExamplesExpanded(popup, true);
               adjustPopupPosition();
             }
           });
@@ -5133,10 +5946,11 @@ ${userDesc || "未提供具體描述"}`;
             e.stopPropagation();
             const word = link.dataset.word;
             if (dictionary[word]) {
+              beginPopupShrinkHold();
               isMouseOverPopup = true;
               justNavigated = true;
               currentWord = word;
-              showPopup({ word, entry: dictionary[word], length: word.length }, null);
+              showPopup({ word, entry: dictionary[word], length: word.length }, null, true);
               isMouseOverPopup = true;
             }
           });
@@ -5147,8 +5961,9 @@ ${userDesc || "未提供具體描述"}`;
           pill.addEventListener("click", (e) => {
             e.stopPropagation();
             const idx = parseInt(pill.dataset.entryIndex, 10);
-            lastTabSwitchTime = Date.now();
             isMouseOverPopup = true;
+            beginPopupShrinkHold();
+            holdPopupHeight();
             currentActiveEntryIndex = idx;
             const targetEntry = posEntries[idx];
             updateActiveContext(targetEntry);
@@ -5156,9 +5971,7 @@ ${userDesc || "未提供具體描述"}`;
               popupExamples.style.display = "none";
               popupExamples.innerHTML = "";
             }
-            popup.classList.remove("expanded-mode");
-            popup.style.width = "320px";
-            popup.style.minHeight = "";
+            setExamplesExpanded(popup, false);
             container.querySelectorAll(".pos-tab-pill").forEach((p) => p.classList.remove("active"));
             pill.classList.add("active");
             const oldPrSec = popupMain.querySelector(".pronunciation-section");
@@ -5181,13 +5994,7 @@ ${userDesc || "未提供具體描述"}`;
                 bindDefinitionEvents(newDefSec, targetEntry);
               }
             }
-            const targetRect = rect || lastPopupRect;
-            if (targetRect && popupArrow && popupArrow.classList.contains("popup-arrow-down")) {
-              const ARROW_HEIGHT = 8;
-              const GAP = 2;
-              const newHeight = popup.offsetHeight;
-              popup.style.top = targetRect.top - newHeight - GAP - ARROW_HEIGHT + window.scrollY + "px";
-            }
+            positionFullPopup();
             const firstPr = targetEntry.pronunciations?.[0];
             if (firstPr && firstPr.jyutping) {
               const firstBtn = popupMain.querySelector(".reading-speaker-btn");
@@ -5240,10 +6047,11 @@ ${userDesc || "未提供具體描述"}`;
               e.stopPropagation();
               const targetWord = item.dataset.word;
               if (dictionary[targetWord] && targetWord !== currentWord) {
+                beginPopupShrinkHold();
                 isMouseOverPopup = true;
                 justNavigated = true;
                 currentWord = targetWord;
-                showPopup({ word: targetWord, entry: dictionary[targetWord], length: targetWord.length }, null);
+                showPopup({ word: targetWord, entry: dictionary[targetWord], length: targetWord.length }, null, true);
                 isMouseOverPopup = true;
                 if (popupSubwordsFlyout) {
                   popupSubwordsFlyout.querySelectorAll(".subword-item").forEach((el) => {
@@ -5259,8 +6067,15 @@ ${userDesc || "未提供具體描述"}`;
             });
           });
           if (wordSection) {
-            wordSection.addEventListener("mouseenter", () => {
+            const headwordText = wordSection.querySelector(".word-text") || wordSection;
+            headwordText.addEventListener("mouseenter", () => {
               cancelHideFlyout();
+              if (popupSubwordsFlyout.style.display === "block") return;
+              clearTimeout(flyoutDwellTimeout);
+              flyoutDwellTimeout = setTimeout(openSubwordsFlyout, FLYOUT_DWELL_MS);
+            });
+            const openSubwordsFlyout = () => {
+              flyoutDwellTimeout = null;
               popupSubwordsFlyout.style.display = "block";
               popupSubwordsFlyout.classList.remove("flyout-right");
               const flyoutWidth = popupSubwordsFlyout.offsetWidth || 80;
@@ -5274,19 +6089,18 @@ ${userDesc || "未提供具體描述"}`;
                 const newClientLeft = Math.min(popupRect.left + shiftX, maxAllowedLeft);
                 if (newClientLeft >= requiredLeftSpace) {
                   popup.style.left = newClientLeft + window.scrollX + "px";
-                  const targetRect = rect || lastPopupRect;
-                  if (popupArrow && targetRect) {
-                    const highlightCenterX = targetRect.left + targetRect.width / 2;
-                    let arrowCenter = highlightCenterX - newClientLeft;
-                    arrowCenter = Math.max(16, Math.min(arrowCenter, popupWidth - 16));
-                    popupArrow.style.left = arrowCenter + "px";
+                  if (popupAnchor) {
+                    popupAnchor.minLeft = newClientLeft;
+                    positionFullPopup();
                   }
                 } else if (newClientLeft < 60) {
                   popupSubwordsFlyout.classList.add("flyout-right");
                 }
               }
-            });
-            wordSection.addEventListener("mouseleave", () => {
+            };
+            headwordText.addEventListener("mouseleave", () => {
+              clearTimeout(flyoutDwellTimeout);
+              flyoutDwellTimeout = null;
               scheduleHideFlyout();
             });
           }
@@ -5307,61 +6121,38 @@ ${userDesc || "未提供具體描述"}`;
           e.stopPropagation();
           const word = link.dataset.word;
           if (dictionary[word]) {
+            beginPopupShrinkHold();
             isMouseOverPopup = true;
             justNavigated = true;
             currentWord = word;
-            showPopup({ word, entry: dictionary[word], length: word.length }, null);
+            showPopup({ word, entry: dictionary[word], length: word.length }, null, true);
             isMouseOverPopup = true;
           }
         });
       });
+      let estimatedFlyoutWidth = 75;
+      if (hasSubwords && currentSubwordCandidates) {
+        const maxLen = Math.max(...currentSubwordCandidates.map((w) => w.length), 2);
+        estimatedFlyoutWidth = Math.max(80, maxLen * 16 + 36);
+      }
+      const minLeftMargin = hasSubwords ? estimatedFlyoutWidth + 16 : void 0;
+      ensurePopupResizeObserver();
+      if (rect || !popupAnchor || popupAnchor.word !== result.word || popup.dataset.heldWord !== result.word) releasePopupHeightHold();
+      popup.dataset.heldWord = result.word;
       if (rect) {
+        const expandingFromCompact = !!popupAnchor && popupAnchor.mode === "compact" && popupAnchor.word === result.word;
+        const preferredSide = expandingFromCompact ? popupAnchor.side : "below";
+        setPopupAnchor(rect, { word: result.word, mode: "full", side: preferredSide, showArrow: true, minLeft: minLeftMargin });
         popup.style.visibility = "hidden";
         popup.style.display = "block";
-        const popupWidth = popup.offsetWidth || (popup.classList.contains("expanded-mode") ? 640 : 320);
-        const popupHeight = popup.offsetHeight || 150;
-        const viewportWidth = window.innerWidth;
-        const viewportHeight = window.innerHeight;
-        let left, top;
-        let arrowDirection = "up";
-        const ARROW_HEIGHT = 8;
-        const GAP = 2;
-        const highlightCenterX = rect.left + rect.width / 2;
-        left = highlightCenterX - popupWidth / 2;
-        let estimatedFlyoutWidth = 75;
-        if (hasSubwords && currentSubwordCandidates) {
-          const maxLen = Math.max(...currentSubwordCandidates.map((w) => w.length), 2);
-          estimatedFlyoutWidth = Math.max(80, maxLen * 16 + 36);
-        }
-        const minLeftMargin = hasSubwords ? estimatedFlyoutWidth + 16 : 5;
-        if (left < minLeftMargin) {
-          left = minLeftMargin;
-        }
-        if (left + popupWidth > viewportWidth - 5) {
-          left = viewportWidth - popupWidth - 5;
-        }
-        if (rect.bottom + GAP + ARROW_HEIGHT + popupHeight <= viewportHeight) {
-          top = rect.bottom + GAP + ARROW_HEIGHT;
-          arrowDirection = "up";
-        } else {
-          top = rect.top - popupHeight - GAP - ARROW_HEIGHT;
-          arrowDirection = "down";
-          if (top < 5) {
-            top = 5;
-            arrowDirection = "up";
-          }
-        }
-        popup.style.position = "absolute";
-        popup.style.left = left + window.scrollX + "px";
-        popup.style.top = top + window.scrollY + "px";
-        if (popupArrow) {
-          popupArrow.className = "popup-arrow popup-arrow-" + arrowDirection;
-          const highlightCenterX2 = rect.left + rect.width / 2;
-          let arrowCenter = highlightCenterX2 - left;
-          arrowCenter = Math.max(16, Math.min(arrowCenter, popupWidth - 16));
-          popupArrow.style.left = arrowCenter + "px";
-        }
+        positionFullPopup({ preferredSide });
         popup.style.visibility = "visible";
+      } else if (popupAnchor) {
+        popupAnchor.mode = "full";
+        popupAnchor.minLeft = minLeftMargin;
+        popupAnchor.showArrow = popupAnchor.word === result.word;
+        popup.style.display = "block";
+        positionFullPopup();
       } else {
         popup.style.display = "block";
         if (popupArrow) popupArrow.className = "popup-arrow popup-arrow-hidden";
@@ -5401,41 +6192,154 @@ ${userDesc || "未提供具體描述"}`;
         });
       });
     }
-    function adjustPopupPosition() {
-      const rect = popup.getBoundingClientRect();
-      const viewportWidth = window.innerWidth;
-      const targetWidth = 640;
-      if (rect.left + targetWidth > viewportWidth) {
-        let newLeft = viewportWidth - targetWidth - 10;
-        if (newLeft < 5) newLeft = 5;
-        popup.style.left = newLeft + "px";
+    function wrapPopupMainBody(popupMain) {
+      if (!popupMain || popupMain.querySelector(":scope > .popup-main-body")) return;
+      const body = document.createElement("div");
+      body.className = "popup-main-body";
+      for (const child of Array.from(popupMain.childNodes)) {
+        if (child.nodeType === 1 && child.classList.contains("word-section")) continue;
+        body.appendChild(child);
       }
+      popupMain.appendChild(body);
+    }
+    function setPopupAnchor(rect, fields) {
+      popupAnchor = {
+        top: rect.top + window.scrollY,
+        bottom: rect.bottom + window.scrollY,
+        left: rect.left + window.scrollX,
+        width: rect.width,
+        side: "below",
+        showArrow: true,
+        minLeft: void 0,
+        ...fields
+      };
+      return popupAnchor;
+    }
+    function getAnchorViewportRect(anchor) {
+      const top = anchor.top - window.scrollY;
+      const left = anchor.left - window.scrollX;
+      return { top, bottom: anchor.bottom - window.scrollY, left, right: left + anchor.width, width: anchor.width, height: anchor.bottom - anchor.top };
+    }
+    function isFullPopupVisible() {
+      return !!popup && popupShowingFull && popup.style.display !== "none" && !popup.classList.contains("compact-mode") && !popup.classList.contains("popup-ruby-mode");
+    }
+    function measureFullPopupNaturalHeight() {
+      const inner = popup.querySelector(".popup-inner");
+      if (!inner) return popup.offsetHeight;
+      const container = inner.querySelector(".popup-container");
+      if (!container || getComputedStyle(container).display === "none") {
+        return inner.scrollHeight + (inner.offsetHeight - inner.clientHeight);
+      }
+      let columns = 0;
+      for (const col of container.children) {
+        if (getComputedStyle(col).display === "none") continue;
+        const scroller = col.querySelector(":scope > .popup-main-body");
+        const natural = scroller ? col.offsetHeight - scroller.clientHeight + scroller.scrollHeight : col.scrollHeight;
+        columns = Math.max(columns, natural);
+      }
+      return inner.offsetHeight - container.offsetHeight + columns;
+    }
+    function positionFullPopup(opts = {}) {
+      if (!popupAnchor || !isFullPopupVisible()) return null;
+      const anchorRect = getAnchorViewportRect(popupAnchor);
+      let popupWidth = parseFloat(popup.style.width) || popup.offsetWidth || 320;
+      const cssMaxWidth = parseFloat(getComputedStyle(popup).maxWidth);
+      if (cssMaxWidth > 0) popupWidth = Math.min(popupWidth, cssMaxWidth);
+      const placement = computeAnchoredPlacement({
+        anchorRect,
+        popupWidth,
+        contentHeight: measureFullPopupNaturalHeight(),
+        viewportWidth: document.documentElement.clientWidth || window.innerWidth,
+        viewportHeight: window.innerHeight,
+        preferredSide: opts.preferredSide || popupAnchor.side,
+        minLeft: popupAnchor.minLeft,
+        showArrow: popupAnchor.showArrow
+      });
+      popupAnchor.side = placement.side;
+      popup.style.setProperty("--jyut-popup-max-height", placement.maxHeight + "px");
+      popup.style.position = "absolute";
+      popup.style.left = placement.left + window.scrollX + "px";
+      popup.style.top = placement.top + window.scrollY + "px";
+      if (popupArrow) {
+        popupArrow.className = "popup-arrow popup-arrow-" + placement.arrow;
+        popupArrow.style.left = placement.arrowLeft + "px";
+        const mainCol = popup.querySelector(".popup-main");
+        const mainWidth = mainCol ? mainCol.offsetWidth : 320;
+        popupArrow.classList.toggle("arrow-over-paper", popup.classList.contains("expanded-mode") && placement.arrowLeft > mainWidth);
+      }
+      updateScrollFades();
+      return placement;
+    }
+    function updateScrollFades() {
+      if (!popup) return;
+      popup.querySelectorAll(".popup-main-body, .popup-examples").forEach((pane) => {
+        const more = pane.scrollHeight - pane.scrollTop - pane.clientHeight > 2;
+        pane.classList.toggle("jy-more-below", more);
+      });
+    }
+    function schedulePopupReposition() {
+      if (popupRepositionRaf) return;
+      popupRepositionRaf = requestAnimationFrame(() => {
+        popupRepositionRaf = 0;
+        positionFullPopup();
+        updateScrollFades();
+      });
+    }
+    function ensurePopupResizeObserver() {
+      if (popupResizeObserver || typeof ResizeObserver === "undefined" || !popup) return;
+      popupResizeObserver = new ResizeObserver(() => {
+        if (isFullPopupVisible()) schedulePopupReposition();
+      });
+      const inner = popup.querySelector(".popup-inner");
+      if (inner) popupResizeObserver.observe(inner);
+      popup.querySelectorAll(".popup-main, .popup-examples").forEach((el) => popupResizeObserver.observe(el));
+      popup.addEventListener("scroll", updateScrollFades, { capture: true, passive: true });
+    }
+    function adjustPopupPosition() {
+      positionFullPopup();
     }
     function cancelScheduledHide() {
-      if (hideTimeout) {
-        clearTimeout(hideTimeout);
-        hideTimeout = null;
-      }
-    }
-    function beginExpandGrace() {
-      expandGraceUntil = performance.now() + EXPAND_GRACE_MS;
-    }
-    function endExpandGrace() {
-      expandGraceUntil = 0;
-    }
-    function isInExpandGrace() {
-      return performance.now() < expandGraceUntil;
+      popupLifecycle.cancelScheduledHide();
     }
     function canAutoHide() {
-      if (isInExpandGrace()) return false;
-      if (popup && popup.querySelector(".popup-qa-container")) return false;
-      if (translatePopup && translatePopup.querySelector(".popup-qa-container")) return false;
-      if (popup && popup.classList.contains("jyutping-popup-pinned")) return false;
-      if (translatePopup && translatePopup.classList.contains("jyutping-popup-pinned")) return false;
-      return true;
+      return popupLifecycle.canAutoHide();
+    }
+    function getCurrentAnchorRect() {
+      try {
+        if (highlightedRubyElement && highlightedRubyElement.isConnected) return highlightedRubyElement.getBoundingClientRect();
+        if (currentRange) {
+          const r = currentRange.getBoundingClientRect();
+          if (r && (r.width > 0 || r.height > 0)) return r;
+        }
+      } catch (e) {
+      }
+      if (popupAnchor) {
+        const a = getAnchorViewportRect(popupAnchor);
+        return { ...a };
+      }
+      return null;
+    }
+    function requestHoverDismiss() {
+      if (justNavigated) return;
+      if (isMouseOverPopup) return;
+      if (isShrinkHoldKeeping()) {
+        cancelScheduledHide();
+        return;
+      }
+      const hasPopup = !!popup && popup.style.display !== "none";
+      const hasHighlight = highlightSpans.length > 0 || !!highlightedRubyElement || !!currentWord;
+      if (!hasPopup && !hasHighlight) return;
+      const decision = decideHoverDismiss({
+        pointer: getPointer(),
+        prevPointer: getPointerApex(),
+        anchorRect: getCurrentAnchorRect(),
+        popupRect: hasPopup ? popup.getBoundingClientRect() : null,
+        options: translatePopup && translatePopup.style.display !== "none" ? { graceMs: 300 } : void 0
+      });
+      popupLifecycle.applyDismissDecision(decision);
     }
     function maybeScheduleHide() {
-      if (!justNavigated) scheduleHidePopup();
+      requestHoverDismiss();
     }
     function scheduleHideIfMouseOutside() {
       if (popup && popup.style.display !== "none" && !isMouseOverPopup) {
@@ -5443,20 +6347,14 @@ ${userDesc || "未提供具體描述"}`;
       }
     }
     function scheduleHidePopup(delay = 150) {
-      cancelScheduledHide();
-      if (!canAutoHide()) return;
-      let actualDelay = delay;
-      if (translatePopup && translatePopup.style.display !== "none") {
-        actualDelay = Math.max(actualDelay, 300);
-      }
-      hideTimeout = setTimeout(() => {
-        if (!isMouseOverPopup) {
-          hidePopup();
-        }
-        hideTimeout = null;
-      }, actualDelay);
+      popupLifecycle.scheduleHide(delay);
     }
     function hidePopup(keepHighlight = false) {
+      popupLifecycle.notifyHidden();
+      popupShowingFull = false;
+      popupAnchor = null;
+      isMouseOverPopup = false;
+      justNavigated = false;
       currentActiveReading = null;
       if (activePopupRubyElement) {
         activePopupRubyElement.classList.remove("jyutping-popup-active");
@@ -5465,6 +6363,8 @@ ${userDesc || "未提供具體描述"}`;
       if (popupSubwordsFlyout) {
         popupSubwordsFlyout.style.display = "none";
       }
+      clearTimeout(flyoutDwellTimeout);
+      flyoutDwellTimeout = null;
       cancelHideFlyout();
       _currentSubwordRoot = "";
       currentSubwordCandidates = [];
@@ -5472,7 +6372,8 @@ ${userDesc || "未提供具體描述"}`;
         popup.classList.remove("jyutping-popup-pinned");
         popup.style.display = "none";
         popup.style.minHeight = "";
-        lastTabSwitchTime = 0;
+        releasePopupHeightHold();
+        popupShrinkHold = null;
         hideRubyFadeMask();
         removeCompactStyles();
         const qaContainer = popup.querySelector(".popup-qa-container");
@@ -5543,7 +6444,8 @@ ${userDesc || "未提供具體描述"}`;
             }
           } else {
             const highlight = new Highlight(range);
-            CSS.highlights.set(`jyutping-highlight-${styleKey}`, highlight);
+            const onDark = styleKey === "yellow" && isElementOnDarkBackground(textNode.parentElement);
+            CSS.highlights.set(`jyutping-highlight-${styleKey}${onDark ? "-dark" : ""}`, highlight);
           }
         } else {
           const wrapper = document.createElement("span");
@@ -5569,6 +6471,7 @@ ${userDesc || "未提供具體描述"}`;
       if (typeof CSS !== "undefined" && CSS.highlights) {
         CSS.highlights.delete("jyutping-highlight");
         CSS.highlights.delete("jyutping-highlight-yellow");
+        CSS.highlights.delete("jyutping-highlight-yellow-dark");
         CSS.highlights.delete("jyutping-highlight-blue");
         CSS.highlights.delete("jyutping-highlight-red");
         CSS.highlights.delete("jyutping-highlight-green");
@@ -5789,9 +6692,15 @@ ${userDesc || "未提供具體描述"}`;
         showToast("粵語翻譯失敗：" + (error || "未知錯誤"));
       }
     }
+    function reEnableHover() {
+      if (typeof resetHoverGuardsHook === "function") resetHoverGuardsHook();
+      popupLifecycle.notifyHidden();
+      loadDictionary();
+    }
     chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       if (request.action === "toggleEnabled") {
         isEnabled = request.enabled;
+        if (isEnabled) reEnableHover();
         if (!isEnabled) {
           hidePopup();
           if (isFullPageRubyActive) removeRubyAnnotations(document.body);
@@ -5822,16 +6731,11 @@ ${userDesc || "未提供具體描述"}`;
           highlightStyle = request.style;
         }
       } else if (request.action === "changePopupTheme") {
-        popupTheme = request.theme;
-        applyPopupTheme(popupTheme);
+        popupTheme = normalizeThemeSettings({ popupTheme: request.theme, popupThemeVersion: 2 }).popupTheme;
+        applyPopupTheme();
       } else if (request.action === "changePopupThemeMode") {
         popupThemeMode = request.mode;
-        applyPopupTheme();
-      } else if (request.action === "changePopupThemeDay") {
-        popupThemeDay = request.theme;
-        applyPopupTheme();
-      } else if (request.action === "changePopupThemeNight") {
-        popupThemeNight = request.theme;
+        if (request.surface) popupSurface = request.surface === "dark" ? "dark" : "light";
         applyPopupTheme();
       } else if (request.action === "changePopupThemeDayStart") {
         popupThemeDayStart = request.val;
@@ -5992,7 +6896,7 @@ ${userDesc || "未提供具體描述"}`;
             simplified: entry ? entry.simplified : text,
             jyutping: reading ? reading.jyutping : entry ? entry.jyutping : "",
             yale: reading ? reading.yale || jyutpingToYale(reading.jyutping) : entry ? jyutpingToYale(entry.jyutping) : "",
-            english: reading ? reading.english || [] : entry ? entry.english || [] : [],
+            english: reading ? reading.english || [] : entry ? localizeLegacyForDisplay(entry).english || [] : [],
             sourceUrl: window.location.href,
             sourceTitle: document.title,
             entry_id: entry && entry.entries && entry.entries[0] ? entry.entries[0].id : null
@@ -6464,21 +7368,15 @@ ${userDesc || "未提供具體描述"}`;
         return;
       }
       if (activePopup.id === "cantonese-popup-dict" && activePopup.classList.contains("compact-mode")) {
-        beginExpandGrace();
+        popupLifecycle.beginExpandAwaitingEntry();
         const savedStyle = popupDisplayStyle;
         popupDisplayStyle = "full";
         showPopup(lastPopupResult, lastPopupRect);
         popupDisplayStyle = savedStyle;
       }
-      activePopup.style.setProperty("width", "320px", "important");
-      activePopup.style.setProperty("min-width", "320px", "important");
-      activePopup.style.setProperty("max-width", "320px", "important");
       const inner = activePopup.querySelector(".popup-inner");
       if (!inner) return;
-      inner.style.setProperty("width", "100%", "important");
-      inner.style.setProperty("max-width", "100%", "important");
-      inner.style.setProperty("min-width", "100%", "important");
-      inner.style.setProperty("box-sizing", "border-box", "important");
+      applyQaWidth(activePopup);
       const isTranslate = activePopup.id === "cantonese-translate-popup";
       const marginStyle = isTranslate ? "margin: 0 -12px -8px -12px;" : "margin: 0;";
       const upperMarginStyle = isTranslate ? "margin: -8px -12px 0 -12px;" : "margin: 0;";
@@ -6585,6 +7483,10 @@ ${userDesc || "未提供具體描述"}`;
       }
     }
     function adjustPopupVerticalPosition(activePopup) {
+      if (activePopup === popup && popupAnchor && isFullPopupVisible()) {
+        positionFullPopup();
+        return;
+      }
       const rect = activePopup.getBoundingClientRect();
       const viewportHeight = window.innerHeight;
       if (rect.bottom > viewportHeight - 10) {

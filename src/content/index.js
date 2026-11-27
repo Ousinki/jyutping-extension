@@ -10,6 +10,14 @@ import { isEditableElement, hasEditableFocus, getCaretRangeFromPointInShadow, ge
 import { createBlobUrlFromDataUri } from './tts.js';
 import { sanitizeTranslatedHtml } from './paragraph-translate.js';
 import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.js';
+import { createPopupHideLifecycle } from './popup-hide-lifecycle.js';
+import { resolvePopupRenderMode } from './popup-render-mode.js';
+import { applyQaWidth, setExamplesExpanded, shouldOpenQaOnDblclick } from './popup-qa-layout.js';
+import { computeAnchoredPlacement } from './popup-placement.js';
+import { decideHoverDismiss, decideShrinkHold, isGhostLeave, pointInRect } from './hover-intent.js';
+import { healHoverGuards, resetHoverGuards, isStaleFrame } from './hover-guards.js';
+import { resolveEdition, resolveSurface, buildThemeVars, normalizeThemeSettings, clothAssetPath, paperAssetPath, paperPalette } from '../../bookcloth-editions.js';
+import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplified, normalizeZhScript, localizeEntryDefs, localizeLegacyEntry } from './zh-translations.js';
 
 (function() {
   'use strict';
@@ -20,16 +28,15 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
 
   let dictionary = {};
   let popup = null;
-  let lastPopupShowTime = 0; // 記錄上次顯示彈窗的時間，用於過濾幽靈 mouseleave 事件
   let popupArrow = null; // 彈窗箭頭元素
   let isEnabled = true;
   let displayMode = 'jyutping';
   let toneStyle = 'superscript'; // 'superscript' 數字為上標 或 'inline' 數字跟在後方
   let popupDisplayStyle = 'full'; // 'full' 完整彈窗 或 'compact' 僅顯示音標
-  let popupThemeMode = 'manual'; // 主題模式: 'manual' | 'auto_time' | 'follow_system' | 'follow_page'
-  let popupTheme = 'classic'; // 懸浮窗主題 (固定模式)
-  let popupThemeDay = 'classic'; // 白天主題
-  let popupThemeNight = 'night'; // 夜間主題
+  // 懸浮窗主題 = JHK 書布版本（見 bookcloth-editions.js）× 紙面明暗
+  let popupThemeMode = 'manual'; // 紙面明暗模式: 'manual'（用 popupSurface）| 'auto_time' | 'follow_system' | 'follow_page'
+  let popupTheme = 'wine'; // 書布版本 id 或 'daily'（每日輪換）
+  let popupSurface = 'light'; // 固定模式下的紙面：'light' | 'dark'
   let popupThemeDayStart = '07:00'; // 白天開始時間
   let popupThemeNightStart = '19:00'; // 夜間開始時間
   let ttsEnabled = true; // TTS 開關
@@ -58,21 +65,159 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
   let currentContextSentence = ''; // 當前高亮詞語所在的上下文句子
   let hoverModifier = 'none'; // 懸停觸發按鍵
   let isMouseOverPopup = false; // 滑鼠是否在彈窗上
-  let hideTimeout = null; // 延遲隱藏主彈窗計時器
+  let popupShowingFull = false; // 主彈窗目前是否以完整詞典模式顯示（用於原地導航時保持完整模式）
+
+  // 隱藏計時器與「展開後等待進入」粘滯狀態，見 popup-hide-lifecycle.js
+  const popupLifecycle = createPopupHideLifecycle({
+    hide: () => hidePopup(),
+    isMouseOverPopup: () => isMouseOverPopup,
+    isAutoHideBlocked: () =>
+      !!(popup && popup.querySelector('.popup-qa-container')) || // 主彈窗問答開啟
+      !!(translatePopup && translatePopup.querySelector('.popup-qa-container')) || // 翻譯浮窗問答開啟
+      !!(popup && popup.classList.contains('jyutping-popup-pinned')) || // AI 翻譯中
+      isReportFormOpen() || // 報告表單開啟（明確操作，僅 Esc / 點擊外部關閉）
+      !!(translatePopup && translatePopup.classList.contains('jyutping-popup-pinned')),
+    // 翻譯浮窗顯示時給更長的移動時間
+    getHideDelay: (delay) =>
+      (translatePopup && translatePopup.style.display !== 'none') ? Math.max(delay, 300) : delay,
+  });
+
   let justNavigated = false; // 是否剛進行鏈接導航
-  let lastTabSwitchTime = 0; // 記錄最近切換詞性 Tab 的時間戳，防止高度突變導致鼠標意外脫離
+  let resetHoverGuardsHook = null; // setupEventListeners 內的旗標重置（重新開啟擴展時調用）
+  // 游標軌跡（最近數個樣本），用於判斷是否正移向彈窗（安全三角形頂點取約 60ms 前的位置）
+  const pointerHistory = [];
+  let hoverMoveRaf = 0;
+  let hoverMoveRafAt = 0; // 排程時間：rAF 長時間未執行（背景分頁 / 被丟棄）時視為卡住並重排
+  let pendingHoverEvent = null;
+
+  function isElementShown(el) {
+    return !!el && el.style.display !== 'none' && el.isConnected;
+  }
+
+  /** 游標是否在主彈窗 / 選區浮窗 / 子詞面板範圍內（容差涵蓋箭頭） */
+  function isPointerInAnyPopup(x, y) {
+    const pt = { x, y };
+    for (const el of [popup, translatePopup, popupSubwordsFlyout]) {
+      if (!isElementShown(el)) continue;
+      if (el === popupSubwordsFlyout && !isElementShown(popup)) continue;
+      if (pointInRect(pt, el.getBoundingClientRect(), 12)) return true;
+    }
+    return false;
+  }
+
+  function isBrowserSelectionEmpty() {
+    try {
+      const sel = window.getSelection();
+      return !sel || sel.rangeCount === 0 || sel.isCollapsed || sel.toString().trim().length === 0;
+    } catch (e) {
+      return true;
+    }
+  }
+
+  /** 游標下的元素是否就是（或位於）目前取得焦點的可編輯元素之內 */
+  function isPointerInFocusedEditable(targetElement) {
+    if (!targetElement || !hasEditableFocus()) return false;
+    let active = document.activeElement;
+    while (active && active.shadowRoot && active.shadowRoot.activeElement) active = active.shadowRoot.activeElement;
+    if (!active) return false;
+    return active === targetElement || active.contains(targetElement) || (targetElement.contains && targetElement.contains(active));
+  }
+
+  /** 取消卡住或待處理的懸停幀 */
+  function cancelHoverFrame() {
+    if (hoverMoveRaf) cancelAnimationFrame(hoverMoveRaf);
+    hoverMoveRaf = 0;
+    hoverMoveRafAt = 0;
+    pendingHoverEvent = null;
+  }
+
+  function isReportFormOpen() {
+    const form = popup && popup.querySelector('.popup-report-form');
+    return !!form && form.style.display === 'flex' && popup.style.display !== 'none';
+  }
+
+  function recordPointer(x, y) {
+    const now = performance.now();
+    pointerHistory.push({ x, y, t: now });
+    while (pointerHistory.length > 8 || (pointerHistory.length > 2 && now - pointerHistory[0].t > 200)) pointerHistory.shift();
+  }
+
+  function getPointer() {
+    const last = pointerHistory[pointerHistory.length - 1];
+    return last ? { x: last.x, y: last.y } : { x: currentMouseX, y: currentMouseY };
+  }
+
+  // 安全三角形頂點：取約 60ms 前的樣本，濾掉手部抖動造成的方向噪聲
+  function getPointerApex() {
+    if (pointerHistory.length < 2) return null;
+    const last = pointerHistory[pointerHistory.length - 1];
+    for (let i = pointerHistory.length - 2; i >= 0; i--) {
+      if (last.t - pointerHistory[i].t >= 60) return { x: pointerHistory[i].x, y: pointerHistory[i].y };
+    }
+    return { x: pointerHistory[0].x, y: pointerHistory[0].y };
+  }
+  // 縮小保持：彈窗內點擊（詞性分頁、收起例句、彈窗內導航）令彈窗縮小、游標落在外面時，
+  // 以縮小前的外框為範圍保持彈窗，直到游標真正離開（見 hover-intent.js 的 decideShrinkHold）
+  let popupShrinkHold = null; // { rect: {top,bottom,left,right} }
+
+  /** 彈窗即將因彈窗內操作而改變大小：記下目前外框 */
+  function beginPopupShrinkHold() {
+    if (!popup || popup.style.display === 'none') return;
+    const r = popup.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    // 連續操作時取聯集（例如先收起例句再切分頁）
+    const prev = popupShrinkHold && popupShrinkHold.rect;
+    popupShrinkHold = {
+      rect: prev
+        ? { top: Math.min(prev.top, r.top), bottom: Math.max(prev.bottom, r.bottom), left: Math.min(prev.left, r.left), right: Math.max(prev.right, r.right) }
+        : { top: r.top, bottom: r.bottom, left: r.left, right: r.right },
+    };
+  }
+
+  /** 縮小保持是否仍然有效（無效時順便清除） */
+  function isShrinkHoldKeeping() {
+    if (!popupShrinkHold) return false;
+    if (!popup || popup.style.display === 'none') { popupShrinkHold = null; return false; }
+    const d = decideShrinkHold({
+      pointer: getPointer(),
+      prevPointer: getPointerApex(),
+      holdRect: popupShrinkHold.rect,
+      popupRect: popup.getBoundingClientRect(),
+    });
+    if (d.action === 'keep') return true;
+    popupShrinkHold = null;
+    return false;
+  }
+
+  /** 同一詞條內切換詞性分頁 / 收起例句時鎖住目前高度：分頁列不會從游標下跳走 */
+  function holdPopupHeight() {
+    const inner = popup && popup.querySelector('.popup-inner');
+    if (!inner) return;
+    const h = Math.max(inner.offsetHeight, parseFloat(inner.style.minHeight) || 0);
+    if (h > 0) inner.style.minHeight = h + 'px';
+  }
+
+  function releasePopupHeightHold() {
+    const inner = popup && popup.querySelector('.popup-inner');
+    if (inner) inner.style.minHeight = '';
+  }
   let compactExpandBtn = true; // 精簡模式展開按鈕
-  const EXPAND_GRACE_MS = 400; // 展開後的隱藏/重繪寬限時長
-  let expandGraceUntil = 0; // 展開寬限截止時間戳（performance.now()），期間不自動隱藏或重繪
   let rubyFadeMask = null; // 消散模式：主 DOM 中的隱形遮罩層
   let _currentSubwordRoot = ''; // 記錄當前子詞家族的根詞（如 "標準音"）
   let currentSubwordCandidates = []; // 當前根詞拆分出的子詞與單字列表
   let popupSubwordsFlyout = null; // 左側子詞懸浮面板 DOM
   let enableSubwordsFlyout = true; // 是否啟用詞頭子詞懸停浮動面板
   let flyoutHideTimeout = null; // 延遲隱藏子詞面板計時器
+  let flyoutDwellTimeout = null; // 詞頭停留計時器（停留足夠久才展開子詞面板）
+  const FLYOUT_DWELL_MS = 200;
 
   let lastPopupResult = null;
   let lastPopupRect = null;
+  // 主彈窗的錨點（文檔座標，避免頁面滾動後失準）：{ top, bottom, left, width, word, mode, side, showArrow, minLeft }
+  // 完整模式下所有重繪（首次顯示、精簡→完整展開、例句展開/收起、POS 切換、普通話異步重繪、問答）均以此重新定位
+  let popupAnchor = null;
+  let popupResizeObserver = null;
+  let popupRepositionRaf = 0;
   let lastTranslateRect = null;
   let currentMouseX = 0; // 用於記錄絕對鼠標 X 位置
   let currentMouseY = 0; // 用於記錄絕對鼠標 Y 位置
@@ -459,6 +604,7 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
     if (raw) {
       currentLang = normalizeUiLang(raw);
       updatePopupActionButtons();
+      onDefTranslationPrefChanged();
     }
   });
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -467,6 +613,7 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       if (nextRaw) {
         currentLang = normalizeUiLang(nextRaw);
         updatePopupActionButtons();
+        onDefTranslationPrefChanged();
       }
     }
   });
@@ -498,277 +645,67 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
 
   // ========== 主题系统 ==========
 
-  const POPUP_THEMES = {
-    classic: {
-      name: '經典',
-      vars: {
-        '--popup-bg': '#ffffff',
-        '--popup-border': '#d0d0d0',
-        '--popup-text': '#333333',
-        '--popup-text-muted': '#666666',
-        '--popup-text-label': '#888888',
-        '--popup-accent': '#2196f3',
-        '--popup-accent-hover': '#1976d2',
-        '--popup-word-color': '#1a1a1a',
-        '--popup-def-color': '#555555',
-        '--popup-def-yue': '#b8860b',
-        '--popup-divider': 'rgba(0, 0, 0, 0.08)',
-        '--popup-divider-strong': '#eeeeee',
-        '--popup-example-bg': '#f9f9f9',
-        '--popup-btn-bg': '#f0f0f0',
-        '--popup-btn-hover': '#e0e0e0',
-        '--popup-btn-speaking': '#2196f3',
-        '--popup-btn-speaking-text': '#ffffff',
-        '--popup-shadow': '0 4px 12px rgba(0, 0, 0, 0.15)',
-        '--popup-active-bg': '#f0f7ff',
-      }
-    },
-    academic: {
-      name: '香港紅',
-      vars: {
-        '--popup-bg': '#ffeaeb',
-        '--popup-border': '#fba5a8',
-        '--popup-text': '#8A1C1C',
-        '--popup-text-muted': '#d46a6a',
-        '--popup-text-label': '#e38a8a',
-        '--popup-accent': '#D83131',
-        '--popup-accent-hover': '#8A1C1C',
-        '--popup-word-color': '#610c0c',
-        '--popup-def-color': '#8A1C1C',
-        '--popup-def-yue': '#D83131',
-        '--popup-divider': 'rgba(138, 28, 28, 0.12)',
-        '--popup-divider-strong': '#fccacc',
-        '--popup-example-bg': '#fce1e3',
-        '--popup-btn-bg': '#fce1e3',
-        '--popup-btn-hover': '#fba5a8',
-        '--popup-btn-speaking': '#D83131',
-        '--popup-btn-speaking-text': '#ffffff',
-        '--popup-shadow': '0 4px 12px rgba(138, 28, 28, 0.2)',
-        '--popup-active-bg': '#fce1e3',
-      }
-    },
-    night: {
-      name: '深邃夜色',
-      vars: {
-        '--popup-bg': '#1a1a2e',
-        '--popup-border': '#16213e',
-        '--popup-text': '#e0e0e0',
-        '--popup-text-muted': '#a0a0b0',
-        '--popup-text-label': '#8888a0',
-        '--popup-accent': '#7c8cf8',
-        '--popup-accent-hover': '#9aa6ff',
-        '--popup-word-color': '#f0f0ff',
-        '--popup-def-color': '#c0c0d0',
-        '--popup-def-yue': '#e8b84e',
-        '--popup-divider': 'rgba(255, 255, 255, 0.08)',
-        '--popup-divider-strong': '#2a2a40',
-        '--popup-example-bg': '#141425',
-        '--popup-btn-bg': '#2a2a40',
-        '--popup-btn-hover': '#3a3a55',
-        '--popup-btn-speaking': '#7c8cf8',
-        '--popup-btn-speaking-text': '#1a1a2e',
-        '--popup-shadow': '0 4px 16px rgba(0, 0, 0, 0.4)',
-        '--popup-active-bg': '#222240',
-      }
-    },
-    ink: {
-      name: '墨韻',
-      vars: {
-        '--popup-bg': '#2d2d2d',
-        '--popup-border': '#444444',
-        '--popup-text': '#e0e0e0',
-        '--popup-text-muted': '#aaaaaa',
-        '--popup-text-label': '#999999',
-        '--popup-accent': '#64b5f6',
-        '--popup-accent-hover': '#90caf9',
-        '--popup-word-color': '#f0f0f0',
-        '--popup-def-color': '#cccccc',
-        '--popup-def-yue': '#daa520',
-        '--popup-divider': 'rgba(255, 255, 255, 0.08)',
-        '--popup-divider-strong': '#3d3d3d',
-        '--popup-example-bg': '#252525',
-        '--popup-btn-bg': '#444444',
-        '--popup-btn-hover': '#555555',
-        '--popup-btn-speaking': '#64b5f6',
-        '--popup-btn-speaking-text': '#1a1a1a',
-        '--popup-shadow': '0 4px 16px rgba(0, 0, 0, 0.4)',
-        '--popup-active-bg': '#383838',
-      }
-    },
-    
-    dark: {
-      name: '深色',
-      vars: {
-        '--popup-bg': '#1e1e1e',
-        '--popup-border': '#333333',
-        '--popup-text': '#e0e0e0',
-        '--popup-text-muted': '#aaaaaa',
-        '--popup-text-label': '#888888',
-        '--popup-accent': '#ef4444',
-        '--popup-accent-hover': '#f87171',
-        '--popup-word-color': '#f5f5f5',
-        '--popup-def-color': '#cccccc',
-        '--popup-def-yue': '#d4af37',
-        '--popup-divider': 'rgba(255, 255, 255, 0.1)',
-        '--popup-divider-strong': '#444444',
-        '--popup-example-bg': '#2a2a2a',
-        '--popup-btn-bg': '#333333',
-        '--popup-btn-hover': '#444444',
-        '--popup-btn-speaking': '#ef4444',
-        '--popup-btn-speaking-text': '#ffffff',
-        '--popup-shadow': '0px 4px 16px rgba(0, 0, 0, 0.5)',
-        '--popup-active-bg': '#3f1a1a',
-      }
-    },
-    ocean: {
-      name: '海洋藍',
-      vars: {
-        '--popup-bg': '#e3f2fd',
-        '--popup-border': '#90caf9',
-        '--popup-text': '#1565c0',
-        '--popup-text-muted': '#42a5f5',
-        '--popup-text-label': '#64b5f6',
-        '--popup-accent': '#0d47a1',
-        '--popup-accent-hover': '#1565c0',
-        '--popup-word-color': '#0d47a1',
-        '--popup-def-color': '#1976d2',
-        '--popup-def-yue': '#e65100',
-        '--popup-divider': 'rgba(13, 71, 161, 0.1)',
-        '--popup-divider-strong': '#bbdefb',
-        '--popup-example-bg': '#bbdefb',
-        '--popup-btn-bg': '#bbdefb',
-        '--popup-btn-hover': '#90caf9',
-        '--popup-btn-speaking': '#1565c0',
-        '--popup-btn-speaking-text': '#ffffff',
-        '--popup-shadow': '0 4px 12px rgba(21, 101, 192, 0.2)',
-        '--popup-active-bg': '#bbdefb',
-      }
-    },
-    warm: {
-      name: '暖陽',
-      vars: {
-        '--popup-bg': '#fff8e1',
-        '--popup-border': '#ffe082',
-        '--popup-text': '#5d4037',
-        '--popup-text-muted': '#8d6e63',
-        '--popup-text-label': '#a1887f',
-        '--popup-accent': '#e65100',
-        '--popup-accent-hover': '#f57c00',
-        '--popup-word-color': '#3e2723',
-        '--popup-def-color': '#6d4c41',
-        '--popup-def-yue': '#c62828',
-        '--popup-divider': 'rgba(93, 64, 55, 0.1)',
-        '--popup-divider-strong': '#ffe0b2',
-        '--popup-example-bg': '#fff3e0',
-        '--popup-btn-bg': '#ffe0b2',
-        '--popup-btn-hover': '#ffcc80',
-        '--popup-btn-speaking': '#e65100',
-        '--popup-btn-speaking-text': '#ffffff',
-        '--popup-shadow': '0 4px 12px rgba(230, 81, 0, 0.15)',
-        '--popup-active-bg': '#fff3e0',
-      }
-    },
-    mint: {
-      name: '薄荷綠',
-      vars: {
-        '--popup-bg': '#e8f5e9',
-        '--popup-border': '#a5d6a7',
-        '--popup-text': '#2e7d32',
-        '--popup-text-muted': '#4caf50',
-        '--popup-text-label': '#66bb6a',
-        '--popup-accent': '#1b5e20',
-        '--popup-accent-hover': '#2e7d32',
-        '--popup-word-color': '#1b5e20',
-        '--popup-def-color': '#388e3c',
-        '--popup-def-yue': '#bf360c',
-        '--popup-divider': 'rgba(46, 125, 50, 0.1)',
-        '--popup-divider-strong': '#c8e6c9',
-        '--popup-example-bg': '#c8e6c9',
-        '--popup-btn-bg': '#c8e6c9',
-        '--popup-btn-hover': '#a5d6a7',
-        '--popup-btn-speaking': '#2e7d32',
-        '--popup-btn-speaking-text': '#ffffff',
-        '--popup-shadow': '0 4px 12px rgba(46, 125, 50, 0.2)',
-        '--popup-active-bg': '#c8e6c9',
-      }
-    },
-    glass: {
-      name: '毛玻璃',
-      vars: {
-        '--popup-bg': 'rgba(255, 255, 255, 0.95)',
-        '--popup-border': 'rgba(255, 255, 255, 0.3)',
-        '--popup-text': '#1F1F1F',
-        '--popup-text-muted': '#555555',
-        '--popup-text-label': '#777777',
-        '--popup-accent': '#8A1C1C',
-        '--popup-accent-hover': '#B42929',
-        '--popup-word-color': '#111111',
-        '--popup-def-color': '#333333',
-        '--popup-def-yue': '#8A1C1C',
-        '--popup-divider': 'rgba(0, 0, 0, 0.06)',
-        '--popup-divider-strong': 'rgba(0, 0, 0, 0.08)',
-        '--popup-example-bg': 'rgba(255, 255, 255, 0.5)',
-        '--popup-btn-bg': 'rgba(0, 0, 0, 0.06)',
-        '--popup-btn-hover': 'rgba(0, 0, 0, 0.1)',
-        '--popup-btn-speaking': '#8A1C1C',
-        '--popup-btn-speaking-text': '#ffffff',
-        '--popup-shadow': '0 8px 32px rgba(0, 0, 0, 0.12)',
-        '--popup-active-bg': 'rgba(138, 28, 28, 0.08)',
-      }
-    }
-  };
-
-
-
-  // 根據當前模式、時間或網頁背景動態解析生效的主題
+  /** 目前生效的書布版本與紙面明暗 */
   function resolveEffectivePopupTheme(targetElement = null) {
-    if (popupThemeMode === 'auto_time') {
-      const now = new Date();
-      const curMins = now.getHours() * 60 + now.getMinutes();
-      const [dH, dM] = (popupThemeDayStart || '07:00').split(':').map(Number);
-      const [nH, nM] = (popupThemeNightStart || '19:00').split(':').map(Number);
-      const dayStart = (dH || 7) * 60 + (dM || 0);
-      const nightStart = (nH || 19) * 60 + (nM || 0);
-      let isDay = false;
-      if (dayStart < nightStart) {
-        isDay = curMins >= dayStart && curMins < nightStart;
-      } else {
-        isDay = curMins >= dayStart || curMins < nightStart;
-      }
-      return isDay ? (popupThemeDay || 'classic') : (popupThemeNight || 'night');
-    }
-    if (popupThemeMode === 'follow_system') {
-      const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      return isDark ? (popupThemeNight || 'night') : (popupThemeDay || 'classic');
-    }
+    let pageDark = false;
     if (popupThemeMode === 'follow_page') {
       const el = targetElement || (currentRange && currentRange.startContainer ? (currentRange.startContainer.nodeType === Node.TEXT_NODE ? currentRange.startContainer.parentElement : currentRange.startContainer) : document.body);
-      const isDark = isElementOnDarkBackground(el);
-      return isDark ? (popupThemeNight || 'night') : (popupThemeDay || 'classic');
+      pageDark = isElementOnDarkBackground(el);
     }
-    return popupTheme || 'classic';
+    const systemDark = popupThemeMode === 'follow_system' && !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    return {
+      edition: resolveEdition(popupTheme),
+      surface: resolveSurface({
+        mode: popupThemeMode,
+        surface: popupSurface,
+        dayStart: popupThemeDayStart,
+        nightStart: popupThemeNightStart,
+        systemDark,
+        pageDark,
+      }),
+    };
   }
 
-  // 應用主題到彈窗
-  function applyPopupTheme(themeName = null, targetElement = null) {
-    if (!popup) return;
-    
-    const activeThemeName = themeName || resolveEffectivePopupTheme(targetElement);
-    const theme = POPUP_THEMES[activeThemeName] || POPUP_THEMES.classic;
+  /** 網頁高亮的下劃線跟隨版本點綴色（只影響預設的柔和高亮樣式） */
+  function applyHighlightEditionColor(edition) {
+    try {
+      let el = document.getElementById('jyutping-hl-edition');
+      if (!el) {
+        el = document.createElement('style');
+        el.id = 'jyutping-hl-edition';
+        (document.head || document.documentElement).appendChild(el);
+      }
+      const light = paperPalette(edition, 'light').highlightUnderline;
+      const dark = paperPalette(edition, 'dark').highlightUnderline;
+      el.textContent = `::highlight(jyutping-highlight-yellow), .jyutping-highlight.hl-yellow { text-decoration-color: ${light} !important; }\n`
+        + `::highlight(jyutping-highlight-yellow-dark), .jyutping-highlight.hl-yellow.hl-on-dark { text-decoration-color: ${dark} !important; }`;
+    } catch (e) { /* 頁面不允許插入樣式時保留預設色 */ }
+  }
 
-    // 設定 CSS 變量
-    for (const [prop, value] of Object.entries(theme.vars)) {
-      popup.style.setProperty(prop, value);
-      if (translatePopup) translatePopup.style.setProperty(prop, value);
+  // 應用主題到彈窗（主彈窗 + 選區浮窗）：書布版本的布面 / 紙面變量、材質圖、明暗類名
+  function applyPopupTheme(_legacyThemeName = null, targetElement = null) {
+    if (!popup) return;
+
+    const { edition, surface } = resolveEffectivePopupTheme(targetElement);
+    const vars = buildThemeVars(edition, surface);
+    let clothUrl = '';
+    let paperUrl = '';
+    try {
+      // popup.css 以 fetch 注入，無法使用 __MSG_@@extension_id__：材質圖以擴展 URL 經 CSS 變量提供（網頁 CSP 不攔截擴展資源）
+      clothUrl = `url("${chrome.runtime.getURL(clothAssetPath(edition.id, surface))}")`;
+      paperUrl = `url("${chrome.runtime.getURL(paperAssetPath(surface))}")`;
+    } catch (e) { /* 擴展已重載：退回純色布面漸層 */ }
+
+    for (const el of [popup, translatePopup]) {
+      if (!el) continue;
+      for (const [prop, value] of Object.entries(vars)) el.style.setProperty(prop, value);
+      if (clothUrl) el.style.setProperty('--jy-bookcloth-img', clothUrl);
+      if (paperUrl) el.style.setProperty('--jy-paper-img', paperUrl);
+      el.classList.add('popup-theme-bookcloth');
+      el.classList.toggle('jy-surface-dark', surface === 'dark');
+      el.dataset.edition = edition.id;
     }
-    
-    // 處理毛玻璃特殊 class
-    popup.classList.remove('popup-theme-glass');
-    if (translatePopup) translatePopup.classList.remove('popup-theme-glass');
-    if (activeThemeName === 'glass') {
-      popup.classList.add('popup-theme-glass');
-      if (translatePopup) translatePopup.classList.add('popup-theme-glass');
-    }
+    applyHighlightEditionColor(edition);
 
     // 應用自定義字體
     if (customZhFont) {
@@ -844,8 +781,18 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       .jyutping-highlight {
         font-size: inherit !important;
       }
+      /* 預設高亮：柔和暖色底 + 細墨紅下劃線（取代刺眼的螢光黃色塊）；深色網頁改用亮暖色版本 */
       ::highlight(jyutping-highlight-yellow), .jyutping-highlight.hl-yellow, .jyutping-highlight:not([class*="hl-"]) {
-        background-color: rgba(255, 220, 80, 0.45) !important;
+        background-color: rgba(222, 170, 80, 0.20) !important;
+        text-decoration: underline solid rgba(138, 28, 28, 0.55) !important;
+        text-decoration-thickness: 1.5px !important;
+        text-underline-offset: 3px !important;
+      }
+      ::highlight(jyutping-highlight-yellow-dark), .jyutping-highlight.hl-yellow.hl-on-dark {
+        background-color: rgba(255, 205, 140, 0.16) !important;
+        text-decoration: underline solid rgba(255, 180, 150, 0.75) !important;
+        text-decoration-thickness: 1.5px !important;
+        text-underline-offset: 3px !important;
       }
       ::highlight(jyutping-highlight-blue), .jyutping-highlight.hl-blue {
         background-color: rgba(96, 165, 250, 0.35) !important;
@@ -1127,9 +1074,10 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       isMouseOverPopup = true;
       cancelScheduledHide();
     });
-    translatePopup.addEventListener('mouseleave', () => {
+    translatePopup.addEventListener('mouseleave', (e) => {
+      // 以實際座標過濾 DOM 變動觸發的幽靈事件（取代固定 400ms 忽略窗口）
+      if (isGhostLeave({ x: e.clientX, y: e.clientY }, translatePopup.getBoundingClientRect())) return;
       isMouseOverPopup = false;
-      if (Date.now() - lastPopupShowTime < 400) return; // 忽略剛顯示時因為 DOM 變動觸發的幽靈事件
       scheduleHidePopup();
     });
 
@@ -1373,7 +1321,6 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
   // 顯示翻譯結果：優先在詞典彈窗內，否則用獨立浮窗
   function showTranslatePopup(originalText, translations, loading) {
     cancelScheduledHide();
-    lastPopupShowTime = Date.now();
     
     if (originalText !== null && typeof originalText !== 'undefined') {
       currentSentenceTranslationText = originalText;
@@ -1570,7 +1517,7 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       inner.style.setProperty('box-sizing', 'border-box', 'important');
     }
     // 調用 applyPopupTheme 確保樣式同步
-    if (typeof popupTheme !== 'undefined') applyPopupTheme(popupTheme);
+    applyPopupTheme();
 
     // 定位在選區下方
     let posRect = null;
@@ -1807,7 +1754,7 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       inner.style.setProperty('box-sizing', 'border-box', 'important');
     }
     // 調用 applyPopupTheme 確保樣式同步
-    if (typeof popupTheme !== 'undefined') applyPopupTheme(popupTheme);
+    applyPopupTheme();
 
     // 定位在選區下方
     let posRect = targetRect;
@@ -1856,7 +1803,7 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
         simplified: entry ? entry.simplified : word,
         jyutping: reading ? reading.jyutping : (entry ? entry.jyutping : ''),
         yale: reading ? (reading.yale || jyutpingToYale(reading.jyutping)) : (entry ? jyutpingToYale(entry.jyutping) : ''),
-        english: reading ? (reading.english || []) : (entry ? (entry.english || []) : []),
+        english: reading ? (reading.english || []) : (entry ? (localizeLegacyForDisplay(entry).english || []) : []),
         sourceUrl: window.location.href,
         sourceTitle: document.title,
         entry_id: entry && entry.entries && entry.entries[0] ? entry.entries[0].id : null,
@@ -1903,6 +1850,12 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       existingPopup.remove();
     }
     
+    if (popupResizeObserver) {
+      popupResizeObserver.disconnect();
+      popupResizeObserver = null;
+    }
+    popupAnchor = null;
+
     popup = document.createElement('div');
     popup.id = 'cantonese-popup-dict';
     popup.style.display = 'none';
@@ -2099,7 +2052,7 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
         e.stopPropagation();
       }
       reportForm.style.display = 'none';
-      popupContainer.style.display = 'block';
+      popupContainer.style.display = '';
       actionsWrapper.style.display = 'flex';
     };
     popup.querySelector('.report-cancel-btn').addEventListener('click', closeReportForm);
@@ -2174,22 +2127,27 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
     popup.addEventListener('mouseenter', () => {
       isMouseOverPopup = true;
       justNavigated = false; // 進入後重置導航狀態，恢復正常延遲
-      endExpandGrace(); // 鼠標移入後，解除展開寬限
-      cancelScheduledHide();
+      popupShrinkHold = null; // 游標已回到彈窗：縮小保持完成使命
+      popupLifecycle.notePointerInsidePopup(); // 游標進入展開後的彈窗：解除「等待進入」粘滯，恢復正常懸停
     });
 
-    // 滑鼠離開彈窗時隱藏
-    popup.addEventListener('mouseleave', () => {
+    // 展開時彈窗若直接長在游標下方，不一定會觸發 mouseenter；彈窗內任何移動都視為已進入
+    popup.addEventListener('mousemove', () => {
+      if (!popupLifecycle.isAwaitingExpandEntry()) return;
+      isMouseOverPopup = true;
+      popupLifecycle.notePointerInsidePopup();
+    });
+
+    // 滑鼠離開彈窗：以實際座標過濾 DOM 重繪造成的幽靈事件，真正離開則立即收起（回到詞語上則保留）
+    popup.addEventListener('mouseleave', (e) => {
+      const pointer = { x: e.clientX, y: e.clientY };
+      if (isGhostLeave(pointer, popup.getBoundingClientRect())) return;
       isMouseOverPopup = false;
-      if (Date.now() - lastPopupShowTime < 400) return; // 忽略剛顯示時因為 DOM 變動觸發的幽靈事件
-      if (Date.now() - lastTabSwitchTime < 1000) return; // 剛切換詞性 Tab 1 秒內忽略因高度跳變導致的意外移出
-      
-      // 如果剛導航過（點擊鏈接），則不隱藏彈窗
-      if (justNavigated) {
-        return;
-      }
-      
-      scheduleHidePopup();
+      recordPointer(e.clientX, e.clientY);
+      // 彈窗內操作令彈窗縮小、游標被動落在外面：保持，直到游標真正離開（縮小保持）
+      if (isShrinkHoldKeeping()) return;
+      if (justNavigated) return; // 剛在彈窗內導航（點擊連結）：等待游標回到彈窗
+      requestHoverDismiss();
     });
 
     // 點擊彈窗內部不關閉，且不影響背景選區
@@ -2209,11 +2167,9 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       e.stopPropagation();
     });
 
-    // 雙擊彈窗打開 AI Q&A
+    // 雙擊彈窗打開 AI Q&A（快速點兩下釋義 / 詞性分頁不算，見 shouldOpenQaOnDblclick）
     popup.addEventListener('dblclick', (e) => {
-      if (e.target.closest('textarea') || e.target.closest('input') || e.target.closest('button') || e.target.closest('.see-also-link')) {
-        return;
-      }
+      if (!shouldOpenQaOnDblclick(e.target)) return;
       e.stopPropagation();
       showPopupQA(popup);
     });
@@ -2221,21 +2177,95 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
 
   // 載入詞典數據
   let dictionaryLoadPromise = null;
+  let dictionaryRetryAfter = 0;
   function loadDictionary() {
-    if (!dictionaryLoadPromise) {
+    ensureZhTranslationsLoaded();
+    if (!dictionaryLoadPromise && Date.now() >= dictionaryRetryAfter) {
       dictionaryLoadPromise = (async () => {
         try {
           const manifest = chrome.runtime.getManifest();
           const url = chrome.runtime.getURL('dictionary.json') + '?v=' + manifest.version;
           const response = await fetch(url, { cache: 'no-cache' });
+          if (!response.ok) throw new Error('HTTP ' + response.status);
           dictionary = await response.json();
           console.log('粵語詞典已載入，詞條數：', Object.keys(dictionary).length);
         } catch (error) {
           console.warn('載入詞典失敗：', error.message || error);
+          // 不永久快取失敗結果：稍後允許重試（否則一次網絡 / 擴展重載失敗就要重新整理頁面）
+          dictionaryRetryAfter = Date.now() + 2000;
+          dictionaryLoadPromise = null;
         }
       })();
     }
-    return dictionaryLoadPromise;
+    return dictionaryLoadPromise || Promise.resolve();
+  }
+
+  // ========== 普通話離線釋義（可選，替代英文行） ==========
+  // defTranslationLang：'en' | 'zh'；未設定時跟隨 UI 語言（中文介面 → 普通話）。
+  // dictionary-zh.json 只在普通話模式下、首次需要時才載入（每個 frame 一次），不阻塞首個彈窗：
+  // 未載入完成前先顯示英文，到達後重繪當前完整彈窗。
+  let defTranslationLangSetting; // chrome.storage.sync 原值（undefined = 未設定）
+  let zhScriptSetting = 'auto'; // 普通話字形：'auto'（跟隨介面）| 'hans' | 'hant'
+
+  /** 普通話釋義是否顯示為簡體（明確設定優先，否則跟隨介面語言） */
+  function needZhSimplified() {
+    return resolveZhSimplified(zhScriptSetting, currentLang);
+  }
+  const zhTranslations = createZhTranslationLoader({ getUrl: (file) => chrome.runtime.getURL(file) });
+
+  function isZhDefMode() {
+    return resolveDefTranslationLang(defTranslationLangSetting, currentLang) === 'zh';
+  }
+
+  function ensureZhTranslationsLoaded() {
+    if (!isZhDefMode()) return;
+    const needSimp = needZhSimplified();
+    if (zhTranslations.isReady(needSimp)) return;
+    zhTranslations.ensure(needSimp).then(() => {
+      // 若完整彈窗仍在顯示，原地重繪以換上普通話
+      if (isZhDefMode() && popup && popup.style.display !== 'none' && popupShowingFull && lastPopupResult
+          && !popup.querySelector('.popup-qa-container')) {
+        showPopup(lastPopupResult, null, true);
+      }
+    }).catch((err) => {
+      console.warn('[ZH] 載入普通話釋義失敗：', err && err.message ? err.message : err);
+    });
+  }
+
+  /** 普通話字形改變（選項頁設定）：確保對應字表已載入，並原地重繪正在顯示的完整彈窗 */
+  function onZhScriptChanged() {
+    if (!isZhDefMode()) return;
+    const needSimp = needZhSimplified();
+    const redraw = () => {
+      if (popup && popup.style.display !== 'none' && popupShowingFull && lastPopupResult
+          && !popup.querySelector('.popup-qa-container')) {
+        showPopup(lastPopupResult, null, true);
+      }
+    };
+    if (zhTranslations.isReady(needSimp)) redraw();
+    else zhTranslations.ensure(needSimp).then(redraw).catch((err) => {
+      console.warn('[ZH] 載入普通話字表失敗：', err && err.message ? err.message : err);
+    });
+  }
+
+  function onDefTranslationPrefChanged() {
+    if (isZhDefMode() && dictionaryLoadPromise) ensureZhTranslationsLoaded();
+  }
+
+  /** 顯示用條目：普通話模式且數據已載入時以普通話替代 eng，否則原樣 */
+  function localizeEntryForDisplay(entryObj) {
+    if (!isZhDefMode()) return entryObj;
+    const needSimp = needZhSimplified();
+    if (!zhTranslations.isReady(needSimp)) return entryObj;
+    return localizeEntryDefs(entryObj, zhTranslations.getData(), zhTranslations.getConverter(needSimp));
+  }
+
+  /** 平鋪格式（entry.english / examples）的普通話版本，用於生詞本保存 */
+  function localizeLegacyForDisplay(dictEntry) {
+    if (!dictEntry || !isZhDefMode()) return dictEntry;
+    const needSimp = needZhSimplified();
+    if (!zhTranslations.isReady(needSimp)) return dictEntry;
+    return localizeLegacyEntry(dictEntry, zhTranslations.getData(), zhTranslations.getConverter(needSimp));
   }
 
   // 載入用戶設定
@@ -2250,9 +2280,12 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
 
   function loadSettings() {
     chrome.storage.sync.get([
-      'enabled', 'displayMode', 'toneStyle', 'rubyRtBackground', 'hoverModifier', 'popupDisplayStyle', 'popupTheme', 'popupThemeMode', 'popupThemeDay', 'popupThemeNight', 'popupThemeDayStart', 'popupThemeNightStart', 'customZhFont', 'customEnFont', 'highlightStyle', 'rubyHoverStyle', 'compactExpandBtn', 'enableSubwordsFlyout', 'ttsEnabled', 
-      'ttsEngine', 'edgeTtsMode', 'edgeTtsUrl', 'azureTtsKey', 'azureTtsRegion', 'azureTtsVoice', 'ttsRate', 'toneDisplayStyle', 'rubyTextOpacity', 'rubyTextStyle', 'rubyDictionaryColor', 'transLang', 'transLangs', 'transTrigger', 'transHoverEngine', 'paragraphTransKey', 'paragraphTransMode', 'paragraphTransEngine', 'paragraphTransDirection', 'enableAutoTranslateYueDefs', 'autoTranslateYueDefsTargetLang', 'autoTranslateYueDefsEngine', 'yueDefDisplayMode'
+      'enabled', 'displayMode', 'toneStyle', 'rubyRtBackground', 'hoverModifier', 'popupDisplayStyle', 'popupTheme', 'popupThemeMode', 'popupThemeDay', 'popupThemeNight', 'popupSurface', 'popupThemeVersion', 'popupThemeDayStart', 'popupThemeNightStart', 'customZhFont', 'customEnFont', 'highlightStyle', 'rubyHoverStyle', 'compactExpandBtn', 'enableSubwordsFlyout', 'ttsEnabled', 
+      'ttsEngine', 'edgeTtsMode', 'edgeTtsUrl', 'azureTtsKey', 'azureTtsRegion', 'azureTtsVoice', 'ttsRate', 'toneDisplayStyle', 'rubyTextOpacity', 'rubyTextStyle', 'rubyDictionaryColor', 'transLang', 'transLangs', 'transTrigger', 'transHoverEngine', 'paragraphTransKey', 'paragraphTransMode', 'paragraphTransEngine', 'paragraphTransDirection', 'enableAutoTranslateYueDefs', 'autoTranslateYueDefsTargetLang', 'autoTranslateYueDefsEngine', 'yueDefDisplayMode', 'defTranslationLang', 'zhScript'
     ], (result) => {
+      defTranslationLangSetting = result.defTranslationLang;
+      zhScriptSetting = normalizeZhScript(result.zhScript);
+      onDefTranslationPrefChanged();
       // enabled 可能在 sync 中設定（Options 頁面），先讀取
       if (result.enabled !== undefined) isEnabled = result.enabled !== false;
       enableSubwordsFlyout = result.enableSubwordsFlyout !== false;
@@ -2270,12 +2303,9 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       paragraphTransEngine = result.paragraphTransEngine || 'bing';
       paragraphTransDirection = result.paragraphTransDirection || 'yue_to_target';
       popupDisplayStyle = result.popupDisplayStyle || 'full';
-      popupThemeMode = result.popupThemeMode || 'manual';
-      popupTheme = result.popupTheme || 'classic';
-      popupThemeDay = result.popupThemeDay || 'classic';
-      popupThemeNight = result.popupThemeNight || 'night';
-      popupThemeDayStart = result.popupThemeDayStart || '07:00';
-      popupThemeNightStart = result.popupThemeNightStart || '19:00';
+      // 舊版主題設定（經典 / 香港紅 / 毛玻璃……）在記憶中即時換算成書布版本；
+      // 實際寫回由 background 的升級遷移完成（storage-migration.js）
+      ({ popupTheme, popupSurface, popupThemeMode, popupThemeDayStart, popupThemeNightStart } = normalizeThemeSettings(result));
       customZhFont = result.customZhFont || '';
       customEnFont = result.customEnFont || '';
       highlightStyle = result.highlightStyle || 'yellow';
@@ -2339,8 +2369,20 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
   // 監聽設定變更
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'sync') {
+      if (changes.defTranslationLang) {
+        defTranslationLangSetting = changes.defTranslationLang.newValue;
+        onDefTranslationPrefChanged();
+      }
+      if (changes.zhScript) {
+        const next = normalizeZhScript(changes.zhScript.newValue);
+        if (next !== zhScriptSetting) {
+          zhScriptSetting = next;
+          onZhScriptChanged();
+        }
+      }
       if (changes.enabled !== undefined) {
         isEnabled = changes.enabled.newValue !== false;
+        if (isEnabled) reEnableHover();
       }
       if (changes.popupDisplayStyle) {
         popupDisplayStyle = changes.popupDisplayStyle.newValue || 'full';
@@ -2360,29 +2402,13 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       if (changes.hoverModifier) {
         hoverModifier = changes.hoverModifier.newValue || 'none';
       }
-      if (changes.popupThemeMode) {
-        popupThemeMode = changes.popupThemeMode.newValue || 'manual';
-        applyPopupTheme();
-      }
-      if (changes.popupTheme) {
-        popupTheme = changes.popupTheme.newValue || 'classic';
-        applyPopupTheme();
-      }
-      if (changes.popupThemeDay) {
-        popupThemeDay = changes.popupThemeDay.newValue || 'classic';
-        applyPopupTheme();
-      }
-      if (changes.popupThemeNight) {
-        popupThemeNight = changes.popupThemeNight.newValue || 'night';
-        applyPopupTheme();
-      }
-      if (changes.popupThemeDayStart) {
-        popupThemeDayStart = changes.popupThemeDayStart.newValue || '07:00';
-        applyPopupTheme();
-      }
-      if (changes.popupThemeNightStart) {
-        popupThemeNightStart = changes.popupThemeNightStart.newValue || '19:00';
-        applyPopupTheme();
+      if (changes.popupTheme || changes.popupThemeMode || changes.popupSurface || changes.popupThemeVersion
+          || changes.popupThemeDayStart || changes.popupThemeNightStart) {
+        // 重新讀取完整主題設定（遷移寫回時多個鍵同時變化）
+        chrome.storage.sync.get(['popupTheme', 'popupThemeMode', 'popupSurface', 'popupThemeVersion', 'popupThemeDay', 'popupThemeNight', 'popupThemeDayStart', 'popupThemeNightStart'], (res) => {
+          ({ popupTheme, popupSurface, popupThemeMode, popupThemeDayStart, popupThemeNightStart } = normalizeThemeSettings(res || {}));
+          applyPopupTheme();
+        });
       }
       if (changes.customZhFont) {
         customZhFont = changes.customZhFont.newValue || '';
@@ -2449,7 +2475,7 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       
       if (changes.uiTheme) {
         // uiTheme 在 content.js 已無消費者；保留此處是為了在 UI 主題變更時同步刷新懸浮窗主題（行為不變）
-        applyPopupTheme(popupTheme);
+        applyPopupTheme();
       }
 
       if (changes.toneDisplayStyle) {
@@ -3172,14 +3198,38 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
 
   // 設置事件監聽器
   function setupEventListeners() {
-    let lastX = 0, lastY = 0;
-    let isThrottled = false;
     let isSelecting = false; // 用戶正在拖拽選擇文字
 
     // 使用 mousemove 實現實時跟隨
     document.addEventListener('mousemove', (e) => {
       currentMouseX = e.clientX;
       currentMouseY = e.clientY;
+      recordPointer(e.clientX, e.clientY);
+
+      // ── 守衛旗標自我修復：結束事件遺失時，旗標必須與現實一致（見 hover-guards.js）──
+      {
+        const wasSelecting = isSelecting;
+        const { flags, healed } = healHoverGuards(
+          { isMouseOverPopup, isSelecting, hasUserSelection, justNavigated },
+          {
+            buttons: e.buttons,
+            popupVisible: isElementShown(popup),
+            translateVisible: isElementShown(translatePopup),
+            pointerInPopup: isMouseOverPopup ? isPointerInAnyPopup(e.clientX, e.clientY) : null,
+            selectionEmpty: hasUserSelection ? isBrowserSelectionEmpty() : null,
+          }
+        );
+        if (healed.length) {
+          ({ isMouseOverPopup, isSelecting, hasUserSelection, justNavigated } = flags);
+          // mouseup 遺失（在視窗外放開）：補做一次「是否手動選中文字」的判斷
+          if (wasSelecting && !isSelecting && !isBrowserSelectionEmpty()) {
+            const t = window.getSelection().toString().trim();
+            hasUserSelection = t.length > 1 && /[\u4e00-\u9fff]/.test(t);
+          }
+        }
+        popupLifecycle.reconcile({ popupVisible: isElementShown(popup) });
+        if (hoverMoveRaf && isStaleFrame(hoverMoveRafAt, performance.now())) cancelHoverFrame();
+      }
 
       if (!isEnabled || isSelecting) return;
 
@@ -3226,39 +3276,53 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       // 如果剛導航過（粘滯模式），不處理頁面文字掃描，直到用戶進入彈窗
       if (justNavigated) return;
 
-      // ★ 最優先檢查：如果有可編輯元素正在獲得焦點，完全跳過
-      if (hasEditableFocus()) {
-        return;
-      }
+      // 只在游標位於可編輯元素上（或其內部）時跳過。過去只要頁面有輸入框取得焦點（例如自動聚焦的搜尋框）
+      // 就完全停止懸停查詞，看起來像擴展失靈；現在游標移到正文上即可正常查詞
+      const targetElement = document.elementFromPoint(e.clientX, e.clientY);
+      if (isPointerInFocusedEditable(targetElement)) return;
 
       // 如果滑鼠在可編輯元素上，也不觸發
-      const targetElement = document.elementFromPoint(e.clientX, e.clientY);
       if (isEditableElement(targetElement)) {
         return;
       }
 
-      // 節流：每 50ms 最多觸發一次
-      if (isThrottled) return;
-      
-      // 如果滑鼠位置沒改變太多，跳過
-      if (Math.abs(e.clientX - lastX) < 5 && Math.abs(e.clientY - lastY) < 5) {
-        return;
+      // 每幀最多處理一次，且永遠處理「最後一個」游標位置（舊版 50ms 節流 + 5px 閾值會丟掉最後一次移動，
+      // 快速移離詞語後若游標停下，高亮與彈窗便殘留到下一次移動）
+      pendingHoverEvent = e;
+      if (!hoverMoveRaf) {
+        hoverMoveRafAt = performance.now();
+        hoverMoveRaf = requestAnimationFrame(() => {
+          hoverMoveRaf = 0;
+          hoverMoveRafAt = 0;
+          const ev = pendingHoverEvent;
+          pendingHoverEvent = null;
+          if (ev && !isMouseOverPopup) handleMouseOver(ev);
+        });
       }
-      
-      lastX = e.clientX;
-      lastY = e.clientY;
-      
-      isThrottled = true;
-      setTimeout(() => { isThrottled = false; }, 50);
-      
-      handleMouseOver(e);
     });
+
+    // 視窗失焦 / 分頁隱藏：mouseup、mouseleave 等結束事件極可能遺失，暫停型旗標全部歸零，
+    // 並取消卡住的懸停幀；選區保護依瀏覽器實際選區重新判斷
+    const resetHoverOnFocusLoss = () => {
+      ({ isMouseOverPopup, isSelecting, hasUserSelection, justNavigated } = resetHoverGuards());
+      if (!isBrowserSelectionEmpty()) {
+        const t = window.getSelection().toString().trim();
+        hasUserSelection = t.length > 1 && /[\u4e00-\u9fff]/.test(t);
+      }
+      cancelHoverFrame();
+      popupLifecycle.reconcile({ popupVisible: isElementShown(popup) });
+    };
+    window.addEventListener('blur', resetHoverOnFocusLoss);
+    document.addEventListener('visibilitychange', resetHoverOnFocusLoss);
+    resetHoverGuardsHook = resetHoverOnFocusLoss;
 
     // 滑鼠離開文檔時隱藏
     document.addEventListener('mouseleave', () => {
       if (!canAutoHide()) return;
       if (hasEditableFocus()) {
         if (popup) popup.style.display = 'none';
+        popupLifecycle.notifyHidden(); // 直接隱藏也要清除展開粘滯，否則之後的懸停會被忽略
+        isMouseOverPopup = false;
         return;
       }
       hidePopup();
@@ -3512,6 +3576,12 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
 
         // 監聽拖拽：如果移動超過 20px，切換到選擇模式（防止手指或滑鼠微抖誤判）
         const onDragMove = (moveEvt) => {
+          // mouseup 遺失（在視窗外 / DevTools / iframe 上放開）：按鍵已放開就結束監聽，
+          // 不可再把之後的普通移動誤判為拖拽選字（否則 isSelecting 會卡住、懸停查詞失靈）
+          if (typeof moveEvt.buttons === 'number' && moveEvt.buttons === 0) {
+            document.removeEventListener('mousemove', onDragMove);
+            return;
+          }
           const dx = moveEvt.clientX - startX;
           const dy = moveEvt.clientY - startY;
           const distSq = dx * dx + dy * dy;
@@ -3563,9 +3633,11 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
 
       isSelecting = true;
       currentWord = null;
-      endExpandGrace(); // 點擊頁面其他地方時，解除展開寬限
+      popupLifecycle.endExpandAwaitingEntry(); // 點擊頁面其他地方屬明確關閉：解除展開粘滯
       if (hasEditableFocus()) {
         if (popup) popup.style.display = 'none';
+        popupLifecycle.notifyHidden(); // 直接隱藏也要清除展開粘滯，否則之後的懸停會被忽略
+        isMouseOverPopup = false;
         return;
       }
       hidePopup();
@@ -3772,9 +3844,7 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       const keyMap = { 'alt': 'Alt', 'ctrl': 'Control', 'shift': 'Shift', 'meta': 'Meta' };
       if (!isEditableElement(e.target) && e.key === keyMap[hoverModifier] && currentMouseX !== 0 && currentMouseY !== 0) {
         console.log('[Debug] Trigger key pressed! Key:', e.key, 'mouseX:', currentMouseX, 'mouseY:', currentMouseY);
-        // 模擬滑鼠移動觸發查詞，強制更新最後已知坐標以通過防抖
-        lastX = currentMouseX;
-        lastY = currentMouseY;
+        // 模擬滑鼠移動觸發查詞
         handleMouseOver({ 
           clientX: currentMouseX, 
           clientY: currentMouseY,
@@ -3878,7 +3948,10 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       return;
     }
     if (!e.isTriggerKey && isMouseOverPopup) return; // 滑鼠在彈窗上時不處理，保留高亮
-    if (!e.isTriggerKey && isInExpandGrace()) return; // 展開寬限期內不重新渲染
+    // 縮小保持中（游標在縮小前的彈窗範圍內停住或往回移）：不掃描底下的網頁文字、不收起
+    if (!e.isTriggerKey && isShrinkHoldKeeping()) { cancelScheduledHide(); return; }
+    // 展開後「等待進入」粘滯期間不重新渲染/收起（手動查詞快捷鍵則解除粘滯並允許替換）
+    if (popupLifecycle.shouldIgnoreHover(e)) return;
     
     // 檢查修飾鍵是否按下（精簡模式不需要修飾鍵）
     const modifierPressed = popupDisplayStyle === 'compact' || hoverModifier === 'none' ||
@@ -4009,7 +4082,7 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
     }
 
     // 使用精確定位找出最近的字符
-    const offset = getAccurateOffset(textNode, clientX, clientY);
+    const offset = getAccurateOffset(textNode, clientX, clientY, range.startOffset);
     if (offset === -1) {
       maybeScheduleHide();
       return;
@@ -4053,7 +4126,7 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       }
 
       const freshTextNode = range.startContainer;
-      const freshOffset = getAccurateOffset(freshTextNode, clientX, clientY);
+      const freshOffset = getAccurateOffset(freshTextNode, clientX, clientY, range.startOffset);
       if (freshOffset === -1) {
         maybeScheduleHide();
         return;
@@ -4375,13 +4448,13 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       
       let iconUrl = '';
       try {
-        iconUrl = chrome.runtime.getURL('icon_favicon.svg');
+        iconUrl = chrome.runtime.getURL('assets/logo-flower-badge.svg');
       } catch (e) {
         console.warn('[Content] Failed to get URL, extension might be reloaded.', e);
         // Fallback or empty URL
       }
       
-      expandBtn.innerHTML = `<img src="${iconUrl}" style="width: 14px; height: 14px; filter: grayscale(100%); transition: filter 0.15s ease; vertical-align: middle; display: block; pointer-events: none;" />`;
+      expandBtn.innerHTML = `<img src="${iconUrl}" alt="" draggable="false" style="width: 16px; height: 16px; max-width: none; margin: 0; padding: 0; border: 0; vertical-align: middle; display: block; pointer-events: none;" />`;
       expandBtn.title = 'Show full dictionary';
       
       // 使用 mousedown 替代 click，防止鼠標微抖導致 click 事件無法觸發（小圖標常見問題）
@@ -4392,8 +4465,9 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
         e.stopPropagation();
         e.preventDefault();
         
-        // 展開後進入寬限期，防止滑鼠尚未落定到新彈窗上就被誤判隱藏
-        beginExpandGrace();
+        // 明確展開：進入「等待進入」粘滯狀態。完整彈窗常翻轉到詞語下方，
+        // 在游標進入彈窗或用戶明確關閉（點擊外部 / Escape / 查詞快捷鍵）前不自動隱藏、不被懸停覆蓋
+        popupLifecycle.beginExpandAwaitingEntry();
         // 以完整模式重新渲染 (使用 forceFull = true 參數)
         showPopup(result, rect, true);
       });
@@ -4444,6 +4518,9 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
         top = rect.bottom + GAP + ARROW_HEIGHT;
         arrowDirection = 'up';
       }
+
+      // 記錄錨點與所在一側：點擊展開按鈕時，完整詞典優先沿用同一側（避免從上方跳到下方）
+      setPopupAnchor(rect, { word: result.word, mode: 'compact', side: arrowDirection === 'down' ? 'above' : 'below' });
 
       popup.style.position = 'absolute';
       popup.style.left = (left + window.scrollX) + 'px';
@@ -4823,10 +4900,11 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
         e.stopPropagation();
         const word = link.dataset.word;
         if (dictionary && dictionary[word]) {
+          beginPopupShrinkHold(); // 彈窗內導航：新詞條可能較短，游標可能落在外面
           isMouseOverPopup = true;
           justNavigated = true;
           currentWord = word;
-          showPopup({ word, entry: dictionary[word], length: word.length }, null);
+          showPopup({ word, entry: dictionary[word], length: word.length }, null, true); // 彈窗內導航：保持完整詞典
           isMouseOverPopup = true;
         }
       };
@@ -4845,7 +4923,7 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
     const cached = yueDefTranslationCache.get(cacheKey);
     const langLabel = getTargetLangLabel(targetLang);
 
-    const yueIconSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>`;
+    const yueIconSvg = `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"></circle><path d="M1.75 8h12.5"></path><ellipse cx="8" cy="8" rx="2.6" ry="6.25"></ellipse></svg>`;
     const toggleIconSvg = `<svg class="trans-toggle-icon" viewBox="0 0 24 24" width="9" height="9" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="1 4 1 10 7 10"></polyline><polyline points="23 20 23 14 17 14"></polyline><path d="M20.49 9A9 9 0 0 0 5.64 5.64L1 10m22 4l-4.64 4.36A9 9 0 0 1 3.51 15"></path></svg>`;
 
     if (mode === 'replace') {
@@ -4952,7 +5030,6 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
   function showPopup(result, rect, forceFull = false) {
     console.log('[Debug] showPopup called. word:', result.word, 'rect:', rect, 'forceFull:', forceFull);
     cancelScheduledHide();
-    lastPopupShowTime = Date.now();
     
     if (activePopupRubyElement) {
       activePopupRubyElement.classList.remove('jyutping-popup-active');
@@ -4998,14 +5075,23 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       pronunciation = convertToSuperscriptTone(pronunciation);
     }
 
+    // 渲染模式：已展開的完整詞典內原地導航（rect 為 null）一律保持完整模式，不會縮回精簡 / Ruby 標籤
+    const renderMode = resolvePopupRenderMode({
+      displayStyle: popupDisplayStyle,
+      forceFull,
+      inPlaceNavigation: rect == null,
+      showingFull: popupShowingFull && !!popup && popup.style.display !== 'none',
+    });
+    popupShowingFull = renderMode === 'full';
+
     // ========== 內嵌 Ruby 模式的浮動標籤（防止被 overflow 裁剪） ==========
-    if (popupDisplayStyle === 'ruby' && !forceFull) {
+    if (renderMode === 'ruby') {
       showRubyFloatingPopup(result, entry, pronunciation, rect);
       return;
     }
 
     // ========== 精簡模式：僅顯示音標 ==========
-    if (popupDisplayStyle === 'compact' && !forceFull) {
+    if (renderMode === 'compact') {
       showCompactPopup(result, entry, pronunciation, rect);
       return;
     }
@@ -5020,7 +5106,8 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
     applyPopupTheme(null, parentElem);
 
     // 構建 POS 原生條目內容
-    const posEntries = (entry.entries && Array.isArray(entry.entries) && entry.entries.length > 0)
+    if (isZhDefMode()) ensureZhTranslationsLoaded();
+    const rawPosEntries = (entry.entries && Array.isArray(entry.entries) && entry.entries.length > 0)
       ? entry.entries
       : [
           {
@@ -5039,6 +5126,8 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
             }))
           }
         ];
+    // 普通話模式：eng / 例句 eng 換成離線普通話（未載入或無數據時保持英文）
+    const posEntries = rawPosEntries.map(localizeEntryForDisplay);
 
     let currentActiveEntryIndex = 0;
     let currentEntryObj = posEntries[0];
@@ -5096,6 +5185,9 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       `;
     }
 
+    // 可展開例句的指示：右對齊的細 chevron（不再是行內 ▷ 字形，不會孤零零折到下一行）
+    const EXAMPLE_CHEVRON_HTML = `<span class="example-arrow-icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"></path></svg></span>`;
+
     function generateDefinitionHtml(entryObj) {
       if (!entryObj || !entryObj.defs || entryObj.defs.length === 0) return '';
       const badgeTitle = pt('badgeClickToTranslate') || '點擊翻譯此釋義';
@@ -5111,17 +5203,17 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
           const cleanTranslateText = rawText.replace(/<[^>]+>/g, '').trim();
           innerHtml = `
             <div class="def-main-row">
-              <span class="badge-yue" data-text="${cleanTranslateText.replace(/"/g, '&quot;')}" data-orig-html="${rawText.replace(/"/g, '&quot;')}" title="${badgeTitle}" role="button">粵<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg></span>
+              <span class="badge-yue" data-text="${cleanTranslateText.replace(/"/g, '&quot;')}" data-orig-html="${rawText.replace(/"/g, '&quot;')}"${d.zh ? ' data-offline-zh="1"' : ''} title="${badgeTitle}" role="button">粵<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"></circle><path d="M1.75 8h12.5"></path><ellipse cx="8" cy="8" rx="2.6" ry="6.25"></ellipse></svg></span>
               <span class="def-content-text">${rawText}</span>
-              ${hasExamples ? '<span class="example-arrow-icon"> ▷</span>' : ''}
+              ${hasExamples ? EXAMPLE_CHEVRON_HTML : ''}
             </div>
-            ${d.eng ? `<div class="def-eng-row">${d.eng}</div>` : ''}
+            ${d.eng ? `<div class="def-eng-row${d.zh ? ' def-zh-row' : ''}">${d.eng}</div>` : ''}
           `;
         } else if (d.eng) {
           innerHtml = `
             <div class="def-main-row">
               <span class="def-content-text">${d.eng}</span>
-              ${hasExamples ? '<span class="example-arrow-icon"> ▷</span>' : ''}
+              ${hasExamples ? EXAMPLE_CHEVRON_HTML : ''}
             </div>
           `;
         }
@@ -5154,7 +5246,7 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
 
     let html = `
       <div class="word-section ${hasSubwords ? 'has-subwords' : ''}">
-        <span class="word-text">${entry.traditional}${hasSubwords ? `<span class="word-subwords-hint" title="${pt('hoverSubwords') || '懸停查看相關詞與單字'}">◂</span>` : ''}</span>
+        <span class="word-text"${hasSubwords ? ` title="${pt('hoverSubwords') || '懸停查看相關詞與單字'}"` : ''}>${entry.traditional}</span>
         ${entry.simplified !== entry.traditional ? 
           `<span class="word-simplified">${entry.simplified}</span>` : ''}
       </div>
@@ -5226,6 +5318,9 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
     if (reportForm) reportForm.style.display = 'none';
 
     popupMain.innerHTML = html;
+    // 標題帶固定在欄頂，只有其下的正文滾動：捲軸不會延伸到標題帶旁邊（不再露出一條紙色縫），
+    // 標題帶可以左右貼齊彈窗邊緣
+    wrapPopupMainBody(popupMain);
 
     function bindPronunciationEvents(container, curEntry) {
       container.querySelectorAll('.reading-speaker-btn').forEach(btn => {
@@ -5253,6 +5348,8 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
 
       if (enableAutoTranslateYueDefs) {
         container.querySelectorAll('.badge-yue').forEach(badge => {
+          // 已有離線普通話釋義的 def 不再在線翻譯
+          if (badge.dataset.offlineZh === '1') return;
           const defItem = badge.closest('.def-item');
           if (defItem) translateBadgeElement(badge, defItem);
         });
@@ -5262,10 +5359,12 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
         el.addEventListener('click', (e) => {
           e.stopPropagation();
           if (el.classList.contains('active')) {
+            // 收起例句：彈窗由 640px 收窄，游標可能落在外面 → 縮小保持 + 鎖住高度
+            beginPopupShrinkHold();
+            holdPopupHeight();
             el.classList.remove('active');
             popupExamples.style.display = 'none';
-            popup.classList.remove('expanded-mode');
-            popup.style.width = '320px';
+            setExamplesExpanded(popup, false);
             adjustPopupPosition();
             return;
           }
@@ -5279,8 +5378,7 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
           if (examples && examples.length > 0) {
             renderExamples(examples);
             popupExamples.style.display = 'block';
-            popup.classList.add('expanded-mode');
-            popup.style.width = '640px';
+            setExamplesExpanded(popup, true);
             adjustPopupPosition();
           }
         });
@@ -5293,12 +5391,13 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
           const word = link.dataset.word;
           if (dictionary[word]) {
             // 防止重新渲染期間彈窗被隱藏
+            beginPopupShrinkHold(); // 彈窗內導航：新詞條可能較短，游標可能落在外面
             isMouseOverPopup = true;
             justNavigated = true; // 標記為剛導航
             
             currentWord = word;
             // 傳入 null 表示保持當前位置
-            showPopup({ word, entry: dictionary[word], length: word.length }, null);
+            showPopup({ word, entry: dictionary[word], length: word.length }, null, true); // 彈窗內導航：保持完整詞典
             isMouseOverPopup = true; // 重新渲染後重設
           }
         });
@@ -5310,8 +5409,10 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
         pill.addEventListener('click', (e) => {
           e.stopPropagation();
           const idx = parseInt(pill.dataset.entryIndex, 10);
-          lastTabSwitchTime = Date.now();
           isMouseOverPopup = true;
+          // 鎖住高度（分頁列固定在底部不跳走）並啟動縮小保持
+          beginPopupShrinkHold();
+          holdPopupHeight();
 
           currentActiveEntryIndex = idx;
           const targetEntry = posEntries[idx];
@@ -5322,9 +5423,7 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
             popupExamples.style.display = 'none';
             popupExamples.innerHTML = '';
           }
-          popup.classList.remove('expanded-mode');
-          popup.style.width = '320px';
-          popup.style.minHeight = '';
+          setExamplesExpanded(popup, false);
 
           // 更新 POS pill active 態
           container.querySelectorAll('.pos-tab-pill').forEach(p => p.classList.remove('active'));
@@ -5354,14 +5453,8 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
             }
           }
 
-          // 若彈窗位於文字上方（arrowDirection 為 down），實時重新錨定 top 位置，確保底部邊框與箭頭始終緊貼目標文字
-          const targetRect = rect || lastPopupRect;
-          if (targetRect && popupArrow && popupArrow.classList.contains('popup-arrow-down')) {
-            const ARROW_HEIGHT = 8;
-            const GAP = 2;
-            const newHeight = popup.offsetHeight;
-            popup.style.top = (targetRect.top - newHeight - GAP - ARROW_HEIGHT + window.scrollY) + 'px';
-          }
+          // 內容高度改變：重新錨定（上方時底邊與箭頭緊貼目標詞，必要時翻轉 / 收窄高度）
+          positionFullPopup();
 
           // 切換詞性時，自動播放該詞性下的第一個讀音
           const firstPr = targetEntry.pronunciations?.[0];
@@ -5426,10 +5519,11 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
             e.stopPropagation();
             const targetWord = item.dataset.word;
             if (dictionary[targetWord] && targetWord !== currentWord) {
+              beginPopupShrinkHold(); // 彈窗內導航：新詞條可能較短，游標可能落在外面
               isMouseOverPopup = true;
               justNavigated = true;
               currentWord = targetWord;
-              showPopup({ word: targetWord, entry: dictionary[targetWord], length: targetWord.length }, null);
+              showPopup({ word: targetWord, entry: dictionary[targetWord], length: targetWord.length }, null, true); // 子詞面板導航：保持完整詞典
               isMouseOverPopup = true;
               if (popupSubwordsFlyout) {
                 popupSubwordsFlyout.querySelectorAll('.subword-item').forEach(el => {
@@ -5446,8 +5540,16 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
         });
 
         if (wordSection) {
-          wordSection.addEventListener('mouseenter', () => {
+          // 只綁定在詞頭文字本身，並需停留約 200ms 才展開：游標從詞語往下穿過標題列進入彈窗時不會誤觸
+          const headwordText = wordSection.querySelector('.word-text') || wordSection;
+          headwordText.addEventListener('mouseenter', () => {
             cancelHideFlyout();
+            if (popupSubwordsFlyout.style.display === 'block') return;
+            clearTimeout(flyoutDwellTimeout);
+            flyoutDwellTimeout = setTimeout(openSubwordsFlyout, FLYOUT_DWELL_MS);
+          });
+          const openSubwordsFlyout = () => {
+            flyoutDwellTimeout = null;
             popupSubwordsFlyout.style.display = 'block';
             popupSubwordsFlyout.classList.remove('flyout-right');
 
@@ -5467,20 +5569,20 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
               // 只要向右移動後左側能放下側欄，就平移大懸浮窗並同步更新箭頭位置
               if (newClientLeft >= requiredLeftSpace) {
                 popup.style.left = (newClientLeft + window.scrollX) + 'px';
-                const targetRect = rect || lastPopupRect;
-                if (popupArrow && targetRect) {
-                  const highlightCenterX = targetRect.left + targetRect.width / 2;
-                  let arrowCenter = highlightCenterX - newClientLeft;
-                  arrowCenter = Math.max(16, Math.min(arrowCenter, popupWidth - 16));
-                  popupArrow.style.left = arrowCenter + 'px';
+                // 記住新的左側留白，之後的重新定位（異步重繪、例句展開等）不會把彈窗推回去；同時重新對齊箭頭
+                if (popupAnchor) {
+                  popupAnchor.minLeft = newClientLeft;
+                  positionFullPopup();
                 }
               } else if (newClientLeft < 60) {
                 // 如果屏幕極度狹窄，向右移到極限也放不下，則翻轉到右側展示
                 popupSubwordsFlyout.classList.add('flyout-right');
               }
             }
-          });
-          wordSection.addEventListener('mouseleave', () => {
+          };
+          headwordText.addEventListener('mouseleave', () => {
+            clearTimeout(flyoutDwellTimeout);
+            flyoutDwellTimeout = null;
             scheduleHideFlyout();
           });
         }
@@ -5504,87 +5606,54 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
         const word = link.dataset.word;
         if (dictionary[word]) {
           // 防止重新渲染期間彈窗被隱藏
+          beginPopupShrinkHold(); // 彈窗內導航：新詞條可能較短，游標可能落在外面
           isMouseOverPopup = true;
           justNavigated = true; // 標記為剛導航
           
           currentWord = word;
           // 傳入 null 表示保持當前位置
-          showPopup({ word, entry: dictionary[word], length: word.length }, null);
+          showPopup({ word, entry: dictionary[word], length: word.length }, null, true); // 彈窗內導航：保持完整詞典
           isMouseOverPopup = true; // 重新渲染後重設
         }
       });
     });
 
-    // 如果傳入了座標，則重新計算位置
+    // 子詞面板需要左側留白，確保其始終在左側優雅展現
+    let estimatedFlyoutWidth = 75;
+    if (hasSubwords && currentSubwordCandidates) {
+      const maxLen = Math.max(...currentSubwordCandidates.map(w => w.length), 2);
+      estimatedFlyoutWidth = Math.max(80, maxLen * 16 + 36);
+    }
+    const minLeftMargin = hasSubwords ? (estimatedFlyoutWidth + 16) : undefined;
+
+    ensurePopupResizeObserver();
+
+    // 高度鎖只用於同一詞條內切換分頁 / 收起例句；新的懸停或換了詞條就解除
+    if (rect || !popupAnchor || popupAnchor.word !== result.word || popup.dataset.heldWord !== result.word) releasePopupHeightHold();
+    popup.dataset.heldWord = result.word;
+
     if (rect) {
+      // 精簡標籤展開為完整詞典時沿用原來的一側（通常在詞語上方），其餘情況預設顯示在下方
+      const expandingFromCompact = !!popupAnchor && popupAnchor.mode === 'compact' && popupAnchor.word === result.word;
+      const preferredSide = expandingFromCompact ? popupAnchor.side : 'below';
+      setPopupAnchor(rect, { word: result.word, mode: 'full', side: preferredSide, showArrow: true, minLeft: minLeftMargin });
+
       // 先隱藏顯示以計算尺寸
       popup.style.visibility = 'hidden';
       popup.style.display = 'block';
-      
-      const popupWidth = popup.offsetWidth || (popup.classList.contains('expanded-mode') ? 640 : 320);
-      const popupHeight = popup.offsetHeight || 150;
-      const viewportWidth = window.innerWidth;
-      const viewportHeight = window.innerHeight;
-
-      let left, top;
-      let arrowDirection = 'up'; // 箭頭方向：up = 彈窗在下方，箭頭朝上指向詞語
-      
-      const ARROW_HEIGHT = 8; // 箭頭高度
-      const GAP = 2; // 箭頭與文字的間距
-
-      // 水平位置：居中對齊高亮詞
-      const highlightCenterX = rect.left + rect.width / 2;
-      left = highlightCenterX - popupWidth / 2;
-
-      // 邊界檢查（若有子詞列表，預留左側充足空間確保子詞面板始終在左側優雅展現）
-      let estimatedFlyoutWidth = 75;
-      if (hasSubwords && currentSubwordCandidates) {
-        const maxLen = Math.max(...currentSubwordCandidates.map(w => w.length), 2);
-        estimatedFlyoutWidth = Math.max(80, maxLen * 16 + 36);
-      }
-      const minLeftMargin = hasSubwords ? (estimatedFlyoutWidth + 16) : 5;
-      if (left < minLeftMargin) {
-        left = minLeftMargin;
-      }
-      if (left + popupWidth > viewportWidth - 5) {
-        left = viewportWidth - popupWidth - 5;
-      }
-
-      // 垂直位置：優先顯示在文字下方
-      if (rect.bottom + GAP + ARROW_HEIGHT + popupHeight <= viewportHeight) {
-        top = rect.bottom + GAP + ARROW_HEIGHT;
-        arrowDirection = 'up';
-      } else {
-        // 下方不足，放上方
-        top = rect.top - popupHeight - GAP - ARROW_HEIGHT;
-        arrowDirection = 'down';
-        
-        if (top < 5) {
-            top = 5;
-            arrowDirection = 'up';
-        }
-      }
-      
-      popup.style.position = 'absolute';
-      popup.style.left = (left + window.scrollX) + 'px';
-      popup.style.top = (top + window.scrollY) + 'px';
-      
-      // 設置箭頭位置和方向
-      if (popupArrow) {
-        popupArrow.className = 'popup-arrow popup-arrow-' + arrowDirection;
-        // 計算箭頭水平位置：指向高亮文字的中心
-        const highlightCenterX = rect.left + rect.width / 2;
-        let arrowCenter = highlightCenterX - left;
-        // 確保箭頭在彈窗範圍內
-        arrowCenter = Math.max(16, Math.min(arrowCenter, popupWidth - 16));
-        popupArrow.style.left = arrowCenter + 'px';
-      }
-      
+      positionFullPopup({ preferredSide });
       popup.style.visibility = 'visible';
+    } else if (popupAnchor) {
+      // 原地重繪 / 導航：保持錨定在原詞的同一側；導航到其他詞時隱藏箭頭（箭頭只指向原詞）
+      popupAnchor.mode = 'full';
+      popupAnchor.minLeft = minLeftMargin;
+      popupAnchor.showArrow = popupAnchor.word === result.word;
+      popup.style.display = 'block';
+      positionFullPopup();
     } else {
-       popup.style.display = 'block';
-       // 保持當前位置時隱藏箭頭
-       if (popupArrow) popupArrow.className = 'popup-arrow popup-arrow-hidden';
+      popup.style.display = 'block';
+      // 沒有錨點時保持當前位置並隱藏箭頭
+      if (popupArrow) popupArrow.className = 'popup-arrow popup-arrow-hidden';
     }
     popup.style.pointerEvents = 'auto'; // 允許交互
 
@@ -5633,20 +5702,147 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
 
 
 
-  // 調整彈窗位置（當變寬時）
-  function adjustPopupPosition() {
-    const rect = popup.getBoundingClientRect();
-    const viewportWidth = window.innerWidth;
-    const targetWidth = 640; // 擴展後的目標寬度
-    
-    // 檢查擴展後的右邊界是否會超出屏幕
-    // 注意：由於有 CSS transition，rect.right 和 rect.width 可能還是舊值
-    // 所以我們使用 rect.left + targetWidth 來判斷
-    if (rect.left + targetWidth > viewportWidth) {
-      let newLeft = viewportWidth - targetWidth - 10;
-      if (newLeft < 5) newLeft = 5;
-      popup.style.left = newLeft + 'px';
+  /** 把 .popup-main 中標題帶以外的內容移入可滾動的 .popup-main-body */
+  function wrapPopupMainBody(popupMain) {
+    if (!popupMain || popupMain.querySelector(':scope > .popup-main-body')) return;
+    const body = document.createElement('div');
+    body.className = 'popup-main-body';
+    for (const child of Array.from(popupMain.childNodes)) {
+      if (child.nodeType === 1 && child.classList.contains('word-section')) continue;
+      body.appendChild(child);
     }
+    popupMain.appendChild(body);
+  }
+
+  // ── 完整彈窗錨定定位 ──
+
+  /** 記錄錨點（視口矩形 → 文檔座標） */
+  function setPopupAnchor(rect, fields) {
+    popupAnchor = {
+      top: rect.top + window.scrollY,
+      bottom: rect.bottom + window.scrollY,
+      left: rect.left + window.scrollX,
+      width: rect.width,
+      side: 'below',
+      showArrow: true,
+      minLeft: undefined,
+      ...fields,
+    };
+    return popupAnchor;
+  }
+
+  function getAnchorViewportRect(anchor) {
+    const top = anchor.top - window.scrollY;
+    const left = anchor.left - window.scrollX;
+    return { top, bottom: anchor.bottom - window.scrollY, left, right: left + anchor.width, width: anchor.width, height: anchor.bottom - anchor.top };
+  }
+
+  function isFullPopupVisible() {
+    return !!popup && popupShowingFull && popup.style.display !== 'none'
+      && !popup.classList.contains('compact-mode') && !popup.classList.contains('popup-ruby-mode');
+  }
+
+  /**
+   * 量度完整彈窗「不受高度上限限制」時的自然高度。
+   * 滾動欄（釋義 / 例句）以 scrollHeight 計算，其餘部分（問答、報告表單、邊框）照實際高度。
+   */
+  function measureFullPopupNaturalHeight() {
+    const inner = popup.querySelector('.popup-inner');
+    if (!inner) return popup.offsetHeight;
+    const container = inner.querySelector('.popup-container');
+    if (!container || getComputedStyle(container).display === 'none') {
+      return inner.scrollHeight + (inner.offsetHeight - inner.clientHeight);
+    }
+    let columns = 0;
+    for (const col of container.children) {
+      if (getComputedStyle(col).display === 'none') continue;
+      // 釋義欄：標題帶固定、正文滾動 → 自然高度 = 欄高 − 正文可見高度 + 正文內容高度
+      const scroller = col.querySelector(':scope > .popup-main-body');
+      const natural = scroller ? col.offsetHeight - scroller.clientHeight + scroller.scrollHeight : col.scrollHeight;
+      columns = Math.max(columns, natural);
+    }
+    return inner.offsetHeight - container.offsetHeight + columns;
+  }
+
+  /**
+   * 依錨點重新定位完整彈窗：選擇上 / 下方、動態設定 max-height、對齊箭頭。
+   * @param {{ preferredSide?: 'above'|'below' }} [opts]
+   */
+  function positionFullPopup(opts = {}) {
+    if (!popupAnchor || !isFullPopupVisible()) return null;
+
+    const anchorRect = getAnchorViewportRect(popupAnchor);
+    // 寬度採用目標寬度（例句展開時 width 有過渡動畫，offsetWidth 可能仍是舊值）
+    let popupWidth = parseFloat(popup.style.width) || popup.offsetWidth || 320;
+    const cssMaxWidth = parseFloat(getComputedStyle(popup).maxWidth);
+    if (cssMaxWidth > 0) popupWidth = Math.min(popupWidth, cssMaxWidth);
+
+    const placement = computeAnchoredPlacement({
+      anchorRect,
+      popupWidth,
+      contentHeight: measureFullPopupNaturalHeight(),
+      viewportWidth: document.documentElement.clientWidth || window.innerWidth,
+      viewportHeight: window.innerHeight,
+      preferredSide: opts.preferredSide || popupAnchor.side,
+      minLeft: popupAnchor.minLeft,
+      showArrow: popupAnchor.showArrow,
+    });
+
+    popupAnchor.side = placement.side;
+    popup.style.setProperty('--jyut-popup-max-height', placement.maxHeight + 'px');
+    popup.style.position = 'absolute';
+    popup.style.left = (placement.left + window.scrollX) + 'px';
+    popup.style.top = (placement.top + window.scrollY) + 'px';
+
+    if (popupArrow) {
+      popupArrow.className = 'popup-arrow popup-arrow-' + placement.arrow;
+      popupArrow.style.left = placement.arrowLeft + 'px';
+      // 例句欄展開時，箭頭若落在右側例句欄上方，它接的是紙面而不是標題帶（書布主題據此換色）
+      const mainCol = popup.querySelector('.popup-main');
+      const mainWidth = mainCol ? mainCol.offsetWidth : 320;
+      popupArrow.classList.toggle('arrow-over-paper', popup.classList.contains('expanded-mode') && placement.arrowLeft > mainWidth);
+    }
+    updateScrollFades();
+    return placement;
+  }
+
+  /**
+   * 滾動區底部淡出提示：下方仍有內容時加上 .jy-more-below（CSS 以 mask 柔和淡出最後一行），
+   * 捲到底自動移除。
+   */
+  function updateScrollFades() {
+    if (!popup) return;
+    popup.querySelectorAll('.popup-main-body, .popup-examples').forEach((pane) => {
+      const more = pane.scrollHeight - pane.scrollTop - pane.clientHeight > 2;
+      pane.classList.toggle('jy-more-below', more);
+    });
+  }
+
+  /** 內容尺寸變化（異步翻譯、普通話重繪、問答、報告表單……）時，下一幀重新錨定 */
+  function schedulePopupReposition() {
+    if (popupRepositionRaf) return;
+    popupRepositionRaf = requestAnimationFrame(() => {
+      popupRepositionRaf = 0;
+      positionFullPopup();
+      updateScrollFades();
+    });
+  }
+
+  function ensurePopupResizeObserver() {
+    if (popupResizeObserver || typeof ResizeObserver === 'undefined' || !popup) return;
+    popupResizeObserver = new ResizeObserver(() => {
+      if (isFullPopupVisible()) schedulePopupReposition();
+    });
+    const inner = popup.querySelector('.popup-inner');
+    if (inner) popupResizeObserver.observe(inner);
+    popup.querySelectorAll('.popup-main, .popup-examples').forEach(el => popupResizeObserver.observe(el));
+    // 正文滾動區每次渲染都會重建：以捕獲階段監聽（scroll 不冒泡）
+    popup.addEventListener('scroll', updateScrollFades, { capture: true, passive: true });
+  }
+
+  // 例句展開 / 收起（寬度改變）後重新定位
+  function adjustPopupPosition() {
+    positionFullPopup();
   }
 
 
@@ -5654,37 +5850,54 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
 
   // 取消任何待執行的隱藏計時器
   function cancelScheduledHide() {
-    if (hideTimeout) {
-      clearTimeout(hideTimeout);
-      hideTimeout = null;
-    }
+    popupLifecycle.cancelScheduledHide();
   }
 
-  // 展開彈窗後的寬限期：防止剛展開、滑鼠尚未落定到新彈窗上時被誤判隱藏或重繪。
-  // 用單一時間戳取代過去的 expandLockTimer + waitingForMouseToEnterAfterExpand 兩個互相牽制的標誌。
-  function beginExpandGrace() {
-    expandGraceUntil = performance.now() + EXPAND_GRACE_MS;
-  }
-  function endExpandGrace() {
-    expandGraceUntil = 0;
-  }
-  function isInExpandGrace() {
-    return performance.now() < expandGraceUntil;
-  }
-
-  // 是否允許自動隱藏彈窗（展開寬限期內、或正在問答時不隱藏）
+  // 是否允許自動隱藏（展開後等待進入、或正在問答 / AI 翻譯時不隱藏）
   function canAutoHide() {
-    if (isInExpandGrace()) return false; // 展開寬限期內不隱藏
-    if (popup && popup.querySelector('.popup-qa-container')) return false; // 主彈窗問答開啟
-    if (translatePopup && translatePopup.querySelector('.popup-qa-container')) return false; // 翻譯浮窗問答開啟
-    if (popup && popup.classList.contains('jyutping-popup-pinned')) return false; // AI 翻譯中
-    if (translatePopup && translatePopup.classList.contains('jyutping-popup-pinned')) return false; // AI 翻譯中
-    return true;
+    return popupLifecycle.canAutoHide();
   }
 
-  // 僅在非「剛導航」狀態下安排隱藏（導航後保持彈窗）
+  // 目前目標詞的外框（視口座標）
+  function getCurrentAnchorRect() {
+    try {
+      if (highlightedRubyElement && highlightedRubyElement.isConnected) return highlightedRubyElement.getBoundingClientRect();
+      if (currentRange) {
+        const r = currentRange.getBoundingClientRect();
+        if (r && (r.width > 0 || r.height > 0)) return r;
+      }
+    } catch (e) { /* range 已失效 */ }
+    if (popupAnchor) {
+      const a = getAnchorViewportRect(popupAnchor);
+      return { ...a };
+    }
+    return null;
+  }
+
+  /**
+   * 游標離開目標詞（且不在彈窗上）：立即收起彈窗與高亮；
+   * 僅當游標正從詞語移向彈窗時給予短暫寬限（安全三角形，見 hover-intent.js）。
+   */
+  function requestHoverDismiss() {
+    if (justNavigated) return; // 彈窗內導航後保持，直到游標回到彈窗
+    if (isMouseOverPopup) return;
+    if (isShrinkHoldKeeping()) { cancelScheduledHide(); return; }
+    const hasPopup = !!popup && popup.style.display !== 'none';
+    const hasHighlight = highlightSpans.length > 0 || !!highlightedRubyElement || !!currentWord;
+    if (!hasPopup && !hasHighlight) return;
+    const decision = decideHoverDismiss({
+      pointer: getPointer(),
+      prevPointer: getPointerApex(),
+      anchorRect: getCurrentAnchorRect(),
+      popupRect: hasPopup ? popup.getBoundingClientRect() : null,
+      options: (translatePopup && translatePopup.style.display !== 'none') ? { graceMs: 300 } : undefined,
+    });
+    popupLifecycle.applyDismissDecision(decision);
+  }
+
+  // 舊名稱保留：所有「游標不在詞上」的分支統一走即時決策
   function maybeScheduleHide() {
-    if (!justNavigated) scheduleHidePopup();
+    requestHoverDismiss();
   }
 
   // 彈窗可見且滑鼠不在其上時才安排隱藏
@@ -5696,26 +5909,18 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
 
   // 延遲隱藏（給用戶時間移動到彈窗上，數值越小消失越快）
   function scheduleHidePopup(delay = 150) {
-    cancelScheduledHide();
-    if (!canAutoHide()) return; // 展開寬限期內、或問答開啟時不自動隱藏
-
-    let actualDelay = delay;
-    if (translatePopup && translatePopup.style.display !== 'none') {
-      actualDelay = Math.max(actualDelay, 300);
-    }
-
-    hideTimeout = setTimeout(() => {
-      // 只有在滑鼠移出且不是粘滯的情況下隱藏
-      // 現在主要依賴點擊隱藏，但離開彈窗也會隱藏
-      if (!isMouseOverPopup) {
-        hidePopup();
-      }
-      hideTimeout = null;
-    }, actualDelay); 
+    popupLifecycle.scheduleHide(delay);
   }
 
   // 隱藏彈窗
   function hidePopup(keepHighlight = false) {
+    // 任何隱藏（含點擊外部、Escape 等明確關閉）都清除展開粘滯與待執行的隱藏計時器，避免卡住
+    popupLifecycle.notifyHidden();
+    popupShowingFull = false;
+    popupAnchor = null;
+    // 隱藏後游標不可能還「在彈窗上」（隱藏元素不會再派發 mouseleave），彈窗內導航狀態也隨之結束
+    isMouseOverPopup = false;
+    justNavigated = false;
     currentActiveReading = null;
 
     if (activePopupRubyElement) {
@@ -5726,6 +5931,8 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
     if (popupSubwordsFlyout) {
       popupSubwordsFlyout.style.display = 'none';
     }
+    clearTimeout(flyoutDwellTimeout);
+    flyoutDwellTimeout = null;
     cancelHideFlyout();
     _currentSubwordRoot = '';
     currentSubwordCandidates = [];
@@ -5734,7 +5941,8 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       popup.classList.remove('jyutping-popup-pinned');
       popup.style.display = 'none';
       popup.style.minHeight = '';
-      lastTabSwitchTime = 0;
+      releasePopupHeightHold();
+      popupShrinkHold = null;
       hideRubyFadeMask();
       removeCompactStyles();
       const qaContainer = popup.querySelector('.popup-qa-container');
@@ -5821,7 +6029,9 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
           }
         } else {
           const highlight = new Highlight(range);
-          CSS.highlights.set(`jyutping-highlight-${styleKey}`, highlight);
+          // 預設高亮在深色網頁上改用亮暖色版本，深淺網頁都清晰而不刺眼
+          const onDark = styleKey === 'yellow' && isElementOnDarkBackground(textNode.parentElement);
+          CSS.highlights.set(`jyutping-highlight-${styleKey}${onDark ? '-dark' : ''}`, highlight);
         }
       } else {
         // 標準高亮模式（舊瀏覽器 fallback）
@@ -5851,6 +6061,7 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
     if (typeof CSS !== 'undefined' && CSS.highlights) {
       CSS.highlights.delete('jyutping-highlight');
       CSS.highlights.delete('jyutping-highlight-yellow');
+      CSS.highlights.delete('jyutping-highlight-yellow-dark');
       CSS.highlights.delete('jyutping-highlight-blue');
       CSS.highlights.delete('jyutping-highlight-red');
       CSS.highlights.delete('jyutping-highlight-green');
@@ -6114,10 +6325,18 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
     }
   }
 
+  /** 重新開啟（或設定同步為開啟）：清除所有暫停型旗標與卡住的狀態，已打開的分頁立即恢復懸停 */
+  function reEnableHover() {
+    if (typeof resetHoverGuardsHook === 'function') resetHoverGuardsHook();
+    popupLifecycle.notifyHidden();
+    loadDictionary();
+  }
+
   // 監聽來自 popup 的消息（切換開關、設定等）
   chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === 'toggleEnabled') {
       isEnabled = request.enabled;
+      if (isEnabled) reEnableHover();
       if (!isEnabled) {
         hidePopup();
         if (isFullPageRubyActive) removeRubyAnnotations(document.body);
@@ -6148,16 +6367,11 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
         highlightStyle = request.style;
       }
     } else if (request.action === 'changePopupTheme') {
-      popupTheme = request.theme;
-      applyPopupTheme(popupTheme);
+      popupTheme = normalizeThemeSettings({ popupTheme: request.theme, popupThemeVersion: 2 }).popupTheme;
+      applyPopupTheme();
     } else if (request.action === 'changePopupThemeMode') {
       popupThemeMode = request.mode;
-      applyPopupTheme();
-    } else if (request.action === 'changePopupThemeDay') {
-      popupThemeDay = request.theme;
-      applyPopupTheme();
-    } else if (request.action === 'changePopupThemeNight') {
-      popupThemeNight = request.theme;
+      if (request.surface) popupSurface = request.surface === 'dark' ? 'dark' : 'light';
       applyPopupTheme();
     } else if (request.action === 'changePopupThemeDayStart') {
       popupThemeDayStart = request.val;
@@ -6334,7 +6548,7 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
           simplified: entry ? entry.simplified : text,
           jyutping: reading ? reading.jyutping : (entry ? entry.jyutping : ''),
           yale: reading ? (reading.yale || jyutpingToYale(reading.jyutping)) : (entry ? jyutpingToYale(entry.jyutping) : ''),
-          english: reading ? (reading.english || []) : (entry ? (entry.english || []) : []),
+          english: reading ? (reading.english || []) : (entry ? (localizeLegacyForDisplay(entry).english || []) : []),
           sourceUrl: window.location.href,
           sourceTitle: document.title,
           entry_id: entry && entry.entries && entry.entries[0] ? entry.entries[0].id : null,
@@ -6890,7 +7104,7 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
 
     // 2. 如果是精簡模式，先切換為完整模式以顯示詞義與問答
     if (activePopup.id === 'cantonese-popup-dict' && activePopup.classList.contains('compact-mode')) {
-      beginExpandGrace();
+      popupLifecycle.beginExpandAwaitingEntry();
 
       const savedStyle = popupDisplayStyle;
       popupDisplayStyle = 'full';
@@ -6898,17 +7112,11 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
       popupDisplayStyle = savedStyle;
     }
 
-    // 強制將彈窗寬度改為固定值，以配合問答界面的顯示，防止在 loading 時收縮
-    activePopup.style.setProperty('width', '320px', 'important');
-    activePopup.style.setProperty('min-width', '320px', 'important');
-    activePopup.style.setProperty('max-width', '320px', 'important');
-
+    // 寬度：翻譯浮窗固定 320px 防止 loading 時收縮；詞典彈窗不鎖寬，例句欄照常 320 ⇄ 640px，
+    // 問答條橫跨整個彈窗底部（見 popup-qa-layout.js）
     const inner = activePopup.querySelector('.popup-inner');
     if (!inner) return;
-    inner.style.setProperty('width', '100%', 'important');
-    inner.style.setProperty('max-width', '100%', 'important');
-    inner.style.setProperty('min-width', '100%', 'important');
-    inner.style.setProperty('box-sizing', 'border-box', 'important');
+    applyQaWidth(activePopup);
 
     // 根據不同彈窗類型，計算邊距以實現完美對齊
     const isTranslate = activePopup.id === 'cantonese-translate-popup';
@@ -7066,6 +7274,11 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
 
   // 垂直位置微調，防止彈窗下邊界溢出視口
   function adjustPopupVerticalPosition(activePopup) {
+    // 主彈窗完整模式：交由錨定定位處理（保持貼住目標詞並收窄高度）
+    if (activePopup === popup && popupAnchor && isFullPopupVisible()) {
+      positionFullPopup();
+      return;
+    }
     const rect = activePopup.getBoundingClientRect();
     const viewportHeight = window.innerHeight;
     if (rect.bottom > viewportHeight - 10) {
@@ -7075,9 +7288,8 @@ import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.
     }
   }
 
-  // jyut.hk 的登入交接改由網站直接呼叫擴展（manifest externally_connectable +
-  // background onMessageExternal，Chrome 驗證來源），不再在內容腳本中接收網頁事件：
-  // 任何網頁都能偽造 window 事件 / postMessage，而且舊做法只比對主機名稱是否「包含」jyut.hk。
+  // 不在內容腳本中接收網頁的登入事件：任何網頁都能偽造 window 事件 / postMessage。
+  // 擴展 1.6.0 起也不接受 jyut.hk 網站的登入交接（網站 v1.0 不提供登入），登入只在擴展內完成。
 
   // 啟動
   if (document.readyState === 'loading') {
