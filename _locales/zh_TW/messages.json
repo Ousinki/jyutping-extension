@@ -1,6 +1,6 @@
 {
   "clDesc": {
-    "message": "本次更新帶來了以下優化：",
+    "message": "這次更新有兩大亮點：",
     "description": "Changelog description"
   },
   "clItem10": {
@@ -14,6 +14,12 @@
   },
   "clItem13": {
     "message": "<b>問題修復</b>：其他 Bug 修復。"
+  },
+  "clItem20": {
+    "message": "<b>全新 iOS App「JHK 粵語詞典」登場</b>：離線查詞、地道粵語發音、生詞字卡複習，隨時隨地學粵語。<a class=\"changelog-link\" href=\"https://jyut.hk/#ios\" target=\"_blank\" rel=\"noopener noreferrer\">前往 jyut.hk 預覽及下載 →</a>"
+  },
+  "clItem21": {
+    "message": "<b>生詞本雲端同步</b>：以電郵驗證碼或 Google 登入（可選），生詞本會在擴展、iOS App 及你其他已登入的瀏覽器之間自動同步；不登入亦照常在本機使用。"
   },
   "clItem5": {
     "message": "🎨 <b>新增注音背景樣式</b>：Ruby 內嵌注音模式現已支援「實色背景」與「消散背景」，在任何網頁背景下都能保證音標清晰可見。",
@@ -166,7 +172,7 @@
     "message": "淺灰 (#999)"
   },
   "optCompactExpandBtn": {
-    "message": "在音標旁顯示 <img src=\"icon_favicon.svg\" style=\"width: 14px; height: 14px; filter: grayscale(100%); vertical-align: middle; margin: 0 4px;\" /> 展開完整詞典按鈕",
+    "message": "在音標旁顯示 <img src=\"assets/logo-flower-badge.svg\" alt=\"\" style=\"width: 16px; height: 16px; vertical-align: middle; margin: 0 4px;\" /> 展開完整詞典按鈕",
     "description": "optCompactExpandBtn"
   },
   "optEnableSubwordsFlyout": {
@@ -761,12 +767,7 @@
     "description": "optThemeMode"
   },
   "optThemeModeDesc": {
-    "message": "選擇固定使用單一主題，或跟隨系統/網頁外觀自動切換",
-    "description": "optThemeModeDesc"
-  },
-  "optThemeModeManual": {
-    "message": "固定主題",
-    "description": "optThemeModeManual"
+    "message": "選擇書布版本，紙面可固定淺色 / 深色，或跟隨系統、網頁明暗自動切換"
   },
   "optThemeModeAutoTime": {
     "message": "定時自動切換（白天 / 夜間）",
@@ -824,45 +825,13 @@
     "message": "跟隨系統",
     "description": "optThemeAuto"
   },
-  "optThemeClassic": {
-    "message": "經典",
-    "description": "optThemeClassic"
-  },
-  "optThemeDark": {
-    "message": "深色",
-    "description": "optThemeDark"
-  },
   "optThemeDesc": {
     "message": "選擇詞典彈窗的配色風格",
     "description": "optThemeDesc"
   },
-  "optThemeGlass": {
-    "message": "毛玻璃",
-    "description": "optThemeGlass"
-  },
-  "optThemeHK": {
-    "message": "香港紅",
-    "description": "optThemeHK"
-  },
-  "optThemeInk": {
-    "message": "墨韻",
-    "description": "optThemeInk"
-  },
   "optThemeLight": {
     "message": "淺色",
     "description": "optThemeLight"
-  },
-  "optThemeMint": {
-    "message": "薄荷綠",
-    "description": "optThemeMint"
-  },
-  "optThemeOcean": {
-    "message": "海洋藍",
-    "description": "optThemeOcean"
-  },
-  "optThemeWarm": {
-    "message": "暖陽",
-    "description": "optThemeWarm"
   },
   "optTitle": {
     "message": "粵語懸浮詞典",
@@ -1361,63 +1330,6 @@
   "optYueDefLangZhHant": {
     "message": "繁體中文 (Traditional Chinese)"
   },
-  "fbTitle": {
-    "message": "助力插件做得更好 🚀"
-  },
-  "fbQ1Title": {
-    "message": "1. 您最常使用的語言是什麼？"
-  },
-  "fbLangZhHant": {
-    "message": "繁體中文 (Traditional Chinese)"
-  },
-  "fbLangZhHans": {
-    "message": "簡體中文 (Simplified Chinese)"
-  },
-  "fbLangEn": {
-    "message": "English (英文)"
-  },
-  "fbLangJa": {
-    "message": "日本語 (日文)"
-  },
-  "fbLangKo": {
-    "message": "한국어 (韓文)"
-  },
-  "fbOptOther": {
-    "message": "其他："
-  },
-  "fbQ2Title": {
-    "message": "2. 您對當前插件的整體評價如何？"
-  },
-  "fbQ3Title": {
-    "message": "3. 想要改進的內容、期待的新功能或 Bug 反饋？(選填)"
-  },
-  "fbCommentsPlaceholder": {
-    "message": "請告訴我們您的想法..."
-  },
-  "fbPrivacyDesc": {
-    "message": "允許附加基本環境資訊 (介面語言與作業系統) 以協助我們更好地優化體驗。"
-  },
-  "btnPrevStep": {
-    "message": "上一步"
-  },
-  "btnNextStep": {
-    "message": "下一步"
-  },
-  "btnSubmit": {
-    "message": "提交"
-  },
-  "btnSubmitting": {
-    "message": "發送中..."
-  },
-  "fbSuccessTitle": {
-    "message": "✅ 感謝您的反饋！"
-  },
-  "fbSuccessDesc": {
-    "message": "我們將持續優化插件體驗。"
-  },
-  "fbErrorAlert": {
-    "message": "反饋發送失敗，請稍後再試。"
-  },
   "wordbookTabAll": {
     "message": "全部生詞"
   },
@@ -1705,6 +1617,188 @@
   },
   "folderDeleted": {
     "message": "已刪除資料夾「$1」"
+  },
+  "wnPageTitle": {
+    "message": "粵語懸浮詞典 v{version} 最新功能",
+    "description": "wnPageTitle"
+  },
+  "wnWhatsNew": {
+    "message": "最新功能",
+    "description": "wnWhatsNew"
+  },
+  "wnHeroEyebrow": {
+    "message": "全新登場 · iPhone App",
+    "description": "wnHeroEyebrow"
+  },
+  "wnAppName": {
+    "message": "JHK 粵語詞典",
+    "description": "wnAppName"
+  },
+  "wnHeroTagline": {
+    "message": "把粵語詞典帶上 iPhone。離線查詞、聽發音、用字卡溫習，隨時隨地學粵語。",
+    "description": "wnHeroTagline"
+  },
+  "wnHeroCta": {
+    "message": "了解更多及下載",
+    "description": "wnHeroCta"
+  },
+  "wnHeroNote": {
+    "message": "適用於 iPhone · 截圖與下載見 jyut.hk",
+    "description": "wnHeroNote"
+  },
+  "wnFeaturesTitle": {
+    "message": "在 iPhone 上，你可以",
+    "description": "wnFeaturesTitle"
+  },
+  "wnFeat1Title": {
+    "message": "離線詞典",
+    "description": "wnFeat1Title"
+  },
+  "wnFeat1Desc": {
+    "message": "詞庫存在手機上，沒有網絡、不用帳戶也能查詞。",
+    "description": "wnFeat1Desc"
+  },
+  "wnFeat2Title": {
+    "message": "粵語發音",
+    "description": "wnFeat2Title"
+  },
+  "wnFeat2Desc": {
+    "message": "單字讀音離線即聽，詞語和例句連線朗讀。",
+    "description": "wnFeat2Desc"
+  },
+  "wnFeat3Title": {
+    "message": "字卡與聆聽模式",
+    "description": "wnFeat3Title"
+  },
+  "wnFeat3Desc": {
+    "message": "用字卡複習生詞本，或開聆聽模式邊聽邊溫。",
+    "description": "wnFeat3Desc"
+  },
+  "wnFeat4Title": {
+    "message": "手寫與相機查詞",
+    "description": "wnFeat4Title"
+  },
+  "wnFeat4Desc": {
+    "message": "不懂拼音也能手寫查字，或用相機、相片掃描文字。",
+    "description": "wnFeat4Desc"
+  },
+  "wnFeat5Title": {
+    "message": "主畫面小工具",
+    "description": "wnFeat5Title"
+  },
+  "wnFeat5Desc": {
+    "message": "不開 App 也能溫習生詞、查看背詞進度。",
+    "description": "wnFeat5Desc"
+  },
+  "wnSyncEyebrow": {
+    "message": "擴展更新 · 可選",
+    "description": "wnSyncEyebrow"
+  },
+  "wnSyncTitle": {
+    "message": "生詞本，與 iPhone 同步",
+    "description": "wnSyncTitle"
+  },
+  "wnSyncBody": {
+    "message": "以電郵驗證碼或 Google 登入後，瀏覽器裡的生詞本會自動與 iPhone 上的 JHK 粵語詞典，以及你其他已登入的瀏覽器同步。登入完全可選——不登入，一切照常在本機運作。",
+    "description": "wnSyncBody"
+  },
+  "wnSyncCta": {
+    "message": "登入並開啟同步",
+    "description": "wnSyncCta"
+  },
+  "wnSyncNodeExtension": {
+    "message": "瀏覽器擴展",
+    "description": "wnSyncNodeExtension"
+  },
+  "wnSyncNodeIphone": {
+    "message": "iPhone",
+    "description": "wnSyncNodeIphone"
+  },
+  "wnPolishTitle": {
+    "message": "更順手的細節",
+    "description": "wnPolishTitle"
+  },
+  "wnPolish1Title": {
+    "message": "全新紫荊圖標",
+    "description": "wnPolish1Title"
+  },
+  "wnPolish1Desc": {
+    "message": "工具列與懸浮窗的展開按鈕換上實心紫荊，深淺色背景都清晰。",
+    "description": "wnPolish1Desc"
+  },
+  "wnPolish2Title": {
+    "message": "展開更從容",
+    "description": "wnPolish2Title"
+  },
+  "wnPolish2Desc": {
+    "message": "點擊展開完整詞典後，詞典會一直保持顯示，等你把游標移過去。",
+    "description": "wnPolish2Desc"
+  },
+  "wnPolish3Title": {
+    "message": "更安全的粵語語音",
+    "description": "wnPolish3Title"
+  },
+  "wnPolish3Desc": {
+    "message": "預設的粵語朗讀改經加密連線（HTTPS）提供。",
+    "description": "wnPolish3Desc"
+  },
+  "wnLinkSettings": {
+    "message": "擴展設定",
+    "description": "wnLinkSettings"
+  },
+  "wnLinkWordbook": {
+    "message": "打開生詞本",
+    "description": "wnLinkWordbook"
+  },
+  "wnLinkIos": {
+    "message": "jyut.hk 上的 iOS App",
+    "description": "wnLinkIos"
+  },
+  "wnFooterNote": {
+    "message": "由舊版升級會保留你的生詞本與設定。",
+    "description": "wnFooterNote"
+  },
+  "optWhatsNewLink": {
+    "message": "最新功能",
+    "description": "optWhatsNewLink"
+  },
+  "optDefTranslationLang": {
+    "message": "釋義與例句翻譯語言"
+  },
+  "optDefTranslationLangDesc": {
+    "message": "懸浮窗與生詞本中，釋義和例句的對譯顯示為英文或普通話（離線數據；沒有普通話時顯示英文）"
+  },
+  "optDefTranslationLangEn": {
+    "message": "英文 English"
+  },
+  "optDefTranslationLangZh": {
+    "message": "普通話"
+  },
+  "optZhScript": {
+    "message": "普通話字形"
+  },
+  "optZhScriptDesc": {
+    "message": "普通話釋義與例句在懸浮窗、生詞本與默寫中顯示為繁體或簡體"
+  },
+  "optZhScriptAuto": {
+    "message": "跟隨介面語言"
+  },
+  "optZhScriptHans": {
+    "message": "簡體 (简体)"
+  },
+  "optZhScriptHant": {
+    "message": "繁體 (繁體)"
+  },
+  "optThemeEdition": {
+    "message": "書布版本"
+  },
+  "optEditionDaily": {
+    "message": "每日輪換"
+  },
+  "optSurfaceLight": {
+    "message": "淺色紙面"
+  },
+  "optSurfaceDark": {
+    "message": "深色紙面"
   }
 }
-

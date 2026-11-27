@@ -179,12 +179,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // === 2. Theme Management (Fully synchronized with Options & Wordbook) ===
   const applyUITheme = (theme) => {
-    const isDark = theme === 'dark' || (theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    if (isDark) {
-      document.documentElement.setAttribute('data-theme', 'dark');
-    } else {
-      document.documentElement.removeAttribute('data-theme');
-    }
+    window.jyutApplyTheme(theme);
   };
 
   // Initial theme load

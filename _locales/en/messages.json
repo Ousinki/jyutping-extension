@@ -1,6 +1,6 @@
 {
   "clDesc": {
-    "message": "This update brings the following improvements:",
+    "message": "Two big highlights in this release:",
     "description": "Changelog description"
   },
   "clItem10": {
@@ -14,6 +14,12 @@
   },
   "clItem13": {
     "message": "<b>Bug Fixes</b>: Other bug fixes."
+  },
+  "clItem20": {
+    "message": "<b>Meet JHK Cantonese Dictionary, our new iOS app</b>: an offline dictionary, authentic Cantonese pronunciation and flashcards, so you can keep learning on the go. <a class=\"changelog-link\" href=\"https://jyut.hk/#ios\" target=\"_blank\" rel=\"noopener noreferrer\">Preview and download at jyut.hk →</a>"
+  },
+  "clItem21": {
+    "message": "<b>Your wordbook, synced</b>: Sign in (optional) with an email code or Google and your wordbook syncs automatically between this extension, the iOS app and your other signed-in browsers. Prefer not to sign in? Everything keeps working locally."
   },
   "clItem5": {
     "message": "🎨 <b>New Ruby Background Styles</b>: Ruby annotation mode now supports 'Solid' and 'Fade' background options, ensuring clear readability on any webpage background.",
@@ -166,7 +172,7 @@
     "message": "Light Gray (#999)"
   },
   "optCompactExpandBtn": {
-    "message": "Show <img src=\"icon_favicon.svg\" style=\"width: 14px; height: 14px; filter: grayscale(100%); vertical-align: middle; margin: 0 4px;\" /> full dictionary expand button next to phonetics",
+    "message": "Show <img src=\"assets/logo-flower-badge.svg\" alt=\"\" style=\"width: 16px; height: 16px; vertical-align: middle; margin: 0 4px;\" /> full dictionary expand button next to phonetics",
     "description": "optCompactExpandBtn"
   },
   "optEnableSubwordsFlyout": {
@@ -761,12 +767,7 @@
     "description": "optThemeMode"
   },
   "optThemeModeDesc": {
-    "message": "Choose fixed theme, or follow system/page appearance",
-    "description": "optThemeModeDesc"
-  },
-  "optThemeModeManual": {
-    "message": "Fixed Theme",
-    "description": "optThemeModeManual"
+    "message": "Pick a bookcloth edition; keep the paper light or dark, or follow the system or page brightness"
   },
   "optThemeModeAutoTime": {
     "message": "Scheduled Auto-switch (Day / Night)",
@@ -824,45 +825,13 @@
     "message": "Auto",
     "description": "optThemeAuto"
   },
-  "optThemeClassic": {
-    "message": "Classic",
-    "description": "optThemeClassic"
-  },
-  "optThemeDark": {
-    "message": "Dark",
-    "description": "optThemeDark"
-  },
   "optThemeDesc": {
     "message": "Select popup color scheme",
     "description": "optThemeDesc"
   },
-  "optThemeGlass": {
-    "message": "Glassmorphism",
-    "description": "optThemeGlass"
-  },
-  "optThemeHK": {
-    "message": "Hong Kong Red",
-    "description": "optThemeHK"
-  },
-  "optThemeInk": {
-    "message": "Ink Paint",
-    "description": "optThemeInk"
-  },
   "optThemeLight": {
     "message": "Light",
     "description": "optThemeLight"
-  },
-  "optThemeMint": {
-    "message": "Mint Green",
-    "description": "optThemeMint"
-  },
-  "optThemeOcean": {
-    "message": "Ocean Blue",
-    "description": "optThemeOcean"
-  },
-  "optThemeWarm": {
-    "message": "Warm Sun",
-    "description": "optThemeWarm"
   },
   "optTitle": {
     "message": "Jyutping Hover Dictionary",
@@ -1361,63 +1330,6 @@
   "optYueDefLangZhHant": {
     "message": "Traditional Chinese (繁體中文)"
   },
-  "fbTitle": {
-    "message": "Help Make the Extension Better 🚀"
-  },
-  "fbQ1Title": {
-    "message": "1. What is your primary language?"
-  },
-  "fbLangZhHant": {
-    "message": "Traditional Chinese (繁體中文)"
-  },
-  "fbLangZhHans": {
-    "message": "Simplified Chinese (簡體中文)"
-  },
-  "fbLangEn": {
-    "message": "English (英文)"
-  },
-  "fbLangJa": {
-    "message": "Japanese (日本語)"
-  },
-  "fbLangKo": {
-    "message": "Korean (한국어)"
-  },
-  "fbOptOther": {
-    "message": "Other: "
-  },
-  "fbQ2Title": {
-    "message": "2. How would you rate the overall experience?"
-  },
-  "fbQ3Title": {
-    "message": "3. Improvements, feature requests, or bug reports? (Optional)"
-  },
-  "fbCommentsPlaceholder": {
-    "message": "Please share your thoughts with us..."
-  },
-  "fbPrivacyDesc": {
-    "message": "Allow attaching basic system info (UI language & OS) to help us optimize the experience."
-  },
-  "btnPrevStep": {
-    "message": "Previous"
-  },
-  "btnNextStep": {
-    "message": "Next"
-  },
-  "btnSubmit": {
-    "message": "Submit"
-  },
-  "btnSubmitting": {
-    "message": "Submitting..."
-  },
-  "fbSuccessTitle": {
-    "message": "✅ Thank you for your feedback!"
-  },
-  "fbSuccessDesc": {
-    "message": "We will continue to improve the extension experience."
-  },
-  "fbErrorAlert": {
-    "message": "Failed to submit feedback. Please try again later."
-  },
   "wordbookTabAll": {
     "message": "All Words"
   },
@@ -1705,5 +1617,188 @@
   },
   "folderDeleted": {
     "message": "Folder \"$1\" deleted"
+  },
+  "wnPageTitle": {
+    "message": "What's new in Jyutping Hover Dictionary v{version}",
+    "description": "wnPageTitle"
+  },
+  "wnWhatsNew": {
+    "message": "What's new",
+    "description": "wnWhatsNew"
+  },
+  "wnHeroEyebrow": {
+    "message": "New · iPhone app",
+    "description": "wnHeroEyebrow"
+  },
+  "wnAppName": {
+    "message": "JHK Cantonese Dictionary",
+    "description": "wnAppName"
+  },
+  "wnHeroTagline": {
+    "message": "Take your Cantonese dictionary to iPhone. Look words up offline, hear how they sound and review with flashcards, wherever you are.",
+    "description": "wnHeroTagline"
+  },
+  "wnHeroCta": {
+    "message": "Learn more & download",
+    "description": "wnHeroCta"
+  },
+  "wnHeroNote": {
+    "message": "For iPhone · screenshots and download at jyut.hk",
+    "description": "wnHeroNote"
+  },
+  "wnFeaturesTitle": {
+    "message": "On iPhone, you can",
+    "description": "wnFeaturesTitle"
+  },
+  "wnFeat1Title": {
+    "message": "Offline dictionary",
+    "description": "wnFeat1Title"
+  },
+  "wnFeat1Desc": {
+    "message": "The dictionary lives on your phone, so lookups work with no connection and no account.",
+    "description": "wnFeat1Desc"
+  },
+  "wnFeat2Title": {
+    "message": "Cantonese pronunciation",
+    "description": "wnFeat2Title"
+  },
+  "wnFeat2Desc": {
+    "message": "Single syllables play offline; words and example sentences are read aloud online.",
+    "description": "wnFeat2Desc"
+  },
+  "wnFeat3Title": {
+    "message": "Flashcards & listening",
+    "description": "wnFeat3Title"
+  },
+  "wnFeat3Desc": {
+    "message": "Review your wordbook with flashcards, or switch to listening mode.",
+    "description": "wnFeat3Desc"
+  },
+  "wnFeat4Title": {
+    "message": "Handwriting & camera",
+    "description": "wnFeat4Title"
+  },
+  "wnFeat4Desc": {
+    "message": "Don't know the romanisation? Write the character, or scan text with your camera or photos.",
+    "description": "wnFeat4Desc"
+  },
+  "wnFeat5Title": {
+    "message": "Home Screen widgets",
+    "description": "wnFeat5Title"
+  },
+  "wnFeat5Desc": {
+    "message": "Review words and check your progress without opening the app.",
+    "description": "wnFeat5Desc"
+  },
+  "wnSyncEyebrow": {
+    "message": "Extension update · optional",
+    "description": "wnSyncEyebrow"
+  },
+  "wnSyncTitle": {
+    "message": "Your wordbook, on your iPhone too",
+    "description": "wnSyncTitle"
+  },
+  "wnSyncBody": {
+    "message": "Sign in with an email code or Google and the wordbook in your browser syncs automatically with JHK Cantonese Dictionary on iPhone and your other signed-in browsers. Signing in is entirely optional: without it, everything keeps working on this device.",
+    "description": "wnSyncBody"
+  },
+  "wnSyncCta": {
+    "message": "Sign in to sync",
+    "description": "wnSyncCta"
+  },
+  "wnSyncNodeExtension": {
+    "message": "Browser extension",
+    "description": "wnSyncNodeExtension"
+  },
+  "wnSyncNodeIphone": {
+    "message": "iPhone",
+    "description": "wnSyncNodeIphone"
+  },
+  "wnPolishTitle": {
+    "message": "Smoother details",
+    "description": "wnPolishTitle"
+  },
+  "wnPolish1Title": {
+    "message": "A fresh bauhinia icon",
+    "description": "wnPolish1Title"
+  },
+  "wnPolish1Desc": {
+    "message": "The toolbar button and the popup expand button now use a solid bauhinia that stays clear on light and dark backgrounds.",
+    "description": "wnPolish1Desc"
+  },
+  "wnPolish2Title": {
+    "message": "Expanding that waits for you",
+    "description": "wnPolish2Title"
+  },
+  "wnPolish2Desc": {
+    "message": "After you click expand, the full dictionary stays open until your cursor reaches it.",
+    "description": "wnPolish2Desc"
+  },
+  "wnPolish3Title": {
+    "message": "Safer Cantonese voice",
+    "description": "wnPolish3Title"
+  },
+  "wnPolish3Desc": {
+    "message": "The default Cantonese voice is now delivered over an encrypted HTTPS connection.",
+    "description": "wnPolish3Desc"
+  },
+  "wnLinkSettings": {
+    "message": "Extension settings",
+    "description": "wnLinkSettings"
+  },
+  "wnLinkWordbook": {
+    "message": "Open wordbook",
+    "description": "wnLinkWordbook"
+  },
+  "wnLinkIos": {
+    "message": "iOS app on jyut.hk",
+    "description": "wnLinkIos"
+  },
+  "wnFooterNote": {
+    "message": "Upgrading keeps your wordbook and settings.",
+    "description": "wnFooterNote"
+  },
+  "optWhatsNewLink": {
+    "message": "What's new",
+    "description": "optWhatsNewLink"
+  },
+  "optDefTranslationLang": {
+    "message": "Definition & Example Translation"
+  },
+  "optDefTranslationLangDesc": {
+    "message": "Show the translation line under definitions and examples in English or Mandarin, in the popup and wordbook (offline; falls back to English when no Mandarin is available)"
+  },
+  "optDefTranslationLangEn": {
+    "message": "English"
+  },
+  "optDefTranslationLangZh": {
+    "message": "Mandarin (普通話)"
+  },
+  "optZhScript": {
+    "message": "Mandarin script"
+  },
+  "optZhScriptDesc": {
+    "message": "Show Mandarin definitions and examples in Simplified or Traditional characters in the popup, word book and spelling practice"
+  },
+  "optZhScriptAuto": {
+    "message": "Follow UI language"
+  },
+  "optZhScriptHans": {
+    "message": "Simplified (简体)"
+  },
+  "optZhScriptHant": {
+    "message": "Traditional (繁體)"
+  },
+  "optThemeEdition": {
+    "message": "Bookcloth edition"
+  },
+  "optEditionDaily": {
+    "message": "Daily"
+  },
+  "optSurfaceLight": {
+    "message": "Light paper"
+  },
+  "optSurfaceDark": {
+    "message": "Dark paper"
   }
 }

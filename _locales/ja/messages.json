@@ -1,6 +1,6 @@
 {
   "clDesc": {
-    "message": "このアップデートには以下の改善が含まれています：",
+    "message": "今回のアップデートの 2 つの目玉：",
     "description": "Changelog description"
   },
   "clItem10": {
@@ -14,6 +14,12 @@
   },
   "clItem13": {
     "message": "<b>バグ修正</b>：その他のバグを修正しました。"
+  },
+  "clItem20": {
+    "message": "<b>新しい iOS アプリ「JHK 粵語詞典」登場</b>：オフライン辞書、本格的な広東語の発音、単語カードで、いつでもどこでも広東語を学べます。<a class=\"changelog-link\" href=\"https://jyut.hk/#ios\" target=\"_blank\" rel=\"noopener noreferrer\">jyut.hk でプレビュー・ダウンロード →</a>"
+  },
+  "clItem21": {
+    "message": "<b>単語帳をクラウド同期</b>：メール確認コードまたは Google でログイン（任意）すると、単語帳がこの拡張機能・iOS アプリ・ログイン済みの他のブラウザ間で自動同期されます。ログインしなくても端末内でそのまま使えます。"
   },
   "clItem5": {
     "message": "🎨 <b>新しいルビ背景スタイル</b>：ルビ注音モードで「単色背景」と「フェード背景」をサポートし、どんなウェブページの背景でも発音記号がはっきりと見えるようになりました。",
@@ -166,7 +172,7 @@
     "message": "ライトグレー (#999)"
   },
   "optCompactExpandBtn": {
-    "message": "発音記号の横に <img src=\"icon_favicon.svg\" style=\"width: 14px; height: 14px; filter: grayscale(100%); vertical-align: middle; margin: 0 4px;\" /> 辞書展開ボタンを表示",
+    "message": "発音記号の横に <img src=\"assets/logo-flower-badge.svg\" alt=\"\" style=\"width: 16px; height: 16px; vertical-align: middle; margin: 0 4px;\" /> 辞書展開ボタンを表示",
     "description": "optCompactExpandBtn"
   },
   "optEnableSubwordsFlyout": {
@@ -740,12 +746,7 @@
     "description": "optThemeMode"
   },
   "optThemeModeDesc": {
-    "message": "固定テーマ、またはシステム/ページ外観に追従を選択",
-    "description": "optThemeModeDesc"
-  },
-  "optThemeModeManual": {
-    "message": "固定テーマ",
-    "description": "optThemeModeManual"
+    "message": "ブッククロスを選び、紙面をライト / ダークに固定するか、システムやページの明るさに合わせます"
   },
   "optThemeModeAutoTime": {
     "message": "時間帯で自動切り替え (昼 / 夜)",
@@ -803,45 +804,13 @@
     "message": "システム",
     "description": "optThemeAuto"
   },
-  "optThemeClassic": {
-    "message": "クラシック",
-    "description": "optThemeClassic"
-  },
-  "optThemeDark": {
-    "message": "ダーク",
-    "description": "optThemeDark"
-  },
   "optThemeDesc": {
     "message": "ポップアップのカラースキームを選択",
     "description": "optThemeDesc"
   },
-  "optThemeGlass": {
-    "message": "すりガラス",
-    "description": "optThemeGlass"
-  },
-  "optThemeHK": {
-    "message": "香港レッド",
-    "description": "optThemeHK"
-  },
-  "optThemeInk": {
-    "message": "インク",
-    "description": "optThemeInk"
-  },
   "optThemeLight": {
     "message": "ライト",
     "description": "optThemeLight"
-  },
-  "optThemeMint": {
-    "message": "ミントグリーン",
-    "description": "optThemeMint"
-  },
-  "optThemeOcean": {
-    "message": "オーシャンブルー",
-    "description": "optThemeOcean"
-  },
-  "optThemeWarm": {
-    "message": "ウォームサン",
-    "description": "optThemeWarm"
   },
   "optTitle": {
     "message": "Jyutping Hover Dictionary",
@@ -1358,63 +1327,6 @@
   "optParaTransEngineDesc": {
     "message": "Bing 翻訳は瞬時に結果を表示し、AI 翻訳はより自然ですが数秒かかります"
   },
-  "fbTitle": {
-    "message": "機能改善へのご協力 🚀"
-  },
-  "fbQ1Title": {
-    "message": "1. 主に使用している言語は何ですか？"
-  },
-  "fbLangZhHant": {
-    "message": "繁体字中国語 (Traditional Chinese)"
-  },
-  "fbLangZhHans": {
-    "message": "簡体字中国語 (Simplified Chinese)"
-  },
-  "fbLangEn": {
-    "message": "英語 (English)"
-  },
-  "fbLangJa": {
-    "message": "日本語 (Japanese)"
-  },
-  "fbLangKo": {
-    "message": "韓国語 (한국어)"
-  },
-  "fbOptOther": {
-    "message": "その他："
-  },
-  "fbQ2Title": {
-    "message": "2. この拡張機能の全体的な評価はいかがですか？"
-  },
-  "fbQ3Title": {
-    "message": "3. 改善点、期待する新機能、または不具合の報告（任意）"
-  },
-  "fbCommentsPlaceholder": {
-    "message": "ご意見をお聞かせください..."
-  },
-  "fbPrivacyDesc": {
-    "message": "体験向上のため、基本的な利用環境（言語とOS）の送信を許可する。"
-  },
-  "btnPrevStep": {
-    "message": "戻る"
-  },
-  "btnNextStep": {
-    "message": "次へ"
-  },
-  "btnSubmit": {
-    "message": "送信"
-  },
-  "btnSubmitting": {
-    "message": "送信中..."
-  },
-  "fbSuccessTitle": {
-    "message": "✅ フィードバックありがとうございます！"
-  },
-  "fbSuccessDesc": {
-    "message": "いただいたご意見をもとに機能向上に努めます。"
-  },
-  "fbErrorAlert": {
-    "message": "送信に失敗しました。後でもう一度お試しください。"
-  },
   "wordbookTabAll": {
     "message": "すべての単語"
   },
@@ -1702,6 +1614,188 @@
   },
   "folderDeleted": {
     "message": "フォルダ「$1」を削除しました"
+  },
+  "wnPageTitle": {
+    "message": "Jyutping Hover Dictionary v{version} の新機能",
+    "description": "wnPageTitle"
+  },
+  "wnWhatsNew": {
+    "message": "新機能",
+    "description": "wnWhatsNew"
+  },
+  "wnHeroEyebrow": {
+    "message": "新登場 · iPhone アプリ",
+    "description": "wnHeroEyebrow"
+  },
+  "wnAppName": {
+    "message": "JHK 粵語詞典",
+    "description": "wnAppName"
+  },
+  "wnHeroTagline": {
+    "message": "広東語辞書を iPhone に。オフラインで調べ、発音を聞き、単語カードで復習。いつでもどこでも広東語を。",
+    "description": "wnHeroTagline"
+  },
+  "wnHeroCta": {
+    "message": "詳細・ダウンロード",
+    "description": "wnHeroCta"
+  },
+  "wnHeroNote": {
+    "message": "iPhone 対応 · スクリーンショットとダウンロードは jyut.hk で",
+    "description": "wnHeroNote"
+  },
+  "wnFeaturesTitle": {
+    "message": "iPhone でできること",
+    "description": "wnFeaturesTitle"
+  },
+  "wnFeat1Title": {
+    "message": "オフライン辞書",
+    "description": "wnFeat1Title"
+  },
+  "wnFeat1Desc": {
+    "message": "辞書データは端末内に。通信もアカウントも不要で調べられます。",
+    "description": "wnFeat1Desc"
+  },
+  "wnFeat2Title": {
+    "message": "広東語の発音",
+    "description": "wnFeat2Title"
+  },
+  "wnFeat2Desc": {
+    "message": "単音節はオフラインで再生、単語と例文はオンラインで読み上げ。",
+    "description": "wnFeat2Desc"
+  },
+  "wnFeat3Title": {
+    "message": "単語カードとリスニング",
+    "description": "wnFeat3Title"
+  },
+  "wnFeat3Desc": {
+    "message": "単語帳を単語カードで復習、またはリスニングモードで聞き流し。",
+    "description": "wnFeat3Desc"
+  },
+  "wnFeat4Title": {
+    "message": "手書き・カメラ検索",
+    "description": "wnFeat4Title"
+  },
+  "wnFeat4Desc": {
+    "message": "読み方が分からなくても手書きで、またはカメラや写真から文字を読み取って検索。",
+    "description": "wnFeat4Desc"
+  },
+  "wnFeat5Title": {
+    "message": "ホーム画面ウィジェット",
+    "description": "wnFeat5Title"
+  },
+  "wnFeat5Desc": {
+    "message": "アプリを開かずに単語の復習や進捗の確認ができます。",
+    "description": "wnFeat5Desc"
+  },
+  "wnSyncEyebrow": {
+    "message": "拡張機能の更新 · 任意",
+    "description": "wnSyncEyebrow"
+  },
+  "wnSyncTitle": {
+    "message": "単語帳を iPhone と同期",
+    "description": "wnSyncTitle"
+  },
+  "wnSyncBody": {
+    "message": "メール確認コードまたは Google でログインすると、ブラウザの単語帳が iPhone の JHK 粵語詞典や、ログイン済みの他のブラウザと自動で同期されます。ログインは完全に任意で、しなくても端末内でそのまま使えます。",
+    "description": "wnSyncBody"
+  },
+  "wnSyncCta": {
+    "message": "ログインして同期",
+    "description": "wnSyncCta"
+  },
+  "wnSyncNodeExtension": {
+    "message": "ブラウザ拡張機能",
+    "description": "wnSyncNodeExtension"
+  },
+  "wnSyncNodeIphone": {
+    "message": "iPhone",
+    "description": "wnSyncNodeIphone"
+  },
+  "wnPolishTitle": {
+    "message": "細部の改善",
+    "description": "wnPolishTitle"
+  },
+  "wnPolish1Title": {
+    "message": "新しい紫荊アイコン",
+    "description": "wnPolish1Title"
+  },
+  "wnPolish1Desc": {
+    "message": "ツールバーとポップアップの展開ボタンを実心の紫荊（バウヒニア）に。明暗どちらの背景でもくっきり。",
+    "description": "wnPolish1Desc"
+  },
+  "wnPolish2Title": {
+    "message": "展開後も慌てずに",
+    "description": "wnPolish2Title"
+  },
+  "wnPolish2Desc": {
+    "message": "展開ボタンを押した後、完全な辞書はカーソルが届くまで表示されたままです。",
+    "description": "wnPolish2Desc"
+  },
+  "wnPolish3Title": {
+    "message": "より安全な広東語音声",
+    "description": "wnPolish3Title"
+  },
+  "wnPolish3Desc": {
+    "message": "既定の広東語読み上げは暗号化接続（HTTPS）で配信されます。",
+    "description": "wnPolish3Desc"
+  },
+  "wnLinkSettings": {
+    "message": "拡張機能の設定",
+    "description": "wnLinkSettings"
+  },
+  "wnLinkWordbook": {
+    "message": "単語帳を開く",
+    "description": "wnLinkWordbook"
+  },
+  "wnLinkIos": {
+    "message": "jyut.hk の iOS アプリ",
+    "description": "wnLinkIos"
+  },
+  "wnFooterNote": {
+    "message": "旧バージョンからの更新でも単語帳と設定はそのままです。",
+    "description": "wnFooterNote"
+  },
+  "optWhatsNewLink": {
+    "message": "新機能",
+    "description": "optWhatsNewLink"
+  },
+  "optDefTranslationLang": {
+    "message": "釈義・例文の訳語"
+  },
+  "optDefTranslationLangDesc": {
+    "message": "ポップアップと単語帳で、釈義と例文の訳を英語または標準中国語（普通話）で表示します（オフライン。普通話がない場合は英語を表示）"
+  },
+  "optDefTranslationLangEn": {
+    "message": "英語 English"
+  },
+  "optDefTranslationLangZh": {
+    "message": "標準中国語（普通話）"
+  },
+  "optZhScript": {
+    "message": "標準中国語の字体"
+  },
+  "optZhScriptDesc": {
+    "message": "ポップアップ・単語帳・書き取りで、標準中国語の訳を簡体字・繁体字のどちらで表示するか"
+  },
+  "optZhScriptAuto": {
+    "message": "UI 言語に従う"
+  },
+  "optZhScriptHans": {
+    "message": "簡体字 (简体)"
+  },
+  "optZhScriptHant": {
+    "message": "繁体字 (繁體)"
+  },
+  "optThemeEdition": {
+    "message": "ブッククロス"
+  },
+  "optEditionDaily": {
+    "message": "日替わり"
+  },
+  "optSurfaceLight": {
+    "message": "ライト（紙）"
+  },
+  "optSurfaceDark": {
+    "message": "ダーク（紙）"
   }
 }
-

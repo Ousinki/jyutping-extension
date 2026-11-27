@@ -5,7 +5,11 @@
 
 import GoogleAnalytics from './scripts/google-analytics.js';
 import './edge-tts-client.js';
-import { createAuthSession, SESSION_KEY } from './auth-session.js';
+import { createAuthSession, SESSION_KEY, USER_KEY } from './auth-session.js';
+import { createWordbookSync, WORDBOOK_KEY, FOLDERS_KEY } from './wordbook-sync.js';
+import { migrateStorage, migrateThemeSettings } from './storage-migration.js';
+import { installNoticeAction } from './install-notice.js';
+import { buildContextMenuItems, contextMenuUpdates, loadMenuTranslator, menuCommand, resolveUiLang } from './context-menus.js';
 
 // 記錄背景腳本未捕捉的錯誤
 addEventListener('unhandledrejection', async (event) => {
@@ -935,148 +939,53 @@ chrome.action.onClicked.addListener(async (tab) => {
 });
 
 // 啟動或安裝時初始化
-chrome.runtime.onStartup.addListener(initState);
+chrome.runtime.onStartup.addListener(() => {
+  initState();
+  rebuildContextMenus();
+});
 chrome.runtime.onInstalled.addListener((details) => {
-  // 創建右鍵選單
-  chrome.contextMenus.create({
-    id: "jyutping-parent",
-    title: chrome.i18n.getMessage("extName") || "粵語懸浮詞典",
-    contexts: ["all"]
-  });
+  // 建立右鍵選單（工具列圖標頂層 6 項 + 網頁右鍵子選單），文案按擴展介面語言
+  rebuildContextMenus();
 
-  chrome.contextMenus.create({
-    id: "toggle-jyutping",
-    parentId: "jyutping-parent",
-    title: chrome.i18n.getMessage("ctxMenuDisable") || "暫停粵語懸浮詞典",
-    contexts: ["all"]
-  });
-
-  chrome.contextMenus.create({
-    id: "sep1",
-    parentId: "jyutping-parent",
-    type: "separator",
-    contexts: ["all"]
-  });
-
-
-  chrome.contextMenus.create({
-    id: "mode-full",
-    parentId: "jyutping-parent",
-    title: chrome.i18n.getMessage("optStyleFull") || "完整模式",
-    type: "radio",
-    contexts: ["all"]
-  });
-
-  chrome.contextMenus.create({
-    id: "mode-compact",
-    parentId: "jyutping-parent",
-    title: chrome.i18n.getMessage("optStyleCompact") || "精簡音標",
-    type: "radio",
-    contexts: ["all"]
-  });
-
-  chrome.contextMenus.create({
-    id: "mode-ruby",
-    parentId: "jyutping-parent",
-    title: chrome.i18n.getMessage("optStyleRuby") || "網頁內嵌 Ruby",
-    type: "radio",
-    contexts: ["all"]
-  });
-
-  chrome.contextMenus.create({
-    id: "sep-ruby",
-    parentId: "jyutping-parent",
-    type: "separator",
-    contexts: ["all"]
-  });
-
-  chrome.contextMenus.create({
-    id: "toggle-ruby-menu",
-    parentId: "jyutping-parent",
-    title: chrome.i18n.getMessage("ctxMenuToggleRuby") || "全文粵語注音",
-    contexts: ["all"]
-  });
-
-  chrome.contextMenus.create({
-    id: "sep2",
-    parentId: "jyutping-parent",
-    type: "separator",
-    contexts: ["all"]
-  });
-
-  chrome.contextMenus.create({
-    id: "add-to-wordbook",
-    parentId: "jyutping-parent",
-    title: chrome.i18n.getMessage("ctxAddWord") || "加入生詞本",
-    contexts: ["selection"]
-  });
-
-  chrome.contextMenus.create({
-    id: "open-wordbook",
-    parentId: "jyutping-parent",
-    title: chrome.i18n.getMessage("ctxOpenWordbook") || "打開生詞本",
-    contexts: ["all"]
-  });
-
-  chrome.contextMenus.create({
-    id: "sep3",
-    parentId: "jyutping-parent",
-    type: "separator",
-    contexts: ["all"]
-  });
-
-  chrome.contextMenus.create({
-    id: "open-settings",
-    parentId: "jyutping-parent",
-    title: chrome.i18n.getMessage("ctxMenuSettings") || "詞典設定...",
-    contexts: ["all"]
-  });
-  
   initState();
 
-  // 自動在新標籤頁彈出安裝/更新通知頁面
+  // 安裝：開啟設定引導頁；版本升級：開啟獨立的「最新功能」介紹頁（見 install-notice.js）
   try {
     const currentVersion = chrome.runtime.getManifest().version;
-    if (details && details.reason === 'install') {
-      // 首次安裝：自動打開設定與功能引導頁
-      chrome.tabs.create({ url: chrome.runtime.getURL('options.html') });
-    } else if (details && details.reason === 'update') {
-      const prevVersion = details.previousVersion;
-      // 僅在實際版本升級時彈出更新說明公告板
-      if (prevVersion && prevVersion !== currentVersion) {
-        chrome.tabs.create({ url: chrome.runtime.getURL('options.html') });
-      }
-    }
+    const { page } = installNoticeAction(details, currentVersion);
+    if (page) chrome.tabs.create({ url: chrome.runtime.getURL(page) });
   } catch (err) {
-    console.error('Failed to open options tab on install/update:', err);
+    console.error('Failed to open install/update page:', err);
   }
 });
 
 // 監聽右鍵選單點擊
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
-  if (info.menuItemId === "toggle-jyutping") {
+  // 工具列與網頁選單的項目 id 不同，統一對應到同一個指令
+  const command = menuCommand(info.menuItemId);
+  if (command === 'toggle') {
     const result = await chrome.storage.sync.get(['enabled']);
     const newEnabledState = !(result.enabled !== false);
     await setExtensionState(newEnabledState);
-  } else if (info.menuItemId === "toggle-ruby-menu") {
+  } else if (command === 'toggle-ruby') {
     if (tab && tab.id) {
       const options = info.frameId !== undefined ? { frameId: info.frameId } : {};
       chrome.tabs.sendMessage(tab.id, { action: 'toggleRuby' }, options).catch(() => {});
     }
-  } else if (info.menuItemId === "mode-full") {
+  } else if (command === 'mode-full') {
     await chrome.storage.sync.set({ popupDisplayStyle: 'full' });
     GoogleAnalytics.fireEvent('change_setting_context', { setting: 'popupDisplayStyle', value: 'full' });
-  } else if (info.menuItemId === "mode-compact") {
+  } else if (command === 'mode-compact') {
     await chrome.storage.sync.set({ popupDisplayStyle: 'compact' });
     GoogleAnalytics.fireEvent('change_setting_context', { setting: 'popupDisplayStyle', value: 'compact' });
-  } else if (info.menuItemId === "mode-ruby") {
+  } else if (command === 'mode-ruby') {
     await chrome.storage.sync.set({ popupDisplayStyle: 'ruby' });
     GoogleAnalytics.fireEvent('change_setting_context', { setting: 'popupDisplayStyle', value: 'ruby' });
-  } else if (info.menuItemId === "open-settings") {
+  } else if (command === 'open-settings') {
     chrome.runtime.openOptionsPage();
-  } else if (info.menuItemId === "open-wordbook") {
+  } else if (command === 'open-wordbook') {
     chrome.tabs.create({ url: chrome.runtime.getURL('wordbook.html') });
-  } else if (info.menuItemId === "add-to-wordbook") {
+  } else if (command === 'add-to-wordbook') {
     // 將選中的文字發送到 content script 以加入生詞本
     if (tab && tab.id && info.selectionText) {
       chrome.tabs.sendMessage(tab.id, {
@@ -1098,6 +1007,10 @@ chrome.storage.onChanged.addListener((changes, namespace) => {
     if (changes.popupDisplayStyle !== undefined) {
       updateContextMenuState(null, changes.popupDisplayStyle.newValue);
     }
+  }
+  // 擴展介面語言改變：即時更新所有右鍵選單文案
+  if (namespace === 'local' && (changes.uiLang !== undefined || changes.extensionLang !== undefined)) {
+    refreshContextMenus();
   }
 });
 
@@ -1134,20 +1047,49 @@ async function setExtensionState(isEnabled) {
   }
 }
 
-function updateContextMenuState(isEnabled, displayStyle) {
-  if (isEnabled !== null) {
-    const title = isEnabled 
-      ? (chrome.i18n.getMessage("ctxMenuDisable") || "暫停粵語懸浮詞典")
-      : (chrome.i18n.getMessage("ctxMenuEnable") || "開啟粵語懸浮詞典");
-    
-    chrome.contextMenus.update("toggle-jyutping", { title: title }).catch(() => {});
-  }
-  
-  if (displayStyle !== null) {
-    chrome.contextMenus.update("mode-full", { checked: displayStyle === 'full' }).catch(() => {});
-    chrome.contextMenus.update("mode-compact", { checked: displayStyle === 'compact' }).catch(() => {});
-    chrome.contextMenus.update("mode-ruby", { checked: displayStyle === 'ruby' }).catch(() => {});
-  }
+// ── 右鍵選單（定義見 context-menus.js）──
+
+/** 讀取目前語言、開關與懸浮窗樣式，並載入對應語言的選單文案 */
+async function getContextMenuState() {
+  const [local, sync] = await Promise.all([
+    chrome.storage.local.get(['uiLang', 'extensionLang']),
+    chrome.storage.sync.get(['enabled', 'popupDisplayStyle']),
+  ]);
+  const lang = resolveUiLang(local.uiLang, local.extensionLang);
+  const t = await loadMenuTranslator(lang, { getURL: (p) => chrome.runtime.getURL(p) });
+  return { t, state: { enabled: sync.enabled !== false, displayStyle: sync.popupDisplayStyle || 'full' } };
+}
+
+// 依序執行，避免安裝 / 啟動 / 語言切換同時觸發時重複建立同一個 id
+let contextMenuQueue = Promise.resolve();
+function enqueueContextMenuTask(task) {
+  contextMenuQueue = contextMenuQueue.then(task).catch((e) => console.warn('[ContextMenu]', e));
+  return contextMenuQueue;
+}
+
+/** 清空後重新建立全部選單（安裝、更新、瀏覽器啟動時） */
+function rebuildContextMenus() {
+  return enqueueContextMenuTask(async () => {
+    const { t, state } = await getContextMenuState();
+    await chrome.contextMenus.removeAll();
+    for (const item of buildContextMenuItems(t, state)) {
+      chrome.contextMenus.create(item, () => void chrome.runtime.lastError);
+    }
+  });
+}
+
+/** 更新全部選單的文案與勾選狀態（語言、開關、樣式改變時） */
+function refreshContextMenus() {
+  return enqueueContextMenuTask(async () => {
+    const { t, state } = await getContextMenuState();
+    await Promise.all(contextMenuUpdates(t, state).map(([id, props]) =>
+      chrome.contextMenus.update(id, props).catch(() => {})));
+  });
+}
+
+// 舊呼叫點保留的介面：狀態已寫入 storage，直接按最新設定刷新兩組選單
+function updateContextMenuState(_isEnabled, _displayStyle) {
+  refreshContextMenus();
 }
 
 function updateActionBadge(isEnabled) {
@@ -1157,9 +1099,10 @@ function updateActionBadge(isEnabled) {
     chrome.action.setBadgeBackgroundColor({ color: '#8A1C1C' }); // 香港紅
     chrome.action.setIcon({
       path: {
-        "16": "icon_action.png",
-        "48": "icon_action.png",
-        "128": "icon_action.png"
+        "16": "icon_action_16.png",
+        "32": "icon_action_32.png",
+        "48": "icon_action_48.png",
+        "128": "icon_action_128.png"
       }
     });
   } else {
@@ -1167,9 +1110,10 @@ function updateActionBadge(isEnabled) {
     chrome.action.setBadgeText({ text: '' });
     chrome.action.setIcon({
       path: {
-        "16": "icon_action_gray.png",
-        "48": "icon_action_gray.png",
-        "128": "icon_action_gray.png"
+        "16": "icon_action_gray_16.png",
+        "32": "icon_action_gray_32.png",
+        "48": "icon_action_gray_48.png",
+        "128": "icon_action_gray_128.png"
       }
     });
   }
@@ -1325,70 +1269,139 @@ async function handleAiChatQuery(request, sendResponse) {
 // ============================================================
 
 const AUTH_ALARM_NAME = 'jyut-auth-maintenance';
+const SYNC_ALARM_NAME = 'jyut-wordbook-sync';
+const SUPABASE_URL = 'https://gbgwypgyucttshxobyau.supabase.co';
+// Supabase 的公開 anon key（受資料列層級安全性 RLS 保護，本來就會隨用戶端發佈）
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdiZ3d5cGd5dWN0dHNoeG9ieWF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzNzIwNjQsImV4cCI6MjEwNDk0ODA2NH0.2VcljL-INObbFc4zA1bBaRSHIywTlGb5Hve78cBozFQ';
+const localStore = {
+  get: (keys) => chrome.storage.local.get(keys),
+  set: (items) => chrome.storage.local.set(items),
+  remove: (keys) => chrome.storage.local.remove(keys),
+};
+
 const authSession = createAuthSession({
   fetch: (...args) => fetch(...args),
-  storage: {
-    get: (keys) => chrome.storage.local.get(keys),
-    set: (items) => chrome.storage.local.set(items),
-    remove: (keys) => chrome.storage.local.remove(keys),
-  },
-  supabaseUrl: 'https://gbgwypgyucttshxobyau.supabase.co',
-  anonKey: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdiZ3d5cGd5dWN0dHNoeG9ieWF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzNzIwNjQsImV4cCI6MjEwNDk0ODA2NH0.2VcljL-INObbFc4zA1bBaRSHIywTlGb5Hve78cBozFQ',
+  storage: localStore,
+  supabaseUrl: SUPABASE_URL,
+  anonKey: SUPABASE_ANON_KEY,
   bridgeUrl: 'http://127.0.0.1:18989',
-  version: chrome.runtime.getManifest().version,
 });
 
-/** 續期 session，並在桌面 App 未登入時提議以同一帳號登入（每個帳號只提議一次） */
+// ============================================================
+// 生詞本雲端同步（wordbook-sync.js）：只在這裡執行。
+// 內容腳本、生詞本頁、設定頁改動 chrome.storage.local 後由 onChanged 觸發，
+// 不需要生詞本頁開著；另有定時同步與使用者手動同步。
+// ============================================================
+const wordbookSync = createWordbookSync({
+  fetch: (...args) => fetch(...args),
+  storage: localStore,
+  supabaseUrl: SUPABASE_URL,
+  anonKey: SUPABASE_ANON_KEY,
+  getAuth: async ({ force = false } = {}) => {
+    const session = await authSession.refreshIfNeeded({ force });
+    const user = session ? await authSession.readUser() : null;
+    return session && user?.id ? { accessToken: session.access_token, userId: user.id } : null;
+  },
+});
+
+let syncTimer = null;
+/** 短暫延後再同步，把連續的改動（批量移動、匯入）合併成一次 */
+function scheduleWordbookSync(delayMs = 1500) {
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => {
+    wordbookSync.sync().catch((e) => dlog('[Sync] failed', e));
+  }, delayMs);
+}
+
+/** 只續期 session。不再自動向桌面 App 提議登入（見 auth-session.js 的 offerToDesktop）。 */
 async function maintainAuth() {
   try {
-    const session = await authSession.refreshIfNeeded();
-    if (session) await authSession.offerToDesktop();
+    await authSession.refreshIfNeeded();
   } catch (e) {
     dlog('[Auth] maintenance failed', e);
   }
 }
 
-chrome.runtime.onStartup.addListener(() => maintainAuth());
-chrome.runtime.onInstalled.addListener(() => {
+function ensureAlarms() {
   chrome.alarms.create(AUTH_ALARM_NAME, { periodInMinutes: 5 });
-  // 舊版的「每 2 分鐘推送 session」排程
+  chrome.alarms.create(SYNC_ALARM_NAME, { periodInMinutes: 10 });
+  // 舊版的「每 2 分鐘把 session 推給桌面 App」排程
   chrome.alarms.clear('desktop-bridge-sync');
-  maintainAuth();
+}
+
+const syncArea = { get: (keys) => chrome.storage.sync.get(keys), set: (items) => chrome.storage.sync.set(items), remove: (keys) => chrome.storage.sync.remove(keys) };
+
+chrome.runtime.onStartup.addListener(() => {
+  ensureAlarms();
+  // 舊主題 → 書布版本（冪等；已遷移時不寫入）
+  migrateThemeSettings({ sync: syncArea }).catch((e) => console.warn('[Theme] migration failed', e));
+  maintainAuth().then(() => scheduleWordbookSync(3000));
+});
+chrome.runtime.onInstalled.addListener(async (details) => {
+  ensureAlarms();
+  if (details?.reason === 'update') {
+    try {
+      const report = await migrateStorage({
+        local: localStore,
+        sync: syncArea,
+        previousVersion: details.previousVersion,
+        version: chrome.runtime.getManifest().version,
+      });
+      dlog('[Upgrade] storage migration', report);
+    } catch (e) {
+      console.warn('[Upgrade] storage migration failed', e);
+    }
+  }
+  await maintainAuth();
+  scheduleWordbookSync(3000);
 });
 chrome.alarms.onAlarm.addListener((alarm) => {
   if (alarm.name === AUTH_ALARM_NAME) maintainAuth();
+  if (alarm.name === SYNC_ALARM_NAME) wordbookSync.sync().catch((e) => dlog('[Sync] failed', e));
 });
 
-// 剛登入（OTP / Google / 網站交接）時，提議桌面 App 以同一帳號登入
 chrome.storage.onChanged.addListener((changes, area) => {
-  if (area !== 'local' || !changes[SESSION_KEY]?.newValue) return;
-  if (changes[SESSION_KEY].oldValue) return; // 只是續期
-  setTimeout(() => authSession.offerToDesktop().catch(() => {}), 500);
+  if (area !== 'local') return;
+  // 生詞本或資料夾有改動：記錄修改時間，稍後同步
+  if (changes[WORDBOOK_KEY] || changes[FOLDERS_KEY]) {
+    wordbookSync
+      .recordLocalChange(changes)
+      .then((dirty) => {
+        if (dirty) scheduleWordbookSync();
+      })
+      .catch((e) => dlog('[Sync] record failed', e));
+  }
+  // 登入 / 換帳號 / 登出
+  if (changes[SESSION_KEY] || changes[USER_KEY]) {
+    const signedIn = !!changes[SESSION_KEY]?.newValue;
+    const wasSignedIn = !!changes[SESSION_KEY]?.oldValue;
+    if (changes[SESSION_KEY] && !signedIn) wordbookSync.reset().catch(() => {});
+    else if ((changes[SESSION_KEY] && !wasSignedIn) || changes[USER_KEY]) scheduleWordbookSync(500);
+  }
 });
 
-// 擴展內頁面（設定、生詞本、橋接登入頁）的帳號操作
+// 擴展內頁面（設定、生詞本、橋接登入頁）的帳號與同步操作
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   // 只接受擴展自己的頁面與內容腳本
   if (sender.id !== chrome.runtime.id) return false;
+  // 配對碼、向桌面 App 取得登入只能由擴展自己的頁面發出，不接受注入網頁的內容腳本
+  const fromExtensionPage = typeof sender.url === 'string' && sender.url.startsWith(chrome.runtime.getURL(''));
+  const pageOnly = (fn) => (fromExtensionPage ? fn() : Promise.resolve({ ok: false, error: 'not_allowed' }));
   const run = {
     JYUT_AUTH_ENSURE_FRESH: () => authSession.refreshIfNeeded({ force: !!request.force }).then((s) => ({ ok: !!s })),
     JYUT_AUTH_LOGOUT: () => authSession.logout().then(() => ({ ok: true })),
-    JYUT_AUTH_PULL_DESKTOP: () => authSession.pullFromDesktop(),
-    JYUT_AUTH_OFFER_DESKTOP: () => authSession.offerToDesktop({ force: !!request.force }),
-    JYUT_AUTH_ADOPT: () => authSession.adoptFromAccessToken(request.access_token).then((r) => ({ ok: true, ...r })),
+    JYUT_AUTH_PULL_DESKTOP: () => pageOnly(() => authSession.pullFromDesktop()),
+    JYUT_AUTH_OFFER_DESKTOP: () => authSession.offerToDesktop(),
+    JYUT_DESKTOP_STATUS: () => authSession.desktopStatus(),
+    JYUT_DESKTOP_PAIR: () => pageOnly(() => authSession.pairDesktop(request.code)),
+    JYUT_DESKTOP_UNPAIR: () => pageOnly(() => authSession.unpairDesktop()),
+    JYUT_OPEN_OPTIONS: () => chrome.tabs.create({ url: chrome.runtime.getURL('options.html#sec-account') }).then(() => ({ ok: true })),
+    JYUT_WORDBOOK_SYNC: () => wordbookSync.sync({ manual: !!request.manual, full: !!request.full }).then((r) => ({ ok: !!r.ok, error: r.error, skipped: r.skipped, status: r.status })),
+    JYUT_WORDBOOK_SYNC_STATUS: () => wordbookSync.status().then((status) => ({ ok: true, status })),
   }[request?.type];
   if (!run) return false;
   run()
     .then(sendResponse)
     .catch((e) => sendResponse({ ok: false, error: e?.message || 'failed' }));
-  return true;
-});
-
-// jyut.hk 網站：偵測擴展、交接登入（Chrome 依 manifest externally_connectable 限制來源，這裡再檢查一次）
-chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {
-  authSession
-    .handleExternalMessage(message, sender)
-    .then(sendResponse)
-    .catch(() => sendResponse({ ok: false, error: 'failed' }));
   return true;
 });

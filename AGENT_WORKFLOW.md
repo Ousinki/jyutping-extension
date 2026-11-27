@@ -12,7 +12,7 @@
 2. **执行打包脚本**：在终端中运行项目根目录下的官方打包脚本，而不是手动执行 `zip` 命令：
    ```bash
    sh scripts/package.sh <版本号>
-   # 例如：sh scripts/package.sh 1.5.6
+   # 例如：sh scripts/package.sh 1.6.0
    ```
 3. **桌面端环境清理与部署**：
    * `scripts/package.sh` 脚本内部**已经集成**了自动清理旧版桌面测试文件夹（`~/Desktop/jyutping-extension-v*`）和解压最新 ZIP 到桌面（`~/Desktop/jyutping-extension-v<版本号>`）的逻辑。

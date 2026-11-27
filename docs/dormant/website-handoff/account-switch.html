@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>粵語懸浮詞典 · 確認切換帳號</title>
+  <script src="theme-init.js"></script>
+  <style>
+    /* Same palette as options / wordbook / roadmap; dark follows the saved uiTheme via data-theme. */
+    :root { --primary: #8A1C1C; --bg: #f8fafc; --card: #ffffff; --text: #1e293b; --muted: #64748b; --border: #e2e8f0; }
+    :root[data-theme="dark"] { --primary: #e05353; --bg: #121214; --card: #1c1b1e; --text: #f3f2f5; --muted: #b5b2ba; --border: #333138; }
+    * { box-sizing: border-box; }
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 24px;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang HK", "PingFang TC", "Noto Sans HK", "Microsoft JhengHei", sans-serif; }
+    .card { width: 100%; max-width: 440px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 28px; }
+    img { width: 56px; height: 56px; display: block; margin: 0 auto 14px; }
+    h1 { font-size: 18px; margin: 0 0 10px; text-align: center; }
+    p { font-size: 14px; line-height: 1.6; color: var(--muted); margin: 0 0 14px; }
+    .accounts { border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; font-size: 14px; }
+    .accounts div { display: flex; justify-content: space-between; gap: 12px; padding: 3px 0; }
+    .accounts span:first-child { color: var(--muted); flex: none; }
+    .accounts strong { word-break: break-all; text-align: right; }
+    .actions { display: flex; gap: 10px; margin-top: 18px; }
+    button { flex: 1; padding: 11px 14px; border-radius: 10px; font-size: 14px; font-weight: 600; cursor: pointer; border: 1px solid var(--border); background: transparent; color: var(--text); }
+    button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+    button:disabled { opacity: 0.6; cursor: default; }
+    #result { text-align: center; font-size: 14px; margin-top: 14px; min-height: 20px; }
+  </style>
+</head>
+<body>
+  <main class="card">
+    <img src="icon128.png" alt="">
+    <h1 id="title">確認切換帳號</h1>
+    <div id="pending" hidden>
+      <p><strong id="origin">jyut.hk</strong> 要求把這個瀏覽器擴展切換到另一個帳號。如果這不是你剛剛在網站上的操作，請選擇「保持目前帳號」。</p>
+      <div class="accounts">
+        <div><span>目前帳號</span><strong id="currentEmail"></strong></div>
+        <div><span>切換到</span><strong id="newEmail"></strong></div>
+      </div>
+      <p>切換後，這個瀏覽器的生詞本會與新帳號的雲端生詞本合併同步；目前帳號已同步到雲端的資料不受影響。</p>
+      <div class="actions">
+        <button id="decline">保持目前帳號</button>
+        <button id="confirm" class="primary">切換帳號</button>
+      </div>
+    </div>
+    <p id="none" hidden style="text-align:center">沒有等待確認的帳號切換（可能已處理或已過期）。可以關閉這個分頁。</p>
+    <div id="result" role="status"></div>
+  </main>
+  <script src="account-switch.js"></script>
+</body>
+</html>

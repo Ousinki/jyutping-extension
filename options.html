@@ -13,6 +13,7 @@
       rel="stylesheet"
     />
     <link rel="stylesheet" href="popup.css" />
+    <link rel="stylesheet" href="otp-input.css" />
     <style>
       :root {
         --primary: #8A1C1C;
@@ -163,18 +164,46 @@
         margin: 0 auto;
       }
 
-      @media (max-width: 1080px) {
+      /* 目錄側欄需要 640px 主欄 + 左側 260px（220px 寬 + 40px 間距）+ 頁邊距，
+         約 1200px 以下放不下，改為頁首下方的橫向導覽條（可左右捲動），頁首始終留在頂部 */
+      @media (max-width: 1199px) {
         .toc-container {
-          position: relative;
-          top: 0;
-          bottom: auto;
-          right: auto;
-          width: 100%;
-          margin-bottom: 24px;
+          position: static;
+          width: auto;
+          margin: -16px 0 24px;
         }
         .toc-sidebar {
-          position: relative;
-          top: 0;
+          position: static;
+          display: block;
+        }
+        .toc-title {
+          display: none;
+        }
+        .toc-list {
+          flex-direction: row;
+          gap: 6px;
+          overflow-x: auto;
+          padding: 2px 2px 6px;
+          scrollbar-width: thin;
+          -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+          mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
+        }
+        .toc-list li {
+          flex: none;
+        }
+        .toc-list li:last-child {
+          padding-right: 24px;
+        }
+        .toc-list li a {
+          white-space: nowrap;
+          padding: 6px 12px;
+          font-size: 13px;
+          border: 1px solid var(--border);
+          border-radius: 999px;
+          background: var(--bg-card);
+        }
+        .toc-list li a.active {
+          border-color: color-mix(in srgb, var(--primary) 35%, transparent);
         }
       }
 
@@ -389,6 +418,75 @@
       }
 
       /* 緊湊微縮直角下拉欄 (用於主題預覽切換) */
+      /* 選項頁的懸浮窗預覽：以自然高度完整顯示、內部不滾動，滑鼠滾輪照常捲動設定頁
+         （真實網頁上的懸浮窗仍保留高度上限與內部滾動） */
+      #cantonese-popup-dict.popup-preview-box:not(.compact-mode):not(.popup-ruby-mode) > .popup-inner {
+        max-height: none !important;
+      }
+      #cantonese-popup-dict.popup-preview-box .popup-main,
+      #cantonese-popup-dict.popup-preview-box .popup-main-body,
+      #cantonese-popup-dict.popup-preview-box .popup-examples {
+        overflow: visible !important;
+        overscroll-behavior: auto !important;
+        -webkit-mask-image: none !important;
+        mask-image: none !important;
+      }
+      #cantonese-popup-dict.popup-preview-box .popup-main {
+        overflow: hidden !important; /* 只為裁出圓角內的布面，不產生滾動 */
+      }
+
+      /* 書布版本選擇：真實布面材質的小色樣 + 名稱 */
+      .bookcloth-edition-picker {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        width: 100%;
+        max-width: 640px;
+        margin: 2px 0 14px;
+      }
+      .bookcloth-swatch {
+        display: inline-flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 5px;
+        padding: 0;
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        font: inherit;
+        color: var(--text-secondary, #666);
+      }
+      .bookcloth-swatch-chip {
+        width: 56px;
+        height: 34px;
+        border-radius: 7px;
+        background-size: cover;
+        background-position: right center;
+        box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08), 0 1px 2px rgba(30, 18, 10, 0.12);
+        transition: box-shadow 0.15s ease, transform 0.15s ease;
+      }
+      .bookcloth-swatch:hover .bookcloth-swatch-chip {
+        transform: translateY(-1px);
+      }
+      .bookcloth-swatch[aria-checked="true"] .bookcloth-swatch-chip {
+        box-shadow: 0 0 0 2px var(--bg-primary, #fff), 0 0 0 3.5px var(--text-primary, #333);
+      }
+      .bookcloth-swatch-name {
+        font-size: 12px;
+        line-height: 1.2;
+        white-space: nowrap;
+      }
+      .bookcloth-swatch[aria-checked="true"] .bookcloth-swatch-name {
+        color: var(--text-primary, #333);
+        font-weight: 600;
+      }
+      .bookcloth-swatch:focus-visible {
+        outline: none;
+      }
+      .bookcloth-swatch:focus-visible .bookcloth-swatch-chip {
+        box-shadow: 0 0 0 2px var(--bg-primary, #fff), 0 0 0 3.5px var(--primary, #8a1c1c);
+      }
+
       .theme-flat-select {
         height: 24px;
         line-height: 22px;
@@ -830,27 +928,88 @@
       }
 
       /* Changelog Board */
+      /* 頁首「最新功能 · vX.Y.Z」小連結，通往 whats-new.html */
+      .whats-new-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-top: 10px;
+        padding: 3px 10px;
+        border-radius: 999px;
+        border: 1px solid var(--border);
+        color: var(--text-secondary);
+        font-size: 12px;
+        font-weight: 500;
+        text-decoration: none;
+        transition: var(--transition);
+      }
+
+      .whats-new-link:hover {
+        color: var(--primary);
+        border-color: var(--primary);
+      }
+
+      .whats-new-link svg {
+        color: var(--primary);
+      }
+
+      /* 「最新更新」公告板：
+         - 預設（中等寬度、分屏、手機）：放在主欄內、頁首下方，與設定卡片同寬，絕不浮在內容上
+         - 夠寬（≥1420px，固定在右側的 320px 卡片與置中的 640px 主欄之間仍留有空隙）時才固定於右側
+         隱藏時 display: none，不佔位；顯示 / 關閉都有淡入淡出過渡 */
       .changelog-board {
-        position: fixed;
-        top: 40px;
-        right: 40px;
-        width: 320px;
+        display: none;
+        position: relative;
+        margin: 0 0 24px;
         background: var(--bg-card);
         border-radius: var(--radius);
-        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+        box-shadow: var(--shadow);
         border: 1px solid var(--border);
-        padding: 24px;
-        z-index: 100;
+        padding: 20px 24px;
+        box-sizing: border-box;
         opacity: 0;
-        transform: translateX(20px);
-        transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
-        pointer-events: none;
+        transform: translateY(-8px);
+        transition:
+          opacity 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+          transform 0.4s cubic-bezier(0.16, 1, 0.3, 1),
+          display 0.4s allow-discrete;
       }
 
       .changelog-board.show {
+        display: block;
         opacity: 1;
-        transform: translateX(0);
-        pointer-events: auto;
+        transform: none;
+      }
+
+      @starting-style {
+        .changelog-board.show {
+          opacity: 0;
+          transform: translateY(-8px);
+        }
+      }
+
+      @media (min-width: 1420px) {
+        .changelog-board {
+          position: fixed;
+          top: 40px;
+          right: 40px;
+          width: 320px;
+          margin: 0;
+          padding: 24px;
+          max-height: calc(100vh - 80px);
+          overflow-y: auto;
+          z-index: 100;
+          box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 8px 10px -6px rgba(0, 0, 0, 0.1);
+          transform: translateX(20px);
+        }
+        .changelog-board.show {
+          transform: none;
+        }
+        @starting-style {
+          .changelog-board.show {
+            transform: translateX(20px);
+          }
+        }
       }
 
       .changelog-header {
@@ -908,26 +1067,39 @@
       }
 
       .changelog-list li {
-        margin-bottom: 8px;
+        margin-bottom: 12px;
       }
 
       .changelog-list li:last-child {
         margin-bottom: 0;
       }
 
-      @media (max-width: 1080px) {
-        .changelog-board {
-          top: 50%;
-          right: auto;
-          left: 50%;
-          transform: translate(-50%, -40%);
-          width: 90%;
-          max-width: 360px;
-        }
-        .changelog-board.show {
-          transform: translate(-50%, -50%);
-        }
+      .changelog-list b {
+        color: var(--text-primary);
       }
+
+      /* 更新說明內的行動連結（如 iOS App 下載），深淺主題都用主題主色並加底線 */
+      .changelog-link {
+        display: inline-block;
+        margin-top: 6px;
+        color: var(--primary);
+        font-weight: 600;
+        text-decoration: underline;
+        text-decoration-thickness: 1px;
+        text-underline-offset: 3px;
+        border-radius: 4px;
+        transition: var(--transition);
+      }
+
+      .changelog-link:hover {
+        text-decoration-thickness: 2px;
+      }
+
+      .changelog-link:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
+
       /* Custom Select UI */
       .custom-select-wrapper {
         position: relative;
@@ -1249,22 +1421,6 @@
   </head>
   <body>
     <div class="layout-wrapper">
-      <div class="toc-container">
-        <nav class="toc-sidebar">
-          <div class="toc-title" data-i18n="optTOC">目錄</div>
-          <ul class="toc-list" id="tocList">
-            <li><a href="#sec-account"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: -1px; margin-right: 5px; flex-shrink: 0; color: var(--primary);"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg><span data-i18n="optAccountSettings">用戶帳號</span></a></li>
-            <li><a href="#sec-general" data-i18n="optGenSettings">一般設定</a></li>
-            <li><a href="#sec-paragraph" data-i18n="optParaTransTitle">段落翻譯</a></li>
-            <li><a href="#sec-inspect" data-i18n="optInspectModeTitle">全文注音</a></li>
-            <li><a href="#sec-trans" data-i18n="optTransSettings">翻譯設定</a></li>
-            <li><a href="#sec-ai"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: -1px; margin-right: 5px; flex-shrink: 0;"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path><path d="M5 3v4"></path><path d="M19 17v4"></path><path d="M3 5h4"></path><path d="M17 19h4"></path></svg><span data-i18n="optAISettings">AI 語境翻譯</span></a></li>
-            <li><a href="#sec-tts" data-i18n="optTTSSettings">語音設定 (TTS)</a></li>
-            <li><a href="#sec-feedback"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: -1px; margin-right: 5px; flex-shrink: 0;"><path d="M9 18h6M10 22h4M15.09 14c.18-.98.65-1.74 1.41-2.5A6 6 0 1 0 7.5 11.5c.76.76 1.23 1.52 1.41 2.5"></path></svg><span data-i18n="optFeedbackTitle">意見與反饋</span></a></li>
-          </ul>
-        </nav>
-      </div>
-
       <div class="container">
         <!-- Header -->
       
@@ -1340,6 +1496,11 @@
         </div>
         <h1 data-i18n="optTitle">粵語懸浮詞典</h1>
         <p data-i18n="optSubtitle">Jyutping Hover Dictionary</p>
+        <a href="whats-new.html" id="whatsNewLink" class="whats-new-link" target="_blank" rel="noopener noreferrer">
+          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"></path></svg>
+          <span data-i18n="optWhatsNewLink">最新功能</span>
+          <span id="whatsNewVersion">v1.6.0</span>
+        </a>
         <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px;">
           <a href="wordbook.html" id="wordbookEntryBtn" style="display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border: 1px solid var(--primary); border-radius: 8px; color: var(--primary); text-decoration: none; font-size: 14px; font-weight: 500; transition: all 200ms ease; background: transparent;">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -1361,6 +1522,46 @@
         </div>
       </div>
 
+      <!-- Changelog Notice Board -->
+      <div id="changelogBoard" class="changelog-board">
+        <div class="changelog-header">
+          <div class="changelog-title">
+            <span data-i18n="clTitle">🚀 最新更新</span>
+            <span class="changelog-version" id="changelogVersionBadge">v1.6.0</span>
+          </div>
+          <button id="closeChangelogBtn" class="changelog-close" title="關閉" data-i18n="titleClose">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <line x1="18" y1="6" x2="6" y2="18"></line>
+              <line x1="6" y1="6" x2="18" y2="18"></line>
+            </svg>
+          </button>
+        </div>
+        <div class="changelog-content">
+          <p data-i18n="clDesc">這次更新有兩大亮點：</p>
+          <ul class="changelog-list">
+            <li data-i18n="clItem20"><b>全新 iOS App「JHK 粵語詞典」登場</b>：離線查詞、地道粵語發音、生詞字卡複習，隨時隨地學粵語。<a class="changelog-link" href="https://jyut.hk/#ios" target="_blank" rel="noopener noreferrer">前往 jyut.hk 預覽及下載 →</a></li>
+            <li data-i18n="clItem21"><b>生詞本雲端同步</b>：以電郵驗證碼或 Google 登入（可選），生詞本會在擴展、iOS App 及你其他已登入的瀏覽器之間自動同步；不登入亦照常在本機使用。</li>
+          </ul>
+        </div>
+      </div>
+
+      <!-- 目錄：寬螢幕時固定於左側欄；較窄時成為頁首下方的橫向導覽條 -->
+      <div class="toc-container">
+        <nav class="toc-sidebar">
+          <div class="toc-title" data-i18n="optTOC">目錄</div>
+          <ul class="toc-list" id="tocList">
+            <li><a href="#sec-account"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: -1px; margin-right: 5px; flex-shrink: 0; color: var(--primary);"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg><span data-i18n="optAccountSettings">用戶帳號</span></a></li>
+            <li><a href="#sec-general" data-i18n="optGenSettings">一般設定</a></li>
+            <li><a href="#sec-paragraph" data-i18n="optParaTransTitle">段落翻譯</a></li>
+            <li><a href="#sec-inspect" data-i18n="optInspectModeTitle">全文注音</a></li>
+            <li><a href="#sec-trans" data-i18n="optTransSettings">翻譯設定</a></li>
+            <li><a href="#sec-ai"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: -1px; margin-right: 5px; flex-shrink: 0;"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path><path d="M5 3v4"></path><path d="M19 17v4"></path><path d="M3 5h4"></path><path d="M17 19h4"></path></svg><span data-i18n="optAISettings">AI 語境翻譯</span></a></li>
+            <li><a href="#sec-tts" data-i18n="optTTSSettings">語音設定 (TTS)</a></li>
+            <li><a href="#sec-feedback"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: -1px; margin-right: 5px; flex-shrink: 0;"><path d="M9 18h6M10 22h4M15.09 14c.18-.98.65-1.74 1.41-2.5A6 6 0 1 0 7.5 11.5c.76.76 1.23 1.52 1.41 2.5"></path></svg><span data-i18n="optFeedbackTitle">意見與反饋</span></a></li>
+          </ul>
+        </nav>
+      </div>
+
       <!-- User Account & Cloud Sync Section -->
       <div class="settings-card" id="sec-account">
         <div class="settings-section">
@@ -1378,34 +1579,37 @@
         </div>
       </div>
 
-      <!-- Inline OTP Login Modal for Options Page -->
-      <div id="optLoginModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.4); z-index:9999; display:none; align-items:center; justify-content:center;">
-        <div style="max-width:400px; width:90%; background:var(--card-bg, #fff); border-radius:14px; padding:28px 24px; box-shadow:0 20px 60px rgba(0,0,0,0.2); position:relative;">
+      <!-- Inline Login Modal for Options Page -->
+      <div id="optLoginModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.4); z-index:9999; align-items:center; justify-content:center;">
+        <div style="max-width:400px; width:90%; background:var(--bg-card, #fff); border-radius:14px; padding:28px 24px; box-shadow:0 20px 60px rgba(0,0,0,0.2); position:relative;">
           <button id="optLoginCloseBtn" style="position:absolute; top:12px; right:14px; background:none; border:none; font-size:20px; cursor:pointer; color:var(--text-muted); line-height:1;">&times;</button>
           <h3 style="margin:0 0 8px 0; font-size:18px; text-align:center; color:var(--text-primary);">登入帳號</h3>
           <p style="color:var(--text-secondary); font-size:13px; margin-bottom:20px; text-align:center; line-height:1.5;">
-            使用電郵驗證碼登入，即可在插件與 APP 之間同步生詞本。
+            使用與 JYUT.HK APP 相同的帳號登入，即可在插件與 APP 之間同步生詞本。
           </p>
 
-          <!-- Desktop App Quick Sync Banner -->
-          <div id="optDesktopSyncBanner" style="display:none; margin-bottom:16px; padding:12px; background:rgba(138,28,28,0.06); border:1px solid rgba(138,28,28,0.2); border-radius:8px;">
-            <div style="display:flex; align-items:center; gap:6px; margin-bottom:6px;">
-              <span style="font-size:14px;">💻</span>
-              <span style="font-size:12px; font-weight:600; color:var(--text-primary);">已檢測到 JYUT.HK 桌面客戶端</span>
-            </div>
-            <p id="optDesktopSyncEmail" style="font-size:11px; color:var(--text-secondary); margin-bottom:8px;"></p>
-            <button id="optBtnSyncFromApp" style="width:100%; padding:9px; font-size:13px; font-weight:600; background:var(--primary, #8a1c1c); color:#fff; border:none; border-radius:6px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
-              <span>⚡ 一鍵同步登入</span>
-            </button>
-            <div style="display:flex; align-items:center; margin:14px 0 4px 0;">
-              <div style="flex:1; height:1px; background:var(--border, #e5e7eb);"></div>
-              <span style="padding:0 10px; font-size:10px; color:var(--text-muted);">或使用電郵驗證碼登入</span>
-              <div style="flex:1; height:1px; background:var(--border, #e5e7eb);"></div>
-            </div>
-          </div>
-
-          <!-- Step 1: Email -->
+          <!-- Step 1: Google OAuth + Email -->
           <div id="optLoginStepEmail">
+            <button id="optLoginGoogleBtn"
+              style="width:100%; margin-bottom:16px; padding:11px 16px; font-size:14px; font-weight:600;
+                     background:#ffffff; color:#374151; border:1px solid var(--border, #d1d5db); border-radius:8px;
+                     cursor:pointer; display:flex; align-items:center; justify-content:center; gap:10px;
+                     box-shadow:0 1px 3px rgba(0,0,0,0.06); transition:background 0.2s;">
+              <svg width="18" height="18" viewBox="0 0 24 24">
+                <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+                <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+                <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"/>
+                <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"/>
+              </svg>
+              <span id="optLoginGoogleLabel">使用 Google 帳號一鍵登入</span>
+            </button>
+
+            <div style="display:flex; align-items:center; margin:14px 0 16px 0;">
+              <div style="flex:1; height:1px; background:var(--border, #e2e8f0);"></div>
+              <span style="padding:0 10px; font-size:11px; color:var(--text-muted);">或使用電郵驗證碼</span>
+              <div style="flex:1; height:1px; background:var(--border, #e2e8f0);"></div>
+            </div>
+
             <input type="email" id="optLoginEmailInput" placeholder="輸入電郵地址"
               style="width:100%; padding:11px 14px; border:1px solid var(--border, #d1d5db); border-radius:8px;
                      background:var(--bg-input, #f9fafb); color:var(--text-primary); font-size:14px;
@@ -1423,10 +1627,7 @@
             <p style="color:var(--text-secondary); font-size:13px; margin-bottom:14px; text-align:center;">
               驗證碼已發送至 <strong id="optLoginEmailDisplay"></strong>
             </p>
-            <input type="text" id="optLoginOtpInput" placeholder="輸入 6 位驗證碼" maxlength="6"
-              style="width:100%; padding:11px 14px; border:1px solid var(--border, #d1d5db); border-radius:8px;
-                     background:var(--bg-input, #f9fafb); color:var(--text-primary); font-size:16px;
-                     text-align:center; letter-spacing:8px; outline:none; box-sizing:border-box;" />
+            <div id="optLoginOtpBoxes"></div>
             <p id="optLoginOtpError" style="color:#ef4444; font-size:12px; margin-top:6px; display:none;"></p>
             <button id="optLoginVerifyBtn"
               style="width:100%; margin-top:14px; padding:11px; font-size:14px; font-weight:600;
@@ -1671,7 +1872,7 @@
                 <!-- Badge body — matches actual compact popup style -->
                 <div style="background: #fff; border: 1px solid #d0d0d0; border-radius: 0; padding: 2px 8px; filter: drop-shadow(0px 2px 6px rgba(0,0,0,0.1)); white-space: nowrap; line-height: 1.2; display: flex; align-items: center;">
                   <span id="demoCompactText" style="font-size: 15px; font-weight: 500; color: #1890ff; font-family: system-ui, -apple-system, sans-serif; letter-spacing: 0;">tin<sup class="jyutping-tone">1</sup> hei<sup class="jyutping-tone">3</sup></span>
-                  <span id="demoCompactExpandBtn" style="display: inline-flex; align-items: center; justify-content: center; margin-left: 4px; font-size: 12px; opacity: 0.5; line-height: 1;"><img src="icon_favicon.svg" style="width: 14px; height: 14px; filter: grayscale(100%); transition: filter 0.15s ease; display: block;" /></span>
+                  <span id="demoCompactExpandBtn" style="display: inline-flex; align-items: center; justify-content: center; margin-left: 4px; padding: 3px; opacity: 0.9; line-height: 1; transition: opacity 0.15s ease, transform 0.15s ease;"><img src="assets/logo-flower-badge.svg" alt="" style="width: 16px; height: 16px; display: block;" /></span>
                 </div>
               </div>
 
@@ -1700,8 +1901,9 @@
                 animation: compactHighlight 4s ease-in-out infinite;
               }
 
-              #demoCompactExpandBtn:hover img {
-                filter: grayscale(0%) !important;
+              #demoCompactExpandBtn:hover {
+                opacity: 1 !important;
+                transform: scale(1.15);
               }
 
               /* Popup positioned above the 2nd word */
@@ -1877,7 +2079,7 @@
             </label>
             <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; color: var(--text-secondary, #666);">
               <input type="checkbox" id="compactExpandBtnToggle" style="margin: 0; accent-color: var(--primary, #1890ff);" />
-              <span data-i18n="optCompactExpandBtn">在音標旁顯示 <img src="icon_favicon.svg" style="width: 14px; height: 14px; filter: grayscale(100%); vertical-align: middle; margin: 0 4px;" /> 展開完整詞典按鈕</span>
+              <span data-i18n="optCompactExpandBtn">在音標旁顯示 <img src="assets/logo-flower-badge.svg" alt="" style="width: 16px; height: 16px; vertical-align: middle; margin: 0 4px;" /> 展開完整詞典按鈕</span>
             </label>
           </div>
 
@@ -1894,11 +2096,12 @@
             >
               <div class="setting-info" style="margin-right: 16px">
                 <span class="setting-label" data-i18n="optTheme">外觀主題</span>
-                <span class="setting-desc" data-i18n="optThemeModeDesc">選擇固定使用單一主題，或跟隨系統/網頁外觀自動切換</span>
+                <span class="setting-desc" data-i18n="optThemeModeDesc">選擇書布版本，紙面可固定淺色 / 深色，或跟隨系統、網頁明暗自動切換</span>
               </div>
               <div class="select-wrapper">
                 <select id="popupThemeMode">
-                  <option value="manual" data-i18n="optThemeModeManual">固定主題</option>
+                  <option value="light" data-i18n="optSurfaceLight">淺色紙面</option>
+                  <option value="dark" data-i18n="optSurfaceDark">深色紙面</option>
                   <option value="follow_system" data-i18n="optThemeModeFollowSystem">跟隨系統外觀</option>
                   <option value="follow_page" data-i18n="optThemeModeFollowPage">跟隨網頁明暗度</option>
                 </select>
@@ -1906,58 +2109,14 @@
             </div>
 
             <!-- 主題預覽區 -->
-            <div class="theme-preview-wrapper" style="margin-top: 4px; display: flex; flex-direction: column; align-items: flex-start; width: 100%; max-width: 710px; padding-left: 68px; box-sizing: border-box;">
-              <!-- 頂部：模擬劃選句子 + 右側嵌入主題下拉欄 -->
-              <div style="display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 640px; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+            <div class="theme-preview-wrapper" style="margin-top: 4px; display: flex; flex-direction: column; align-items: flex-start; width: 100%; max-width: 710px; padding-left: 0; box-sizing: border-box;">
+              <!-- 書布版本（置頂）選擇：色樣用真實布面材質（assets/bookcloth/*），由 options.js 依 bookcloth-editions.js 生成 -->
+              <div id="bookclothEditionPicker" class="bookcloth-edition-picker" role="radiogroup" data-i18n-title="optThemeEdition" aria-label="書布版本"></div>
+
+              <!-- 模擬網頁句子：懸浮窗預覽緊接其下，箭頭由 options.js 對準「你好」 -->
+              <div id="previewSentenceRow" style="display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 640px; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
                 <div class="preview-target-demo" style="font-size: 15px; color: var(--text-primary); font-family: var(--popup-font-zh, system-ui, sans-serif); margin-bottom: 0;">
-                  <span class="preview-hl-word" style="background: rgba(254, 240, 138, 0.9); padding: 1px 4px; border-radius: 2px; font-weight: 500; color: #1e293b;">你好</span>！ 很高興為你服務。
-                </div>
-
-                <!-- 固定模式下的單一主題選擇 -->
-                <div id="manualThemeWrapper" style="display: flex; align-items: center;">
-                  <select id="popupTheme" class="theme-flat-select native-only">
-                    <option value="classic" data-i18n="optThemeClassic">經典</option>
-                    <option value="academic" data-i18n="optThemeHK">香港紅</option>
-                    <option value="night" data-i18n="optThemeDark">深邃夜色</option>
-                    <option value="ink" data-i18n="optThemeInk">墨韻</option>
-                    <option value="ocean" data-i18n="optThemeOcean">海洋藍</option>
-                    <option value="warm" data-i18n="optThemeWarm">暖陽</option>
-                    <option value="mint" data-i18n="optThemeMint">薄荷綠</option>
-                    <option value="glass" data-i18n="optThemeGlass">毛玻璃</option>
-                  </select>
-                </div>
-
-                <!-- 跟隨模式下的白天/夜間雙主題選擇 -->
-                <div id="multiThemeWrapper" style="display: none; align-items: center; gap: 8px;">
-                  <!-- 白天主題 -->
-                  <div style="display: inline-flex; align-items: center; gap: 4px;">
-                    <svg id="previewSunIcon" class="theme-preview-icon" title="預覽白天主題" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #f59e0b; flex-shrink: 0;"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
-                    <select id="popupThemeDay" class="theme-flat-select native-only">
-                      <option value="classic" data-i18n="optThemeClassic">經典</option>
-                      <option value="academic" data-i18n="optThemeHK">香港紅</option>
-                      <option value="ocean" data-i18n="optThemeOcean">海洋藍</option>
-                      <option value="warm" data-i18n="optThemeWarm">暖陽</option>
-                      <option value="mint" data-i18n="optThemeMint">薄荷綠</option>
-                      <option value="ink" data-i18n="optThemeInk">墨韻</option>
-                      <option value="night" data-i18n="optThemeDark">深邃夜色</option>
-                      <option value="glass" data-i18n="optThemeGlass">毛玻璃</option>
-                    </select>
-                  </div>
-
-                  <!-- 夜間主題 -->
-                  <div style="display: inline-flex; align-items: center; gap: 4px;">
-                    <svg id="previewMoonIcon" class="theme-preview-icon" title="預覽夜間主題" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: #6366f1; flex-shrink: 0;"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-                    <select id="popupThemeNight" class="theme-flat-select native-only">
-                      <option value="night" data-i18n="optThemeDark">深邃夜色</option>
-                      <option value="ink" data-i18n="optThemeInk">墨韻</option>
-                      <option value="glass" data-i18n="optThemeGlass">毛玻璃</option>
-                      <option value="classic" data-i18n="optThemeClassic">經典</option>
-                      <option value="academic" data-i18n="optThemeHK">香港紅</option>
-                      <option value="ocean" data-i18n="optThemeOcean">海洋藍</option>
-                      <option value="warm" data-i18n="optThemeWarm">暖陽</option>
-                      <option value="mint" data-i18n="optThemeMint">薄荷綠</option>
-                    </select>
-                  </div>
+                  <span class="preview-hl-word" style="padding: 1px 2px; border-radius: 2px; font-weight: 500;">你好</span>！ 很高興為你服務。
                 </div>
               </div>
 
@@ -2003,8 +2162,9 @@
                   <div class="popup-container">
                     <div class="popup-main">
                       <div class="word-section has-subwords" id="previewWordSection" title="點擊發音 (整詞 TTS 朗讀)" style="cursor: pointer;">
-                        <span class="word-text" id="previewWord">你好<span class="word-subwords-hint" id="previewSubwordsHint" title="懸停查看相關詞與單字" data-i18n-title="optDemoSubwordsHint">◂</span></span>
+                        <span class="word-text" id="previewWord">你好</span>
                       </div>
+                      <div class="popup-main-body">
                       <div class="pronunciation-section">
                         <span class="pronunciation-label" data-i18n="optDemoPronLabel">粵拼:</span>
                         <div class="reading-speaker-list">
@@ -2021,9 +2181,9 @@
                       <div class="definition-section">
                         <div class="def-item def-yue has-examples active" id="previewDefItem" style="cursor: pointer;" title="點擊展開/收起右側例句">
                           <div class="def-main-row">
-                            <span class="badge-yue" id="previewBadgeYue" role="button" title="點擊翻譯此釋義" style="cursor: pointer;">粵<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg></span>
+                            <span class="badge-yue" id="previewBadgeYue" role="button" title="點擊翻譯此釋義" style="cursor: pointer;">粵<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"></circle><path d="M1.75 8h12.5"></path><ellipse cx="8" cy="8" rx="2.6" ry="6.25"></ellipse></svg></span>
                             <span class="def-content-text" id="previewYue">打招呼嘅問候語或者一般對話嘅開場白</span>
-                            <span class="example-arrow-icon"> ▽</span>
+                            <span class="example-arrow-icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"></path></svg></span>
                           </div>
                           <div class="def-eng-row" id="previewEng">hello; a common greeting; literally "you be well"</div>
                         </div>
@@ -2034,16 +2194,13 @@
                           <span class="see-also-link" data-word="hi" style="cursor: pointer;">hi</span>、<span class="see-also-link" data-word="嗨" style="cursor: pointer;">嗨</span>、<span class="see-also-link" data-word="hello" style="cursor: pointer;">hello</span>、<span class="see-also-link" data-word="哈佬" style="cursor: pointer;">哈佬</span>
                         </div>
                       </div>
+                      </div>
                     </div>
 
                     <!-- 右側例句區 -->
                     <div class="popup-examples" id="previewPopupExamples" style="display: block;">
-                      <div class="example-title" style="display: flex; justify-content: space-between; align-items: center;">
+                      <div class="example-title">
                         <span data-i18n="optDemoExampleTitle">例句</span>
-                        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity: 0.5;">
-                          <circle cx="12" cy="12" r="3"></circle>
-                          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-                        </svg>
                       </div>
                       <div class="example-item">
                         <div class="example-yue">
@@ -2810,6 +2967,29 @@
             <p style="font-size: 12px; color: var(--text-secondary); margin: 0 0 16px 0; line-height: 1.5;" data-i18n="optYueDefSectionDesc">
               詞典中帶有 [粵] 標籤的詞條，可點擊徽章即時翻譯或開啟自動翻譯
             </p>
+
+            <div class="setting-item" id="defTranslationLangRow">
+              <div class="setting-info">
+                <span class="setting-label" data-i18n="optDefTranslationLang">釋義與例句翻譯語言</span>
+                <span class="setting-desc" data-i18n="optDefTranslationLangDesc">懸浮窗與生詞本中，釋義和例句的對譯顯示為英文或普通話（離線，無普通話時顯示英文）</span>
+              </div>
+              <select id="defTranslationLang" class="setting-select">
+                <option value="en" data-i18n="optDefTranslationLangEn">英文 English</option>
+                <option value="zh" data-i18n="optDefTranslationLangZh">普通話</option>
+              </select>
+            </div>
+
+            <div class="setting-item" id="zhScriptRow">
+              <div class="setting-info">
+                <span class="setting-label" data-i18n="optZhScript">普通話字形</span>
+                <span class="setting-desc" data-i18n="optZhScriptDesc">普通話釋義與例句在懸浮窗、生詞本與默寫中顯示為繁體或簡體</span>
+              </div>
+              <select id="zhScript" class="setting-select">
+                <option value="auto" data-i18n="optZhScriptAuto">跟隨介面語言</option>
+                <option value="hans" data-i18n="optZhScriptHans">簡體 (简体)</option>
+                <option value="hant" data-i18n="optZhScriptHant">繁體 (繁體)</option>
+              </select>
+            </div>
 
             <div class="setting-item">
               <div class="setting-info">
@@ -4000,85 +4180,6 @@
       </div>
       </div>
     </div>
-    <!-- Changelog Notice Board -->
-    <div id="changelogBoard" class="changelog-board">
-      <div class="changelog-header">
-        <div class="changelog-title">
-          <span data-i18n="clTitle">🚀 最新更新</span>
-          <span class="changelog-version" id="changelogVersionBadge">v1.5.8</span>
-        </div>
-        <button id="closeChangelogBtn" class="changelog-close" title="關閉" data-i18n="titleClose">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </div>
-      <div class="changelog-content">
-        <p data-i18n="clDesc">本次更新帶來了以下優化：</p>
-        <ul class="changelog-list">
-          <li data-i18n="clItem11"><b>生詞本、拼寫練習與學習導航</b>：新增生詞本、粵語拼寫填空練習及學習導航功能。</li>
-          <li data-i18n="clItem12"><b>查詞懸浮窗重構與 Google 語音</b>：重構了查詞懸浮窗佈局架構，並新增 Google 官方粵語 TTS 發音。</li>
-          <li data-i18n="clItem13"><b>問題修復</b>：其他 Bug 修復。</li>
-        </ul>
-      </div>
-    </div>
-
-    <!-- Feedback Widget -->
-    <div id="feedbackWidget" style="display: none; position: fixed; bottom: 24px; right: 24px; width: 340px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.08), 0 2px 8px rgba(0,0,0,0.04); z-index: 9999; overflow: hidden; font-family: system-ui, -apple-system, sans-serif;">
-      <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--border); background: var(--bg-input);">
-        <div style="font-weight: 600; font-size: 14px; color: var(--text-primary);" data-i18n="fbTitle">助力插件做得更好 🚀</div>
-        <button id="closeFeedbackBtn" style="background: transparent; border: none; color: var(--text-muted); cursor: pointer; padding: 4px; border-radius: 4px; display: flex;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-            <line x1="18" y1="6" x2="6" y2="18"></line>
-            <line x1="6" y1="6" x2="18" y2="18"></line>
-          </svg>
-        </button>
-      </div>
-      
-      <div id="feedbackWizard" style="position: relative; width: 100%; height: 220px; overflow: hidden;">
-        <!-- Step 1: User Language -->
-        <div class="feedback-step" data-step="0" style="position: absolute; top: 0; left: 0; width: 100%; height: 100%; padding: 16px; display: flex; flex-direction: column; transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); box-sizing: border-box;">
-          <div style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 12px;" data-i18n="fbQ1Title">1. 您最常使用的語言是什麼？</div>
-          <div style="display: flex; flex-direction: column; gap: 6px; flex: 1; overflow-y: auto;">
-            <label style="font-size: 13px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; cursor: pointer;"><input type="radio" name="fb_language" value="zh-TW"><span data-i18n="fbLangZhHant">繁體中文 (Traditional Chinese)</span></label>
-            <label style="font-size: 13px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; cursor: pointer;"><input type="radio" name="fb_language" value="zh-CN"><span data-i18n="fbLangZhHans">簡體中文 (Simplified Chinese)</span></label>
-            <label style="font-size: 13px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; cursor: pointer;"><input type="radio" name="fb_language" value="en"><span data-i18n="fbLangEn">English (英文)</span></label>
-            <label style="font-size: 13px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; cursor: pointer;"><input type="radio" name="fb_language" value="ja"><span data-i18n="fbLangJa">日本語 (日文)</span></label>
-            <label style="font-size: 13px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; cursor: pointer;"><input type="radio" name="fb_language" value="ko"><span data-i18n="fbLangKo">한국어 (韓文)</span></label>
-            <label style="font-size: 13px; color: var(--text-secondary); display: flex; align-items: center; gap: 6px; cursor: pointer;"><input type="radio" name="fb_language" value="other"><span data-i18n="fbOptOther">其他：</span><input type="text" id="fb_lang_other" style="flex: 1; min-width: 0; border: none; border-bottom: 1px solid var(--border); background: transparent; color: var(--text-primary); outline: none; font-size: 13px; padding-left: 4px;"></label>
-          </div>
-        </div>
-        <!-- Step 2: Rating (1-5 stars) -->
-        <div class="feedback-step" data-step="1" style="position: absolute; top: 0; left: 100%; width: 100%; height: 100%; padding: 16px; display: flex; flex-direction: column; transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); box-sizing: border-box;">
-          <div style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 12px;" data-i18n="fbQ2Title">2. 您對當前插件的整體評價如何？</div>
-          <div style="display: flex; justify-content: center; align-items: center; flex: 1;">
-            <div id="fb_stars" style="display: flex; gap: 8px; cursor: pointer;">
-              <!-- 5 stars -->
-              <svg class="fb-star" data-rating="1" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--border); transition: 0.2s;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-              <svg class="fb-star" data-rating="2" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--border); transition: 0.2s;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-              <svg class="fb-star" data-rating="3" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--border); transition: 0.2s;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-              <svg class="fb-star" data-rating="4" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--border); transition: 0.2s;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-              <svg class="fb-star" data-rating="5" width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" style="color: var(--border); transition: 0.2s;"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon></svg>
-            </div>
-          </div>
-        </div>
-        <!-- Step 3: Improvements / Features / Bug -->
-        <div class="feedback-step" data-step="2" style="position: absolute; top: 0; left: 100%; width: 100%; height: 100%; padding: 16px; display: flex; flex-direction: column; transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1); box-sizing: border-box;">
-          <div style="font-size: 13px; font-weight: 600; color: var(--text-primary); margin-bottom: 12px;" data-i18n="fbQ3Title">3. 想要改進的內容、期待的新功能或 Bug 反饋？(選填)</div>
-          <textarea id="fb_comments" placeholder="請告訴我們您的想法..." data-i18n="fbCommentsPlaceholder" style="flex: 1; resize: none; padding: 12px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-input); color: var(--text-primary); font-size: 13px; outline: none;"></textarea>
-        </div>
-      </div>
-      
-      <div style="display: flex; justify-content: space-between; align-items: center; padding: 12px 16px; border-top: 1px solid var(--border); background: var(--bg-card);">
-        <div style="font-size: 12px; color: var(--text-muted); font-variant-numeric: tabular-nums;" id="fb_progress">1 / 3</div>
-        <div style="display: flex; gap: 8px;">
-          <button id="fb_prevBtn" data-i18n="btnPrevStep" style="padding: 6px 12px; border-radius: 6px; border: 1px solid var(--border); background: transparent; color: var(--text-primary); cursor: pointer; font-size: 13px; opacity: 0.5; pointer-events: none; transition: 0.2s;">上一步</button>
-          <button id="fb_nextBtn" data-i18n="btnNextStep" style="padding: 6px 12px; border-radius: 6px; border: none; background: var(--primary); color: white; cursor: pointer; font-size: 13px; font-weight: 500; transition: 0.2s;">下一步</button>
-        </div>
-      </div>
-    </div>
-
     <!-- Image Lightbox Modal (Zoom) -->
     <div id="imageLightboxModal" class="image-lightbox-modal" style="display: none;">
       <div class="image-lightbox-backdrop"></div>
@@ -4094,6 +4195,9 @@
       </div>
     </div>
 
+    <script src="otp-input.js"></script>
+    <script src="oauth-login.js"></script>
+    <script src="popover-dismiss.js"></script>
     <script type="module" src="options.js"></script>
   </body>
 </html>

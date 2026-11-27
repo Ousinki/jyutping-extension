@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "__MSG_extName__",
-  "version": "1.5.8",
+  "version": "1.6.0",
   "description": "__MSG_extDescription__",
   "default_locale": "zh_TW",
   "permissions": [
@@ -42,22 +42,27 @@
     {
       "resources": [
         "dictionary.json",
+        "dictionary-zh.json",
+        "zh-hant-to-hans.json",
         "fonts/HanaMinB.ttf",
         "icon16.png",
         "icon_favicon.svg",
+        "assets/logo-flower-badge.svg",
         "popup.css",
         "audio/jyutping_female/*",
         "assets/icon_with_bg.png",
-        "assets/app_logo.png"
+        "assets/app_logo.png",
+        "assets/bookcloth/*"
       ],
       "matches": ["<all_urls>"]
     }
   ],
   "action": {
     "default_icon": {
-      "16": "icon_action.png",
-      "48": "icon_action.png",
-      "128": "icon_action.png"
+      "16": "icon_action_16.png",
+      "32": "icon_action_32.png",
+      "48": "icon_action_48.png",
+      "128": "icon_action_128.png"
     },
     "default_title": "__MSG_extActionTitle__"
   },
@@ -75,8 +80,5 @@
       },
       "description": "__MSG_cmdInspectRuby__"
     }
-  },
-  "externally_connectable": {
-    "matches": ["https://jyut.hk/*", "https://www.jyut.hk/*"]
   }
 }

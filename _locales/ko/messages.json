@@ -1,6 +1,6 @@
 {
   "clDesc": {
-    "message": "이번 업데이트에는 다음과 같은 개선 사항이 포함되어 있습니다:"
+    "message": "이번 업데이트의 두 가지 핵심:"
   },
   "clItem10": {
     "message": "<b>우클릭 메뉴로 단어 저장</b>：임의의 중국어 텍스트를 선택하고 마우스 우클릭만으로 팝업창을 열지 않고도 빠르게 단어장에 추가할 수 있습니다."
@@ -13,6 +13,12 @@
   },
   "clItem13": {
     "message": "<b>버그 수정</b>：기타 버그 수정."
+  },
+  "clItem20": {
+    "message": "<b>새 iOS 앱 「JHK 粵語詞典」 출시</b>: 오프라인 사전, 정통 광둥어 발음, 단어 카드로 언제 어디서나 광둥어를 배워 보세요. <a class=\"changelog-link\" href=\"https://jyut.hk/#ios\" target=\"_blank\" rel=\"noopener noreferrer\">jyut.hk에서 미리 보기 및 다운로드 →</a>"
+  },
+  "clItem21": {
+    "message": "<b>단어장 클라우드 동기화</b>: 이메일 인증 코드나 Google로 로그인(선택)하면 단어장이 이 확장 프로그램, iOS 앱, 로그인한 다른 브라우저 간에 자동 동기화됩니다. 로그인하지 않아도 이 기기에서 그대로 사용할 수 있습니다."
   },
   "clItem5": {
     "message": "🎨 <b>새로운 루비 배경 스타일</b>: 루비 주음 모드에서 '단색 배경' 및 '페이드 배경'을 지원하여 어떤 웹페이지 배경에서도 발음 기호가 선명하게 보이도록 개선했습니다.",
@@ -152,7 +158,7 @@
     "message": "밝은 회색 (#999)"
   },
   "optCompactExpandBtn": {
-    "message": "발음 기호 옆에 <img src=\"icon_favicon.svg\" style=\"width: 14px; height: 14px; filter: grayscale(100%); vertical-align: middle; margin: 0 4px;\" /> 전체 사전 확장 버튼 표시"
+    "message": "발음 기호 옆에 <img src=\"assets/logo-flower-badge.svg\" alt=\"\" style=\"width: 16px; height: 16px; vertical-align: middle; margin: 0 4px;\" /> 전체 사전 확장 버튼 표시"
   },
   "optEnableSubwordsFlyout": {
     "message": "표제어 호버 시 서브단어 및 관련 글자 패널 표시"
@@ -698,12 +704,7 @@
     "description": "optThemeMode"
   },
   "optThemeModeDesc": {
-    "message": "고정 테마, 또는 시스템/웹페이지 외관에 맞춤 선택",
-    "description": "optThemeModeDesc"
-  },
-  "optThemeModeManual": {
-    "message": "고정 테마",
-    "description": "optThemeModeManual"
+    "message": "북클로스를 고르고, 종이를 밝게 / 어둡게 고정하거나 시스템·페이지 밝기를 따르게 합니다"
   },
   "optThemeModeAutoTime": {
     "message": "시간대별 자동 전환 (주간 / 야간)",
@@ -761,44 +762,12 @@
     "message": "자동",
     "description": "optThemeAuto"
   },
-  "optThemeClassic": {
-    "message": "클래식",
-    "description": "optThemeClassic"
-  },
-  "optThemeDark": {
-    "message": "다크",
-    "description": "optThemeDark"
-  },
   "optThemeDesc": {
     "message": "팝업 색상 테마 선택"
-  },
-  "optThemeGlass": {
-    "message": "불투명 유리",
-    "description": "optThemeGlass"
-  },
-  "optThemeHK": {
-    "message": "홍콩 레드",
-    "description": "optThemeHK"
-  },
-  "optThemeInk": {
-    "message": "잉크",
-    "description": "optThemeInk"
   },
   "optThemeLight": {
     "message": "라이트",
     "description": "optThemeLight"
-  },
-  "optThemeMint": {
-    "message": "민트 그린",
-    "description": "optThemeMint"
-  },
-  "optThemeOcean": {
-    "message": "오션 블루",
-    "description": "optThemeOcean"
-  },
-  "optThemeWarm": {
-    "message": "웜 선",
-    "description": "optThemeWarm"
   },
   "optTitle": {
     "message": "Jyutping Hover Dictionary"
@@ -1306,63 +1275,6 @@
   "optParaTransEngineDesc": {
     "message": "Bing 번역은 즉시 결과를 제공하며, AI 번역은 더욱 자연스럽지만 몇 초 정도 걸립니다"
   },
-  "fbTitle": {
-    "message": "확장 프로그램을 더 발전시켜 주세요 🚀"
-  },
-  "fbQ1Title": {
-    "message": "1. 주로 사용하는 언어는 무엇입니까?"
-  },
-  "fbLangZhHant": {
-    "message": "번체 중국어 (Traditional Chinese)"
-  },
-  "fbLangZhHans": {
-    "message": "간체 중국어 (Simplified Chinese)"
-  },
-  "fbLangEn": {
-    "message": "영어 (English)"
-  },
-  "fbLangJa": {
-    "message": "일본어 (日本語)"
-  },
-  "fbLangKo": {
-    "message": "한국어 (Korean)"
-  },
-  "fbOptOther": {
-    "message": "기타: "
-  },
-  "fbQ2Title": {
-    "message": "2. 현재 확장 프로그램의 전반적인 만족도는 어떠신가요?"
-  },
-  "fbQ3Title": {
-    "message": "3. 개선을 원하는 점, 기대하는 신기능 또는 버그 제보 (선택)"
-  },
-  "fbCommentsPlaceholder": {
-    "message": "소중한 의견을 자유롭게 적어주세요..."
-  },
-  "fbPrivacyDesc": {
-    "message": "사용자 환경 개선을 위해 기본 환경 정보(언어 및 OS) 첨부를 허용합니다."
-  },
-  "btnPrevStep": {
-    "message": "이전"
-  },
-  "btnNextStep": {
-    "message": "다음"
-  },
-  "btnSubmit": {
-    "message": "제출"
-  },
-  "btnSubmitting": {
-    "message": "전송 중..."
-  },
-  "fbSuccessTitle": {
-    "message": "✅ 피드백을 보내주셔서 감사합니다!"
-  },
-  "fbSuccessDesc": {
-    "message": "보내주신 의견을 바탕으로 지속적으로 개선하겠습니다."
-  },
-  "fbErrorAlert": {
-    "message": "피드백 전송에 실패했습니다. 잠시 후 다시 시도해 주세요."
-  },
   "wordbookTabAll": {
     "message": "모든 단어"
   },
@@ -1650,6 +1562,188 @@
   },
   "folderDeleted": {
     "message": "'$1' 폴더를 삭제했습니다"
+  },
+  "wnPageTitle": {
+    "message": "Jyutping Hover Dictionary v{version} 새로운 기능",
+    "description": "wnPageTitle"
+  },
+  "wnWhatsNew": {
+    "message": "새로운 기능",
+    "description": "wnWhatsNew"
+  },
+  "wnHeroEyebrow": {
+    "message": "새 출시 · iPhone 앱",
+    "description": "wnHeroEyebrow"
+  },
+  "wnAppName": {
+    "message": "JHK 粵語詞典",
+    "description": "wnAppName"
+  },
+  "wnHeroTagline": {
+    "message": "광둥어 사전을 iPhone으로. 오프라인으로 찾고, 발음을 듣고, 단어 카드로 복습하며 언제 어디서나 광둥어를 배우세요.",
+    "description": "wnHeroTagline"
+  },
+  "wnHeroCta": {
+    "message": "자세히 보기 및 다운로드",
+    "description": "wnHeroCta"
+  },
+  "wnHeroNote": {
+    "message": "iPhone용 · 스크린샷과 다운로드는 jyut.hk에서",
+    "description": "wnHeroNote"
+  },
+  "wnFeaturesTitle": {
+    "message": "iPhone에서 할 수 있는 것",
+    "description": "wnFeaturesTitle"
+  },
+  "wnFeat1Title": {
+    "message": "오프라인 사전",
+    "description": "wnFeat1Title"
+  },
+  "wnFeat1Desc": {
+    "message": "사전 데이터가 기기에 있어 인터넷과 계정 없이도 찾을 수 있습니다.",
+    "description": "wnFeat1Desc"
+  },
+  "wnFeat2Title": {
+    "message": "광둥어 발음",
+    "description": "wnFeat2Title"
+  },
+  "wnFeat2Desc": {
+    "message": "한 음절은 오프라인으로 재생하고, 단어와 예문은 온라인으로 읽어 줍니다.",
+    "description": "wnFeat2Desc"
+  },
+  "wnFeat3Title": {
+    "message": "단어 카드와 듣기 모드",
+    "description": "wnFeat3Title"
+  },
+  "wnFeat3Desc": {
+    "message": "단어장을 카드로 복습하거나 듣기 모드로 들으며 익히세요.",
+    "description": "wnFeat3Desc"
+  },
+  "wnFeat4Title": {
+    "message": "손글씨·카메라 검색",
+    "description": "wnFeat4Title"
+  },
+  "wnFeat4Desc": {
+    "message": "발음을 몰라도 손글씨로 찾거나 카메라·사진으로 글자를 스캔하세요.",
+    "description": "wnFeat4Desc"
+  },
+  "wnFeat5Title": {
+    "message": "홈 화면 위젯",
+    "description": "wnFeat5Title"
+  },
+  "wnFeat5Desc": {
+    "message": "앱을 열지 않고도 단어를 복습하고 진도를 확인할 수 있습니다.",
+    "description": "wnFeat5Desc"
+  },
+  "wnSyncEyebrow": {
+    "message": "확장 프로그램 업데이트 · 선택",
+    "description": "wnSyncEyebrow"
+  },
+  "wnSyncTitle": {
+    "message": "단어장을 iPhone과 동기화",
+    "description": "wnSyncTitle"
+  },
+  "wnSyncBody": {
+    "message": "이메일 인증 코드나 Google로 로그인하면 브라우저의 단어장이 iPhone의 JHK 粵語詞典 및 로그인한 다른 브라우저와 자동으로 동기화됩니다. 로그인은 전적으로 선택 사항이며, 하지 않아도 이 기기에서 그대로 사용할 수 있습니다.",
+    "description": "wnSyncBody"
+  },
+  "wnSyncCta": {
+    "message": "로그인하고 동기화",
+    "description": "wnSyncCta"
+  },
+  "wnSyncNodeExtension": {
+    "message": "브라우저 확장 프로그램",
+    "description": "wnSyncNodeExtension"
+  },
+  "wnSyncNodeIphone": {
+    "message": "iPhone",
+    "description": "wnSyncNodeIphone"
+  },
+  "wnPolishTitle": {
+    "message": "더 매끄러워진 디테일",
+    "description": "wnPolishTitle"
+  },
+  "wnPolish1Title": {
+    "message": "새 자형화 아이콘",
+    "description": "wnPolish1Title"
+  },
+  "wnPolish1Desc": {
+    "message": "툴바 버튼과 팝업 펼치기 버튼에 단색 자형화(바우히니아)를 적용해 밝은 배경과 어두운 배경 모두에서 선명합니다.",
+    "description": "wnPolish1Desc"
+  },
+  "wnPolish2Title": {
+    "message": "여유로운 펼치기",
+    "description": "wnPolish2Title"
+  },
+  "wnPolish2Desc": {
+    "message": "펼치기를 누르면 전체 사전이 커서가 닿을 때까지 계속 열려 있습니다.",
+    "description": "wnPolish2Desc"
+  },
+  "wnPolish3Title": {
+    "message": "더 안전한 광둥어 음성",
+    "description": "wnPolish3Title"
+  },
+  "wnPolish3Desc": {
+    "message": "기본 광둥어 읽기 음성이 암호화된 HTTPS 연결로 제공됩니다.",
+    "description": "wnPolish3Desc"
+  },
+  "wnLinkSettings": {
+    "message": "확장 프로그램 설정",
+    "description": "wnLinkSettings"
+  },
+  "wnLinkWordbook": {
+    "message": "단어장 열기",
+    "description": "wnLinkWordbook"
+  },
+  "wnLinkIos": {
+    "message": "jyut.hk의 iOS 앱",
+    "description": "wnLinkIos"
+  },
+  "wnFooterNote": {
+    "message": "이전 버전에서 업데이트해도 단어장과 설정은 그대로 유지됩니다.",
+    "description": "wnFooterNote"
+  },
+  "optWhatsNewLink": {
+    "message": "새로운 기능",
+    "description": "optWhatsNewLink"
+  },
+  "optDefTranslationLang": {
+    "message": "뜻풀이·예문 번역 언어"
+  },
+  "optDefTranslationLangDesc": {
+    "message": "팝업과 단어장에서 뜻풀이와 예문의 번역을 영어 또는 표준 중국어(보통화)로 표시합니다 (오프라인, 보통화가 없으면 영어로 표시)"
+  },
+  "optDefTranslationLangEn": {
+    "message": "영어 English"
+  },
+  "optDefTranslationLangZh": {
+    "message": "표준 중국어 (普通話)"
+  },
+  "optZhScript": {
+    "message": "표준 중국어 글자체"
+  },
+  "optZhScriptDesc": {
+    "message": "팝업, 단어장, 받아쓰기에서 표준 중국어 번역을 간체 또는 번체로 표시합니다"
+  },
+  "optZhScriptAuto": {
+    "message": "UI 언어 따르기"
+  },
+  "optZhScriptHans": {
+    "message": "간체 (简体)"
+  },
+  "optZhScriptHant": {
+    "message": "번체 (繁體)"
+  },
+  "optThemeEdition": {
+    "message": "북클로스"
+  },
+  "optEditionDaily": {
+    "message": "매일 변경"
+  },
+  "optSurfaceLight": {
+    "message": "밝은 종이"
+  },
+  "optSurfaceDark": {
+    "message": "어두운 종이"
   }
 }
-

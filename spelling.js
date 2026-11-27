@@ -549,14 +549,7 @@
   // ==================== Theme ====================
 
   function applyTheme(theme) {
-    const isDark = theme === 'dark' || (theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-    if (isDark) {
-      document.documentElement.setAttribute('data-theme', 'dark');
-      document.documentElement.style.backgroundColor = '#121214';
-    } else {
-      document.documentElement.removeAttribute('data-theme');
-      document.documentElement.style.backgroundColor = '#f8fafc';
-    }
+    window.jyutApplyTheme(theme);
   }
 
   function initTheme() {
@@ -663,6 +656,23 @@
   const WORDBOOK_KEY = 'wordbook';
   let dictionary = null;
   let wordbook = [];
+  // 普通話離線釋義（設定 defTranslationLang，未設定時中文介面預設普通話）
+  const ZhT = (typeof window !== 'undefined' && window.JyutZhTranslations) || null;
+  let defTranslationLangSetting;
+  let zhScriptSetting; // 普通話字形：'auto' | 'hans' | 'hant'（與懸浮窗共用 chrome.storage.sync.zhScript）
+  const zhLoader = ZhT ? ZhT.createZhTranslationLoader({ getUrl: (file) => chrome.runtime.getURL(file) }) : null;
+
+  function isZhDefMode() {
+    return !!ZhT && ZhT.resolveDefTranslationLang(defTranslationLangSetting, currentLang) === 'zh';
+  }
+
+  /** 普通話模式且數據已載入時，回傳以普通話替代英文的條目副本；否則原樣 */
+  function localizeDictEntry(entry) {
+    if (!entry || !zhLoader || !isZhDefMode()) return entry;
+    const needSimp = ZhT.resolveZhSimplified(zhScriptSetting, currentLang);
+    if (!zhLoader.isReady(needSimp)) return entry;
+    return ZhT.localizeLegacyEntry(entry, zhLoader.getData(), zhLoader.getConverter(needSimp));
+  }
   let imeEngine = null;
   let ime = null;
 
@@ -719,10 +729,19 @@
     wordbook = storageRes[WORDBOOK_KEY] || [];
     defaultFolderId = storageRes[WORDBOOK_DEFAULT_FOLDER_KEY] || 'default';
 
-    // Load dictionary
+    // Load dictionary (+ 普通話離線釋義，僅普通話模式下載入，與詞典並行)
+    try {
+      const syncRes = await chrome.storage.sync.get(['defTranslationLang', 'zhScript']);
+      defTranslationLangSetting = syncRes ? syncRes.defTranslationLang : undefined;
+      zhScriptSetting = syncRes ? syncRes.zhScript : undefined;
+    } catch (e) {}
+    const zhPromise = (zhLoader && isZhDefMode())
+      ? zhLoader.ensure(ZhT.resolveZhSimplified(zhScriptSetting, currentLang)).catch((e) => console.warn('[ZH] 載入普通話釋義失敗：', e && e.message ? e.message : e))
+      : null;
     const url = chrome.runtime.getURL('dictionary.json');
     const res = await fetch(url);
     dictionary = await res.json();
+    if (zhPromise) await zhPromise;
 
     // Initialize Web IME
     if (window.JyutpingImeEngine && window.JyutpingWebIme) {
@@ -925,7 +944,7 @@
     const rawBank = [];
 
     for (const word of activeWords) {
-      const entry = dict[word.character];
+      const entry = localizeDictEntry(dict[word.character]);
       const trad = (entry && entry.traditional) || word.character;
       const simp = (entry && entry.simplified) || word.character;
       const jyutping = (entry && entry.jyutping) || word.jyutping || '';

@@ -5,16 +5,13 @@
 
 import GoogleAnalytics from './scripts/google-analytics.js';
 import './edge-tts-client.js';
+import { EDITIONS, DAILY, DAILY_EDITION_IDS, editionById, THEME_VERSION, resolveEdition, resolveSurface, buildThemeVars, normalizeThemeSettings, clothAssetPath, paperAssetPath, paperPalette } from './bookcloth-editions.js';
 
 
 // 立即應用主題，防止閃爍
+// 經 theme-init.js 的 jyutApplyTheme 原子切換，避免控件過渡落後於頁面
 function applyUITheme(theme) {
-  const isDark = theme === 'dark' || (theme === 'auto' && window.matchMedia('(prefers-color-scheme: dark)').matches);
-  if (isDark) {
-    document.documentElement.setAttribute('data-theme', 'dark');
-  } else {
-    document.documentElement.removeAttribute('data-theme');
-  }
+  window.jyutApplyTheme(theme);
 }
 
 chrome.storage.sync.get(['uiTheme'], (res) => {
@@ -42,6 +39,13 @@ const localeFolders = {
 };
 
 let activeDict = {};
+
+// 與 src/content/zh-translations.js 的 resolveDefTranslationLang 一致：
+// 用戶設定過就用設定值，否則中文介面預設普通話（'zh'），其他介面預設英文（'en'）。
+function resolveDefTranslationLangSetting(stored, uiLang) {
+  if (stored === 'zh' || stored === 'en') return stored;
+  return /^zh/i.test(uiLang || 'zh-HK') ? 'zh' : 'en';
+}
 
 async function loadLanguage(lang) {
   const folder = localeFolders[lang] || 'zh_TW';
@@ -116,6 +120,14 @@ async function applyI18n(lang) {
     document.getElementById('langToggle').value = lang;
     await applyI18n(lang);
     updateTargetLangHints(lang);
+    renderEditionPicker(lang); // 書布版本名稱跟隨介面語言
+    chrome.storage.sync.get(['defTranslationLang'], (syncRes) => {
+      const defLangSel = document.getElementById('defTranslationLang');
+      if (defLangSel) {
+        defLangSel.value = resolveDefTranslationLangSetting(syncRes.defTranslationLang, lang);
+        defLangSel.dispatchEvent(new Event('updateUI'));
+      }
+    });
   });
 
   document.getElementById('langToggle').addEventListener('change', async (e) => {
@@ -123,9 +135,16 @@ async function applyI18n(lang) {
     chrome.storage.local.set({ uiLang: lang, extensionLang: lang });
     await applyI18n(lang);
     updateTargetLangHints(lang);
-    chrome.storage.sync.get(['paragraphTransDirection', 'yueDefDisplayMode'], (res) => {
+    renderEditionPicker(lang); // 書布版本名稱跟隨介面語言
+    chrome.storage.sync.get(['paragraphTransDirection', 'yueDefDisplayMode', 'defTranslationLang'], (res) => {
       updateParaTransDirectionUI(res.paragraphTransDirection || 'yue_to_target', lang);
       updateYueDefDemo(lang, res.yueDefDisplayMode || 'expand');
+      // 未手動設定時，釋義翻譯語言跟隨介面語言（中文介面 → 普通話）
+      const defLangSel = document.getElementById('defTranslationLang');
+      if (defLangSel) {
+        defLangSel.value = resolveDefTranslationLangSetting(res.defTranslationLang, lang);
+        defLangSel.dispatchEvent(new Event('updateUI'));
+      }
     });
     // Also refresh dynamically generated buttons
     if (typeof resetTestButton === 'function') resetTestButton();
@@ -137,17 +156,10 @@ async function applyI18n(lang) {
   const displayModeSelect = document.getElementById('displayMode');
   const hoverModifierSelect = document.getElementById('hoverModifier');
   const popupDisplayStyleSelect = document.getElementById('popupDisplayStyle');
+  // 懸浮窗主題：書布版本（色樣選擇）× 紙面明暗（下拉：淺 / 深 / 跟隨系統 / 跟隨網頁）
   const popupThemeModeSelect = document.getElementById('popupThemeMode');
-  const manualThemeWrapper = document.getElementById('manualThemeWrapper');
-  const multiThemeWrapper = document.getElementById('multiThemeWrapper');
-  const popupThemeSelect = document.getElementById('popupTheme');
-  const popupThemeDaySelect = document.getElementById('popupThemeDay');
-  const popupThemeNightSelect = document.getElementById('popupThemeNight');
-  const themeScheduleRow = document.getElementById('themeScheduleRow');
-  const popupThemeDayStartInput = document.getElementById('popupThemeDayStart');
-  const popupThemeNightStartInput = document.getElementById('popupThemeNightStart');
-  const previewSunIcon = document.getElementById('previewSunIcon');
-  const previewMoonIcon = document.getElementById('previewMoonIcon');
+  const editionPicker = document.getElementById('bookclothEditionPicker');
+  let themeState = normalizeThemeSettings({});
   
   // 字體設定
   const zhFontSelect = document.getElementById('zhFontSelect');
@@ -347,191 +359,129 @@ async function applyI18n(lang) {
   // Pull cloud settings on options page load
   pullTranslationSettingsFromCloud();
 
-  // 主題預覽配色數據 (與 content script 完全同步)
-  const POPUP_THEMES = {
-    classic: {
-      '--popup-bg': '#ffffff',
-      '--popup-border': '#d0d0d0',
-      '--popup-text': '#333333',
-      '--popup-text-muted': '#666666',
-      '--popup-text-label': '#888888',
-      '--popup-accent': '#2196f3',
-      '--popup-accent-hover': '#1976d2',
-      '--popup-word-color': '#1a1a1a',
-      '--popup-def-color': '#555555',
-      '--popup-def-yue': '#b8860b',
-      '--popup-divider': 'rgba(0, 0, 0, 0.08)',
-      '--popup-divider-strong': '#eeeeee',
-      '--popup-example-bg': '#f9f9f9',
-      '--popup-btn-bg': '#f0f0f0',
-      '--popup-btn-hover': '#e0e0e0',
-      '--popup-btn-speaking': '#2196f3',
-      '--popup-btn-speaking-text': '#ffffff',
-      '--popup-shadow': '0 4px 12px rgba(0, 0, 0, 0.15)',
-      '--popup-active-bg': '#f0f7ff',
-    },
-    academic: {
-      '--popup-bg': '#ffeaeb',
-      '--popup-border': '#fba5a8',
-      '--popup-text': '#8A1C1C',
-      '--popup-text-muted': '#d46a6a',
-      '--popup-text-label': '#e38a8a',
-      '--popup-accent': '#D83131',
-      '--popup-accent-hover': '#8A1C1C',
-      '--popup-word-color': '#610c0c',
-      '--popup-def-color': '#8A1C1C',
-      '--popup-def-yue': '#D83131',
-      '--popup-divider': 'rgba(138, 28, 28, 0.12)',
-      '--popup-divider-strong': '#fccacc',
-      '--popup-example-bg': '#fce1e3',
-      '--popup-btn-bg': '#fce1e3',
-      '--popup-btn-hover': '#fba5a8',
-      '--popup-btn-speaking': '#D83131',
-      '--popup-btn-speaking-text': '#ffffff',
-      '--popup-shadow': '0 4px 12px rgba(138, 28, 28, 0.2)',
-      '--popup-active-bg': '#fce1e3',
-    },
-    night: {
-      '--popup-bg': '#1a1a2e',
-      '--popup-border': '#16213e',
-      '--popup-text': '#e0e0e0',
-      '--popup-text-muted': '#a0a0b0',
-      '--popup-text-label': '#8888a0',
-      '--popup-accent': '#7c8cf8',
-      '--popup-accent-hover': '#9aa6ff',
-      '--popup-word-color': '#f0f0ff',
-      '--popup-def-color': '#c0c0d0',
-      '--popup-def-yue': '#e8b84e',
-      '--popup-divider': 'rgba(255, 255, 255, 0.08)',
-      '--popup-divider-strong': '#2a2a40',
-      '--popup-example-bg': '#141425',
-      '--popup-btn-bg': '#2a2a40',
-      '--popup-btn-hover': '#3a3a55',
-      '--popup-btn-speaking': '#7c8cf8',
-      '--popup-btn-speaking-text': '#1a1a2e',
-      '--popup-shadow': '0 4px 16px rgba(0, 0, 0, 0.4)',
-      '--popup-active-bg': '#222240',
-    },
-    ink: {
-      '--popup-bg': '#2d2d2d',
-      '--popup-border': '#444444',
-      '--popup-text': '#e0e0e0',
-      '--popup-text-muted': '#aaaaaa',
-      '--popup-text-label': '#999999',
-      '--popup-accent': '#64b5f6',
-      '--popup-accent-hover': '#90caf9',
-      '--popup-word-color': '#f0f0f0',
-      '--popup-def-color': '#cccccc',
-      '--popup-def-yue': '#daa520',
-      '--popup-divider': 'rgba(255, 255, 255, 0.08)',
-      '--popup-divider-strong': '#3d3d3d',
-      '--popup-example-bg': '#252525',
-      '--popup-btn-bg': '#444444',
-      '--popup-btn-hover': '#555555',
-      '--popup-btn-speaking': '#64b5f6',
-      '--popup-btn-speaking-text': '#1a1a1a',
-      '--popup-shadow': '0 4px 16px rgba(0, 0, 0, 0.4)',
-      '--popup-active-bg': '#383838',
-    },
-    ocean: {
-      '--popup-bg': '#e3f2fd',
-      '--popup-border': '#90caf9',
-      '--popup-text': '#1565c0',
-      '--popup-text-muted': '#42a5f5',
-      '--popup-text-label': '#64b5f6',
-      '--popup-accent': '#0d47a1',
-      '--popup-accent-hover': '#1565c0',
-      '--popup-word-color': '#0d47a1',
-      '--popup-def-color': '#1976d2',
-      '--popup-def-yue': '#e65100',
-      '--popup-divider': 'rgba(13, 71, 161, 0.1)',
-      '--popup-divider-strong': '#bbdefb',
-      '--popup-example-bg': '#bbdefb',
-      '--popup-btn-bg': '#bbdefb',
-      '--popup-btn-hover': '#90caf9',
-      '--popup-btn-speaking': '#1565c0',
-      '--popup-btn-speaking-text': '#ffffff',
-      '--popup-shadow': '0 4px 12px rgba(21, 101, 192, 0.2)',
-      '--popup-active-bg': '#bbdefb',
-    },
-    warm: {
-      '--popup-bg': '#fff8e1',
-      '--popup-border': '#ffe082',
-      '--popup-text': '#5d4037',
-      '--popup-text-muted': '#8d6e63',
-      '--popup-text-label': '#a1887f',
-      '--popup-accent': '#e65100',
-      '--popup-accent-hover': '#f57c00',
-      '--popup-word-color': '#3e2723',
-      '--popup-def-color': '#6d4c41',
-      '--popup-def-yue': '#c62828',
-      '--popup-divider': 'rgba(93, 64, 55, 0.12)',
-      '--popup-divider-strong': '#ffe0b2',
-      '--popup-example-bg': '#ffecb3',
-      '--popup-btn-bg': '#ffe0b2',
-      '--popup-btn-hover': '#ffe082',
-      '--popup-btn-speaking': '#e65100',
-      '--popup-btn-speaking-text': '#ffffff',
-      '--popup-shadow': '0 4px 12px rgba(230, 81, 0, 0.15)',
-      '--popup-active-bg': '#ffecb3',
-    },
-    mint: {
-      '--popup-bg': '#e8f5e9',
-      '--popup-border': '#a5d6a7',
-      '--popup-text': '#2e7d32',
-      '--popup-text-muted': '#66bb6a',
-      '--popup-text-label': '#81c784',
-      '--popup-accent': '#1b5e20',
-      '--popup-accent-hover': '#2e7d32',
-      '--popup-word-color': '#1b5e20',
-      '--popup-def-color': '#388e3c',
-      '--popup-def-yue': '#bf360c',
-      '--popup-divider': 'rgba(46, 125, 50, 0.12)',
-      '--popup-divider-strong': '#c8e6c9',
-      '--popup-example-bg': '#c8e6c9',
-      '--popup-btn-bg': '#c8e6c9',
-      '--popup-btn-hover': '#a5d6a7',
-      '--popup-btn-speaking': '#1b5e20',
-      '--popup-btn-speaking-text': '#ffffff',
-      '--popup-shadow': '0 4px 12px rgba(46, 125, 50, 0.2)',
-      '--popup-active-bg': '#c8e6c9',
-    },
-    glass: {
-      '--popup-bg': 'rgba(255, 255, 255, 0.78)',
-      '--popup-border': 'rgba(255, 255, 255, 0.3)',
-      '--popup-text': '#333333',
-      '--popup-text-muted': '#666666',
-      '--popup-text-label': '#888888',
-      '--popup-accent': '#2196f3',
-      '--popup-accent-hover': '#1976d2',
-      '--popup-word-color': '#1a1a1a',
-      '--popup-def-color': '#444444',
-      '--popup-def-yue': '#b8860b',
-      '--popup-divider': 'rgba(0, 0, 0, 0.08)',
-      '--popup-divider-strong': 'rgba(0, 0, 0, 0.12)',
-      '--popup-example-bg': 'rgba(240, 240, 240, 0.6)',
-      '--popup-btn-bg': 'rgba(240, 240, 240, 0.6)',
-      '--popup-btn-hover': 'rgba(220, 220, 220, 0.8)',
-      '--popup-btn-speaking': '#2196f3',
-      '--popup-btn-speaking-text': '#ffffff',
-      '--popup-shadow': '0 4px 16px rgba(0, 0, 0, 0.12)',
-      '--popup-active-bg': 'rgba(240, 247, 255, 0.7)',
-    },
-  };
-
-  // 更新主題預覽
-  function updateThemePreview(themeName) {
+  // 更新主題預覽：與 content 腳本相同的書布變量與材質
+  function updateThemePreview() {
     const dict = document.getElementById('cantonese-popup-dict');
     if (!dict) return;
-    const theme = POPUP_THEMES[themeName] || POPUP_THEMES.classic;
-    for (const [key, value] of Object.entries(theme)) {
-      dict.style.setProperty(key, value);
+    const edition = resolveEdition(themeState.popupTheme);
+    const systemDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    // 跟隨網頁明暗：設定頁本身沒有「網頁」，以設定頁的深淺外觀示意
+    const pageDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const surface = resolveSurface({ mode: themeState.popupThemeMode, surface: themeState.popupSurface, systemDark, pageDark, dayStart: themeState.popupThemeDayStart, nightStart: themeState.popupThemeNightStart });
+    for (const [key, value] of Object.entries(buildThemeVars(edition, surface))) dict.style.setProperty(key, value);
+    dict.style.setProperty('--jy-bookcloth-img', `url("${chrome.runtime.getURL(clothAssetPath(edition.id, surface))}")`);
+    dict.style.setProperty('--jy-paper-img', `url("${chrome.runtime.getURL(paperAssetPath(surface))}")`);
+    dict.classList.add('popup-theme-bookcloth');
+    dict.classList.toggle('jy-surface-dark', surface === 'dark');
+    dict.dataset.edition = edition.id;
+    applyPreviewHighlight();
+    alignPreviewArrow();
+  }
+
+  // 目前的網頁高亮樣式（highlightStyle 設定）；預設的柔和高亮會跟隨書布版本預覽
+  let previewHighlightStyle = 'yellow';
+
+  /** 示範句「你好」：預設高亮與真實網頁一致（柔和暖色底 + 版本點綴色下劃線，深淺網頁各一套） */
+  function applyPreviewHighlight() {
+    const el = document.querySelector('.preview-hl-word');
+    if (!el || previewHighlightStyle !== 'yellow') return;
+    const pageDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    const edition = resolveEdition(themeState.popupTheme);
+    el.style.outline = '';
+    el.style.border = '';
+    el.style.borderBottom = '';
+    el.style.color = 'inherit';
+    el.style.background = pageDark ? 'rgba(255, 205, 140, 0.16)' : 'rgba(222, 170, 80, 0.20)';
+    el.style.textDecoration = `underline solid ${paperPalette(edition, pageDark ? 'dark' : 'light').highlightUnderline}`;
+    el.style.textDecorationThickness = '1.5px';
+    el.style.textUnderlineOffset = '3px';
+  }
+
+  /** 預覽懸浮窗的箭頭對準示範句「你好」的中心（子詞面板開關、語言、字體、視窗寬度變化後都重新對齊） */
+  function alignPreviewArrow() {
+    const box = document.getElementById('cantonese-popup-dict');
+    const word = document.querySelector('.preview-hl-word');
+    const arrow = box && box.querySelector(':scope > .popup-arrow');
+    if (!box || !word || !arrow) return;
+    const b = box.getBoundingClientRect();
+    const w = word.getBoundingClientRect();
+    if (!b.width || !w.width) return;
+    const center = w.left + w.width / 2 - b.left;
+    arrow.style.left = `${Math.max(16, Math.min(center, b.width - 16))}px`;
+  }
+  window.addEventListener('resize', () => alignPreviewArrow());
+  // 設定頁自身切換深淺外觀時，示範高亮（深 / 淺網頁兩套）與「跟隨網頁明暗」的預覽一併更新
+  new MutationObserver(() => updateThemePreview()).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => alignPreviewArrow());
+
+  /** 書布版本名稱（依介面語言） */
+  function editionName(edition, lang) {
+    return edition.names[lang] || edition.names['zh-HK'];
+  }
+
+  /** 生成版本色樣（每日輪換 + 六款） */
+  function renderEditionPicker(lang = 'zh-HK') {
+    if (!editionPicker) return;
+    const dailyLabel = t('optEditionDaily') || '每日輪換';
+    const items = [{ id: DAILY, name: dailyLabel }, ...EDITIONS.map((e) => ({ id: e.id, name: editionName(e, lang) }))];
+    editionPicker.innerHTML = '';
+    for (const item of items) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'bookcloth-swatch';
+      btn.setAttribute('role', 'radio');
+      btn.dataset.edition = item.id;
+      btn.title = item.name;
+      const chip = document.createElement('span');
+      chip.className = 'bookcloth-swatch-chip';
+      if (item.id === DAILY) {
+        // 每日輪換：參與輪換的六款布色並排（素麻需手動選擇，不在輪換內）
+        const daily = DAILY_EDITION_IDS.map(editionById);
+        const stops = daily.map((e, k) => `${e.light.mid} ${(k / daily.length * 100).toFixed(2)}% ${((k + 1) / daily.length * 100).toFixed(2)}%`).join(', ');
+        chip.style.background = `linear-gradient(90deg, ${stops})`;
+      } else {
+        chip.style.backgroundImage = `url("${chrome.runtime.getURL(clothAssetPath(item.id, 'light'))}")`;
+      }
+      const name = document.createElement('span');
+      name.className = 'bookcloth-swatch-name';
+      name.textContent = item.name;
+      btn.append(chip, name);
+      btn.addEventListener('click', () => selectEdition(item.id));
+      editionPicker.appendChild(btn);
     }
-    if (themeName === 'glass') {
-      dict.classList.add('popup-theme-glass');
-    } else {
-      dict.classList.remove('popup-theme-glass');
-    }
+    syncEditionPicker();
+    alignPreviewArrow();
+  }
+
+  function syncEditionPicker() {
+    if (!editionPicker) return;
+    editionPicker.querySelectorAll('.bookcloth-swatch').forEach((btn) => {
+      const on = btn.dataset.edition === themeState.popupTheme;
+      btn.setAttribute('aria-checked', String(on));
+      btn.tabIndex = on ? 0 : -1;
+    });
+  }
+
+  function selectEdition(id) {
+    themeState = { ...themeState, popupTheme: id };
+    chrome.storage.sync.set({ popupTheme: id, popupThemeVersion: THEME_VERSION });
+    GoogleAnalytics.fireEvent('change_setting', { setting: 'popupTheme', value: id });
+    syncEditionPicker();
+    updateThemePreview();
+    notifyContentScripts({ action: 'changePopupTheme', theme: id });
+  }
+
+  // 方向鍵在色樣之間移動（radiogroup）
+  if (editionPicker) {
+    editionPicker.addEventListener('keydown', (e) => {
+      if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return;
+      const btns = Array.from(editionPicker.querySelectorAll('.bookcloth-swatch'));
+      const idx = btns.findIndex((b) => b.dataset.edition === themeState.popupTheme);
+      const next = btns[(idx + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1) + btns.length) % btns.length];
+      e.preventDefault();
+      selectEdition(next.dataset.edition);
+      next.focus();
+    });
   }
 
   // 更新預覽字體
@@ -580,20 +530,17 @@ async function applyI18n(lang) {
       defItem.addEventListener('click', (e) => {
         // 如果點擊的是 [粵 🌐] 徽章，不觸發例句折疊
         if (e.target.closest('#previewBadgeYue')) return;
-        const arrowIcon = defItem.querySelector('.example-arrow-icon');
         const isExpanded = previewPopup && previewPopup.classList.contains('expanded-mode');
         if (isExpanded) {
           previewPopup.classList.remove('expanded-mode');
           previewPopup.style.width = '320px';
           defItem.classList.remove('active');
           if (previewExamples) previewExamples.style.display = 'none';
-          if (arrowIcon) arrowIcon.textContent = ' ▷';
         } else {
           previewPopup.classList.add('expanded-mode');
           previewPopup.style.width = '640px';
           defItem.classList.add('active');
           if (previewExamples) previewExamples.style.display = 'block';
-          if (arrowIcon) arrowIcon.textContent = ' ▽';
         }
       });
     }
@@ -715,9 +662,9 @@ async function applyI18n(lang) {
   initThemePreviewInteractions();
 
   chrome.storage.sync.get([
-    'enabled', 'displayMode', 'toneStyle', 'rubyRtBackground', 'hoverModifier', 'popupDisplayStyle', 'popupTheme', 'popupThemeMode', 'popupThemeDay', 'popupThemeNight', 'popupThemeDayStart', 'popupThemeNightStart', 'customZhFont', 'customEnFont', 'highlightStyle', 'compactExpandBtn', 'ttsEnabled', 
+    'enabled', 'displayMode', 'toneStyle', 'rubyRtBackground', 'hoverModifier', 'popupDisplayStyle', 'popupTheme', 'popupThemeMode', 'popupThemeDay', 'popupThemeNight', 'popupSurface', 'popupThemeVersion', 'popupThemeDayStart', 'popupThemeNightStart', 'customZhFont', 'customEnFont', 'highlightStyle', 'compactExpandBtn', 'ttsEnabled', 
     'ttsEngine', 'edgeTtsMode', 'edgeTtsUrl', 'azureTtsMode', 'azureTtsKey', 'azureTtsRegion', 'azureTtsVoice', 'ttsRate'
-  , 'toneDisplayStyle', 'rubyTextFont', 'rubyTextStyle', 'rubyTextOpacity', 'rubyDictionaryColor', 'transLangs', 'transTrigger', 'transHoverEngine', 'uiTheme', 'paragraphTransKey', 'paragraphTransMode', 'paragraphTransEngine', 'paragraphTransDirection', 'enableAutoTranslateYueDefs', 'autoTranslateYueDefsTargetLang', 'autoTranslateYueDefsEngine', 'yueDefDisplayMode' ], (result) => {
+  , 'toneDisplayStyle', 'rubyTextFont', 'rubyTextStyle', 'rubyTextOpacity', 'rubyDictionaryColor', 'transLangs', 'transTrigger', 'transHoverEngine', 'uiTheme', 'paragraphTransKey', 'paragraphTransMode', 'paragraphTransEngine', 'paragraphTransDirection', 'enableAutoTranslateYueDefs', 'autoTranslateYueDefsTargetLang', 'autoTranslateYueDefsEngine', 'yueDefDisplayMode', 'defTranslationLang' ], (result) => {
 
     // 總開關
     const isEnabled = result.enabled !== false;
@@ -844,7 +791,12 @@ async function applyI18n(lang) {
     const enableAutoTranslateYueDefsToggle = document.getElementById('enableAutoTranslateYueDefs');
     const autoTranslateYueDefsEngineSelect = document.getElementById('autoTranslateYueDefsEngine');
     const yueDefDisplayModeSelect = document.getElementById('yueDefDisplayMode');
+    const defTranslationLangSelect = document.getElementById('defTranslationLang');
 
+    if (defTranslationLangSelect) {
+      const uiLangNow = document.getElementById('langToggle') ? document.getElementById('langToggle').value : 'zh-HK';
+      defTranslationLangSelect.value = resolveDefTranslationLangSetting(result.defTranslationLang, uiLangNow);
+    }
     if (enableAutoTranslateYueDefsToggle) {
       enableAutoTranslateYueDefsToggle.checked = result.enableAutoTranslateYueDefs === true;
     }
@@ -886,16 +838,9 @@ async function applyI18n(lang) {
     const hlRadio = document.querySelector(`input[name="highlightStyle"][value="${savedHL}"]`);
     if (hlRadio) hlRadio.checked = true;
     
-    // 載入主題模式與配色配置
-    const themeMode = result.popupThemeMode || 'manual';
-    if (popupThemeModeSelect) popupThemeModeSelect.value = themeMode;
-    if (popupThemeSelect) popupThemeSelect.value = result.popupTheme || 'classic';
-    if (popupThemeDaySelect) popupThemeDaySelect.value = result.popupThemeDay || 'classic';
-    if (popupThemeNightSelect) popupThemeNightSelect.value = result.popupThemeNight || 'night';
-    if (popupThemeDayStartInput) popupThemeDayStartInput.value = result.popupThemeDayStart || '07:00';
-    if (popupThemeNightStartInput) popupThemeNightStartInput.value = result.popupThemeNightStart || '19:00';
-
-    updateThemeSettingsUI(result);
+    // 載入書布版本與紙面明暗（舊主題設定即時換算；寫回由 background 遷移完成）
+    themeState = normalizeThemeSettings(result);
+    updateThemeSettingsUI();
     
     const setupFontUI = (selectElem, inputElem, savedValue) => {
       let matchFound = false;
@@ -1232,6 +1177,48 @@ async function applyI18n(lang) {
       chrome.storage.sync.set({ autoTranslateYueDefsEngine: val });
       GoogleAnalytics.fireEvent('change_setting', { setting: 'autoTranslateYueDefsEngine', value: val });
       notifyContentScripts({ action: 'changeAutoTranslateYueDefsEngine', autoTranslateYueDefsEngine: val });
+    });
+  }
+
+  // 普通話字形（跟隨介面 / 簡體 / 繁體）：只在釋義翻譯為普通話時顯示
+  const zhScriptEl = document.getElementById('zhScript');
+  const zhScriptRow = document.getElementById('zhScriptRow');
+  function syncZhScriptRowVisibility() {
+    const defSel = document.getElementById('defTranslationLang');
+    if (zhScriptRow) zhScriptRow.style.display = (defSel && defSel.value === 'zh') ? '' : 'none';
+  }
+  if (zhScriptEl) {
+    chrome.storage.sync.get(['zhScript'], (res) => {
+      const v = res.zhScript === 'hans' || res.zhScript === 'hant' ? res.zhScript : 'auto';
+      zhScriptEl.value = v;
+      zhScriptEl.dispatchEvent(new Event('updateUI'));
+      syncZhScriptRowVisibility();
+    });
+    zhScriptEl.addEventListener('change', () => {
+      const v = zhScriptEl.value === 'hans' || zhScriptEl.value === 'hant' ? zhScriptEl.value : 'auto';
+      // content script / 生詞本 / 默寫頁透過 chrome.storage.onChanged 即時生效
+      chrome.storage.sync.set({ zhScript: v });
+      GoogleAnalytics.fireEvent('change_setting', { setting: 'zhScript', value: v });
+    });
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'sync' || !changes.zhScript) return;
+      const v = changes.zhScript.newValue === 'hans' || changes.zhScript.newValue === 'hant' ? changes.zhScript.newValue : 'auto';
+      if (zhScriptEl.value !== v) {
+        zhScriptEl.value = v;
+        zhScriptEl.dispatchEvent(new Event('updateUI'));
+      }
+    });
+  }
+
+  const defTranslationLangEl = document.getElementById('defTranslationLang');
+  if (defTranslationLangEl) {
+    defTranslationLangEl.addEventListener('updateUI', syncZhScriptRowVisibility);
+    defTranslationLangEl.addEventListener('change', () => {
+      syncZhScriptRowVisibility();
+      const val = defTranslationLangEl.value === 'zh' ? 'zh' : 'en';
+      // content script / 生詞本 / 默寫頁透過 chrome.storage.onChanged 即時生效
+      chrome.storage.sync.set({ defTranslationLang: val });
+      GoogleAnalytics.fireEvent('change_setting', { setting: 'defTranslationLang', value: val });
     });
   }
 
@@ -1828,9 +1815,21 @@ async function applyI18n(lang) {
     if (flyout) {
       flyout.style.display = enabled ? 'block' : 'none';
     }
-    if (wrapper) {
-      wrapper.style.paddingLeft = enabled ? '68px' : '0px';
+    // 示範句與書布色樣固定靠左、不隨開關移動；只有懸浮窗預覽本身右移，給左側子詞面板留位
+    if (wrapper) wrapper.style.paddingLeft = '0px';
+    // 示範句與懸浮窗一起右移（它們是同一個「網頁 + 懸浮窗」示意），色樣列固定不動
+    const previewBox = document.getElementById('cantonese-popup-dict');
+    const sentenceRow = document.getElementById('previewSentenceRow');
+    const offset = enabled ? 68 : 0;
+    if (previewBox) {
+      previewBox.style.setProperty('margin-left', `${offset}px`, 'important');
+      previewBox.style.setProperty('max-width', `calc(100% - ${offset}px)`, 'important');
     }
+    if (sentenceRow) {
+      sentenceRow.style.marginLeft = `${offset}px`;
+      sentenceRow.style.maxWidth = `calc(640px - ${offset}px)`;
+    }
+    alignPreviewArrow();
   }
 
   if (enableSubwordsFlyoutToggle) {
@@ -1858,6 +1857,7 @@ async function applyI18n(lang) {
 
   // 更新 Demo 高亮動畫顏色（同時更新 compact demo 與 theme preview 中的選中詞）
   function updateDemoHighlightStyle(style) {
+    previewHighlightStyle = style || 'yellow';
     const demoHL = document.querySelector('.demo-compact-highlight');
     const previewHL = document.querySelector('.preview-hl-word');
 
@@ -1891,6 +1891,10 @@ async function applyI18n(lang) {
         el.style.outlineOffset = '2px';
       }
     });
+    if (previewHL) {
+      previewHL.style.textDecoration = '';
+      if (previewHighlightStyle === 'yellow') applyPreviewHighlight();
+    }
   }
 
   highlightRadios.forEach(radio => {
@@ -1903,130 +1907,39 @@ async function applyI18n(lang) {
     });
   });
 
-  // 輔助函數：解析當前生效的主題
-  function getEffectivePopupTheme(settings = {}) {
-    const mode = settings.popupThemeMode || (popupThemeModeSelect ? popupThemeModeSelect.value : 'manual');
-    if (mode === 'auto_time') {
-      const now = new Date();
-      const curMins = now.getHours() * 60 + now.getMinutes();
-      const dVal = settings.popupThemeDayStart || (popupThemeDayStartInput ? popupThemeDayStartInput.value : '07:00');
-      const nVal = settings.popupThemeNightStart || (popupThemeNightStartInput ? popupThemeNightStartInput.value : '19:00');
-      const [dH, dM] = dVal.split(':').map(Number);
-      const [nH, nM] = nVal.split(':').map(Number);
-      const dayStart = (dH || 7) * 60 + (dM || 0);
-      const nightStart = (nH || 19) * 60 + (nM || 0);
-      let isDay = false;
-      if (dayStart < nightStart) {
-        isDay = curMins >= dayStart && curMins < nightStart;
-      } else {
-        isDay = curMins >= dayStart || curMins < nightStart;
-      }
-      const activeTheme = isDay 
-        ? (settings.popupThemeDay || (popupThemeDaySelect ? popupThemeDaySelect.value : 'classic'))
-        : (settings.popupThemeNight || (popupThemeNightSelect ? popupThemeNightSelect.value : 'night'));
-      return { theme: activeTheme, isDay, mode };
-    }
-    if (mode === 'follow_system') {
-      const isDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
-      const activeTheme = isDark 
-        ? (settings.popupThemeNight || (popupThemeNightSelect ? popupThemeNightSelect.value : 'night'))
-        : (settings.popupThemeDay || (popupThemeDaySelect ? popupThemeDaySelect.value : 'classic'));
-      return { theme: activeTheme, isDay: !isDark, mode };
-    }
-    if (mode === 'follow_page') {
-      const activeTheme = settings.popupThemeDay || (popupThemeDaySelect ? popupThemeDaySelect.value : 'classic');
-      return { theme: activeTheme, isDay: true, mode };
-    }
-    return {
-      theme: settings.popupTheme || (popupThemeSelect ? popupThemeSelect.value : 'classic'),
-      isDay: true,
-      mode: 'manual'
-    };
+  /** 紙面明暗下拉的值：固定模式顯示為 light / dark，其餘為模式本身 */
+  function appearanceValue(state) {
+    return state.popupThemeMode === 'manual' ? state.popupSurface : state.popupThemeMode;
   }
 
   // 刷新主題配置面板 UI 與預覽
-  function updateThemeSettingsUI(settings = {}) {
-    const mode = settings.popupThemeMode || (popupThemeModeSelect ? popupThemeModeSelect.value : 'manual');
-    if (manualThemeWrapper) manualThemeWrapper.style.display = mode === 'manual' ? 'flex' : 'none';
-    if (multiThemeWrapper) multiThemeWrapper.style.display = mode !== 'manual' ? 'flex' : 'none';
-    if (themeScheduleRow) themeScheduleRow.style.display = mode === 'auto_time' ? 'flex' : 'none';
-
-    const eff = getEffectivePopupTheme(settings);
-    updateThemePreview(eff.theme);
+  function updateThemeSettingsUI() {
+    if (popupThemeModeSelect) {
+      popupThemeModeSelect.value = appearanceValue(themeState);
+      popupThemeModeSelect.dispatchEvent(new Event('updateUI'));
+    }
+    syncEditionPicker();
+    updateThemePreview();
   }
 
-  // 監聽主題模式切換
+  // 紙面明暗：淺 / 深 = 固定模式 + popupSurface；其餘 = 跟隨模式
   if (popupThemeModeSelect) {
     popupThemeModeSelect.addEventListener('change', () => {
-      const mode = popupThemeModeSelect.value;
-      chrome.storage.sync.set({ popupThemeMode: mode });
-      GoogleAnalytics.fireEvent('change_setting', { setting: 'popupThemeMode', value: mode });
+      const v = popupThemeModeSelect.value;
+      const patch = (v === 'light' || v === 'dark')
+        ? { popupThemeMode: 'manual', popupSurface: v }
+        : { popupThemeMode: v };
+      themeState = { ...themeState, ...patch };
+      chrome.storage.sync.set({ ...patch, popupThemeVersion: THEME_VERSION });
+      GoogleAnalytics.fireEvent('change_setting', { setting: 'popupAppearance', value: v });
       updateThemeSettingsUI();
-      notifyContentScripts({ action: 'changePopupThemeMode', mode });
+      notifyContentScripts({ action: 'changePopupThemeMode', mode: themeState.popupThemeMode, surface: themeState.popupSurface });
     });
   }
 
-  // 監聽固定主題切換
-  if (popupThemeSelect) {
-    popupThemeSelect.addEventListener('change', () => {
-      const theme = popupThemeSelect.value;
-      chrome.storage.sync.set({ popupTheme: theme });
-      GoogleAnalytics.fireEvent('change_setting', { setting: 'popupTheme', value: theme });
-      updateThemePreview(theme);
-      notifyContentScripts({ action: 'changePopupTheme', theme });
-    });
-  }
-
-  // 監聽白天主題切換
-  if (popupThemeDaySelect) {
-    popupThemeDaySelect.addEventListener('change', () => {
-      const theme = popupThemeDaySelect.value;
-      chrome.storage.sync.set({ popupThemeDay: theme });
-      GoogleAnalytics.fireEvent('change_setting', { setting: 'popupThemeDay', value: theme });
-      updateThemePreview(theme);
-      notifyContentScripts({ action: 'changePopupThemeDay', theme });
-    });
-  }
-
-  // 監聽夜間主題切換
-  if (popupThemeNightSelect) {
-    popupThemeNightSelect.addEventListener('change', () => {
-      const theme = popupThemeNightSelect.value;
-      chrome.storage.sync.set({ popupThemeNight: theme });
-      GoogleAnalytics.fireEvent('change_setting', { setting: 'popupThemeNight', value: theme });
-      updateThemePreview(theme);
-      notifyContentScripts({ action: 'changePopupThemeNight', theme });
-    });
-  }
-
-  // 監聽時段輸入變更
-  if (popupThemeDayStartInput) {
-    popupThemeDayStartInput.addEventListener('change', () => {
-      const val = popupThemeDayStartInput.value || '07:00';
-      chrome.storage.sync.set({ popupThemeDayStart: val });
-      updateThemeSettingsUI();
-      notifyContentScripts({ action: 'changePopupThemeDayStart', val });
-    });
-  }
-  if (popupThemeNightStartInput) {
-    popupThemeNightStartInput.addEventListener('change', () => {
-      const val = popupThemeNightStartInput.value || '19:00';
-      chrome.storage.sync.set({ popupThemeNightStart: val });
-      updateThemeSettingsUI();
-      notifyContentScripts({ action: 'changePopupThemeNightStart', val });
-    });
-  }
-
-  // 點擊太陽/月亮圖標快速預覽白天/夜間主題
-  if (previewSunIcon) {
-    previewSunIcon.addEventListener('click', () => {
-      if (popupThemeDaySelect) updateThemePreview(popupThemeDaySelect.value);
-    });
-  }
-  if (previewMoonIcon) {
-    previewMoonIcon.addEventListener('click', () => {
-      if (popupThemeNightSelect) updateThemePreview(popupThemeNightSelect.value);
-    });
+  if (window.matchMedia) {
+    const mq = window.matchMedia('(prefers-color-scheme: dark)');
+    if (mq.addEventListener) mq.addEventListener('change', () => updateThemePreview());
   }
 
   // 監聽中文字體下拉選單
@@ -2820,6 +2733,9 @@ async function applyI18n(lang) {
   const closeChangelogBtn = document.getElementById('closeChangelogBtn');
   const changelogVersionBadge = document.getElementById('changelogVersionBadge');
 
+  const whatsNewVersion = document.getElementById('whatsNewVersion');
+  if (whatsNewVersion) whatsNewVersion.textContent = 'v' + currentVersion;
+
   if (changelogBoard && closeChangelogBtn && changelogVersionBadge) {
     changelogVersionBadge.textContent = 'v' + currentVersion;
 
@@ -2891,10 +2807,16 @@ async function applyI18n(lang) {
   }
 
   // 初始化自定義下拉選單 (Progressive Enhancement)
+  // 由 popover-dismiss.js（全域 JyutPopoverDismiss）統一處理點擊外部 / Escape / 失焦關閉
+  function getPopoverDismiss() {
+    return (window.JyutPopoverDismiss && window.JyutPopoverDismiss.getPopoverDismiss()) || null;
+  }
   function buildSingleCustomSelect(select) {
     if (!select) return;
     if (select.nextElementSibling && select.nextElementSibling.classList.contains('custom-select-wrapper')) {
-      select.nextElementSibling.remove();
+      const old = select.nextElementSibling;
+      if (old._dismiss) old._dismiss.unregister();
+      old.remove();
     }
     
     const wrapper = document.createElement('div');
@@ -2960,6 +2882,7 @@ async function applyI18n(lang) {
         item.classList.add('selected');
         
         wrapper.classList.remove('open');
+        trigger.setAttribute('aria-expanded', 'false');
         select.dispatchEvent(new Event('change'));
       });
       panel.appendChild(item);
@@ -2992,13 +2915,39 @@ async function applyI18n(lang) {
     
     select.parentNode.insertBefore(wrapper, select.nextSibling);
     select.style.display = 'none';
-    
+
+    // 統一關閉：點擊外部（即使目標 stopPropagation）、Escape、打開另一個選單、焦點離開、視窗失焦
+    const popoverDismiss = getPopoverDismiss();
+    const dismiss = popoverDismiss
+      ? popoverDismiss.register({
+        root: wrapper,
+        isOpen: () => wrapper.classList.contains('open') && wrapper.isConnected,
+        close: (reason) => {
+          wrapper.classList.remove('open');
+          trigger.setAttribute('aria-expanded', 'false');
+          if (reason === 'escape') trigger.focus({ preventScroll: true });
+        },
+      })
+      : null;
+    wrapper._dismiss = dismiss;
+    trigger.setAttribute('role', 'button');
+    trigger.setAttribute('aria-haspopup', 'listbox');
+    trigger.setAttribute('aria-expanded', 'false');
+    trigger.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        trigger.click();
+      }
+    });
+
     trigger.addEventListener('click', (e) => {
       e.stopPropagation();
       e.preventDefault();
       const isOpen = wrapper.classList.contains('open');
       document.querySelectorAll('.custom-select-wrapper.open').forEach(w => w.classList.remove('open'));
+      trigger.setAttribute('aria-expanded', String(!isOpen));
       if (!isOpen) {
+        if (dismiss) dismiss.opened();
         wrapper.classList.add('open');
         const rect = panel.getBoundingClientRect();
         if (rect.bottom > window.innerHeight) {
@@ -3117,161 +3066,6 @@ async function applyI18n(lang) {
   // Initial check on load
   updateActiveTOC();
 
-  // === Feedback Widget Logic ===
-  const feedbackWidget = document.getElementById('feedbackWidget');
-  const closeFeedbackBtn = document.getElementById('closeFeedbackBtn');
-  const fbPrevBtn = document.getElementById('fb_prevBtn');
-  const fbNextBtn = document.getElementById('fb_nextBtn');
-  const fbProgress = document.getElementById('fb_progress');
-  const fbSteps = document.querySelectorAll('.feedback-step');
-  const fbStars = document.querySelectorAll('.fb-star');
-  let fbCurrentStep = 0;
-  const fbTotalSteps = 3;
-  let selectedRating = 0;
-
-  if (feedbackWidget) {
-    chrome.storage.local.get(['v157_feedback_done'], (result) => {
-      if (!result.v157_feedback_done) {
-        // Show after a delay so it doesn't pop up immediately
-        setTimeout(() => {
-          feedbackWidget.style.display = 'block';
-        }, 1500);
-      }
-    });
-
-    const updateFbUI = () => {
-      fbSteps.forEach((step, index) => {
-        step.style.transform = `translateX(-${fbCurrentStep * 100}%)`;
-      });
-      fbProgress.textContent = `${fbCurrentStep + 1} / ${fbTotalSteps}`;
-      
-      if (fbCurrentStep === 0) {
-        fbPrevBtn.style.opacity = '0.5';
-        fbPrevBtn.style.pointerEvents = 'none';
-      } else {
-        fbPrevBtn.style.opacity = '1';
-        fbPrevBtn.style.pointerEvents = 'auto';
-      }
-
-      fbPrevBtn.textContent = activeDict['btnPrevStep'] || '上一步';
-
-      if (fbCurrentStep === fbTotalSteps - 1) {
-        fbNextBtn.textContent = activeDict['btnSubmit'] || '提交';
-      } else {
-        fbNextBtn.textContent = activeDict['btnNextStep'] || '下一步';
-      }
-    };
-    
-    window.__updateFbUI = updateFbUI;
-
-    // Initialize initial layout (left: 0, 100%, 200%...)
-    fbSteps.forEach((step, index) => {
-      step.style.left = (index * 100) + '%';
-    });
-    updateFbUI();
-
-    closeFeedbackBtn.addEventListener('click', () => {
-      feedbackWidget.style.display = 'none';
-      chrome.storage.local.set({ v157_feedback_done: true });
-    });
-
-    fbPrevBtn.addEventListener('click', () => {
-      if (fbCurrentStep > 0) {
-        fbCurrentStep--;
-        updateFbUI();
-      }
-    });
-
-    fbNextBtn.addEventListener('click', () => {
-      if (fbCurrentStep < fbTotalSteps - 1) {
-        fbCurrentStep++;
-        updateFbUI();
-      } else {
-        // Submit logic
-        submitFeedbackWidget();
-      }
-    });
-
-    fbStars.forEach(star => {
-      star.addEventListener('click', (e) => {
-        selectedRating = parseInt(e.currentTarget.getAttribute('data-rating'));
-        fbStars.forEach(s => {
-          if (parseInt(s.getAttribute('data-rating')) <= selectedRating) {
-            s.style.color = '#eab308'; // Tailwind yellow-500
-            s.setAttribute('fill', '#eab308');
-          } else {
-            s.style.color = 'var(--border)';
-            s.setAttribute('fill', 'none');
-          }
-        });
-      });
-    });
-
-    async function submitFeedbackWidget() {
-      // Gather data
-      const langInput = document.querySelector('input[name="fb_language"]:checked');
-      let chosenLang = langInput ? langInput.value : '';
-      if (chosenLang === 'zh-TW') chosenLang = '繁體中文 (Traditional Chinese)';
-      if (chosenLang === 'zh-CN') chosenLang = '簡體中文 (Simplified Chinese)';
-      if (chosenLang === 'en') chosenLang = 'English (英文)';
-      if (chosenLang === 'ja') chosenLang = '日本語 (日文)';
-      if (chosenLang === 'ko') chosenLang = '한국어 (韓文)';
-      const langOther = document.getElementById('fb_lang_other')?.value || '';
-
-      const finalLang = chosenLang === 'other' ? langOther : chosenLang;
-      const comments = document.getElementById('fb_comments')?.value || '';
-      const osInfo = navigator.userAgent || '未知';
-      const uiLang = navigator.language || '未知';
-
-      const messageBody = `
-=== Jyutping Extension v${chrome.runtime?.getManifest?.()?.version || '1.5.8'} 反饋 ===
-
-1. 常用語言: ${finalLang || '未選擇'}
-2. 整體評分: ${selectedRating > 0 ? selectedRating + ' 顆星' : '未評分'}
-3. 建議/新功能/Bug: ${comments || '無'}
-
---- 系統資訊 ---
-介面語言: ${uiLang}
-環境: ${osInfo}
-`.trim();
-
-      fbNextBtn.textContent = activeDict['btnSubmitting'] || '發送中...';
-      fbNextBtn.style.pointerEvents = 'none';
-      fbNextBtn.style.opacity = '0.7';
-
-      try {
-        const formData = new FormData();
-        formData.append("source", "插件問卷系統");
-        formData.append("subject", `[懸浮窗問卷] ${selectedRating > 0 ? selectedRating + '星' : ''}反饋 - 粵語詞典`);
-        formData.append("message", messageBody);
-
-        const response = await fetch("https://jyut.hk/api/feedback", {
-          method: "POST",
-          body: formData
-        });
-
-        if (response.ok) {
-          const successTitle = activeDict['fbSuccessTitle'] || '✅ 感謝您的反饋！';
-          const successDesc = activeDict['fbSuccessDesc'] || '我們將持續優化插件體驗。';
-          feedbackWidget.innerHTML = `<div style="padding: 40px 20px; text-align: center; color: var(--text-primary); font-size: 14px; font-weight: 500;">${successTitle}<br><span style="font-size: 12px; color: var(--text-secondary); margin-top: 8px; display: block; font-weight: 400;">${successDesc}</span></div>`;
-          
-          setTimeout(() => {
-            feedbackWidget.style.display = 'none';
-          }, 3000);
-
-          chrome.storage.local.set({ v157_feedback_done: true });
-        } else {
-          throw new Error('網絡請求失敗');
-        }
-      } catch (error) {
-        alert(activeDict['fbErrorAlert'] || '反饋發送失敗，請稍後再試。');
-        fbNextBtn.textContent = activeDict['btnSubmit'] || '提交';
-        fbNextBtn.style.pointerEvents = 'auto';
-        fbNextBtn.style.opacity = '1';
-      }
-    }
-  }
-
   // ==========================================
   // User Account & SSO Management on Options Page
   // ==========================================
@@ -3290,105 +3084,84 @@ async function applyI18n(lang) {
     }
   }
 
-  /** 帳號操作交給 background（session 續期、伺服器端登出、與桌面 App 的一次性交接） */
+  /** 帳號操作交給 background（session 續期、伺服器端登出、生詞本同步） */
   function authMessage(type, extra = {}) {
     return new Promise((resolve) => {
       chrome.runtime.sendMessage({ type, ...extra }, (res) => resolve(res || { ok: false, error: chrome.runtime.lastError?.message || 'no_response' }));
     });
   }
 
-  const DESKTOP_HANDOFF_ERRORS = {
-    desktop_app_not_running: '未偵測到桌面客戶端',
-    desktop_app_outdated: '桌面客戶端版本過舊，請更新後再試',
-    desktop_app_not_signed_in: '桌面客戶端尚未登入',
-    desktop_handoff_failed: '桌面客戶端拒絕了請求',
-    handoff_rejected: '登入交接已失效，請重試',
-  };
+  /** 生詞本同步狀態（background 寫入 wordbook_sync_status）→ 顯示文字 */
+  function describeSyncStatus(status) {
+    const fmt = (t) => (t ? new Date(t).toLocaleString() : '');
+    if (!status || status.state === 'signed_out') return { tone: 'muted', text: '登入後自動同步生詞本' };
+    const pending = status.pending ? `，${status.pending} 個詞待同步` : '';
+    if (status.state === 'syncing') return { tone: 'info', text: '正在同步生詞本…' };
+    if (status.state === 'offline') return { tone: 'warn', text: `目前離線，連線後自動重試${pending}` };
+    if (status.state === 'auth_error') return { tone: 'error', text: '登入已失效，請重新登入後再同步' };
+    if (status.state === 'error') {
+      const e = status.lastError || {};
+      const names = (status.rejected || []).map((r) => r.character).slice(0, 5).join('、');
+      const detail = e.kind === 'rejected' ? `伺服器拒絕了 ${e.count || 1} 個詞${names ? `（${names}）` : ''}：${e.message || e.code || ''}` : `同步失敗：${e.message || e.code || '未知錯誤'}`;
+      return { tone: 'error', text: `${detail}${status.retryAt ? `；將於 ${fmt(status.retryAt)} 重試` : ''}` };
+    }
+    return { tone: 'ok', text: status.lastSyncAt ? `生詞本已同步（${fmt(status.lastSyncAt)}）${pending}` : '生詞本尚未同步' };
+  }
 
   function initOptionsAccount() {
     const badgeStatus = document.getElementById('optAccountBadgeStatus');
     const cardContent = document.getElementById('optAccountCardContent');
-    const BRIDGE_URL = 'http://127.0.0.1:18989';
     let _extensionLoggedIn = false;
 
-    /**
-     * Context-aware desktop indicator:
-     * - Ext logged in  + Desktop logged in    → Green "桌面客戶端已連接"
-     * - Ext logged in  + Desktop not logged in → Yellow "桌面客戶端運行中（未登入）"
-     * - Ext logged in  + Desktop not running   → Hidden
-     * - Ext logged out + Desktop logged in     → Blue "桌面客戶端已登入" + "一鍵同步登入"
-     * - Ext logged out + Desktop not logged in → Hidden
-     * - Ext logged out + Desktop not running   → Hidden
-     */
-    function updateDesktopIndicator() {
-      if (!cardContent) return;
-      let el = document.getElementById('optDesktopAppIndicator');
-      if (!el) {
+    const TONES = {
+      ok: ['rgba(34, 197, 94, 0.08)', 'rgba(34, 197, 94, 0.2)', '#16a34a'],
+      info: ['rgba(59, 130, 246, 0.06)', 'rgba(59, 130, 246, 0.2)', '#3b82f6'],
+      warn: ['rgba(234, 179, 8, 0.08)', 'rgba(234, 179, 8, 0.2)', '#ca8a04'],
+      error: ['rgba(239, 68, 68, 0.08)', 'rgba(239, 68, 68, 0.25)', '#dc2626'],
+      muted: ['transparent', 'var(--border, rgba(127,127,127,0.2))', 'var(--text-muted)'],
+    };
+    const BTN = 'padding:5px 12px;border-radius:6px;border:1px solid var(--border, rgba(127,127,127,0.3));background:var(--bg-input);color:var(--text-primary);font-size:12px;cursor:pointer;';
+
+    function panel(id) {
+      let el = document.getElementById(id);
+      if (!el && cardContent) {
         el = document.createElement('div');
-        el.id = 'optDesktopAppIndicator';
-        el.style.cssText = 'margin-top: 12px; padding: 10px 14px; border-radius: 8px; font-size: 12px; display: none;';
+        el.id = id;
+        el.style.cssText = 'margin-top: 12px; padding: 10px 14px; border-radius: 8px; font-size: 12px; display: none; align-items: center; gap: 8px; flex-wrap: wrap;';
         cardContent.parentElement?.appendChild(el);
       }
-
-      fetch(BRIDGE_URL + '/api/status', { signal: AbortSignal.timeout(1200) })
-        .then(r => r.ok ? r.json() : Promise.reject())
-        .then(data => {
-          if (_extensionLoggedIn) {
-            // ── Extension IS logged in ──
-            el.style.display = 'flex';
-            el.style.alignItems = 'center';
-            el.style.gap = '8px';
-            if (data.logged_in) {
-              el.style.background = 'rgba(34, 197, 94, 0.08)';
-              el.style.border = '1px solid rgba(34, 197, 94, 0.2)';
-              el.innerHTML = '<span style="font-size:14px">&#x1F4BB;</span><span style="color:#16a34a;font-weight:500">桌面客戶端已連接</span><span style="color:var(--text-muted);margin-left:auto">' + escapeAccountHtml(data.user_email || '') + '</span>';
-            } else {
-              el.style.background = 'rgba(234, 179, 8, 0.08)';
-              el.style.border = '1px solid rgba(234, 179, 8, 0.2)';
-              el.innerHTML = '<span style="font-size:14px">&#x1F4BB;</span><span style="color:#ca8a04;font-weight:500">桌面客戶端運行中（未登入）</span>';
-            }
-          } else {
-            // ── Extension NOT logged in ──
-            if (data.logged_in) {
-              el.style.display = 'flex';
-              el.style.alignItems = 'center';
-              el.style.gap = '8px';
-              el.style.background = 'rgba(59, 130, 246, 0.06)';
-              el.style.border = '1px solid rgba(59, 130, 246, 0.2)';
-              var dn = data.user_name || data.user_email || '';
-              el.innerHTML = '<span style="font-size:14px">&#x1F4BB;</span><span style="color:#3b82f6;font-weight:500">桌面客戶端已登入</span><span style="color:var(--text-muted)">' + escapeAccountHtml(dn) + '</span><button id="optSyncFromDesktopBtn" style="margin-left:auto;padding:5px 14px;border-radius:6px;background:#3b82f6;color:#fff;border:none;font-size:11px;font-weight:600;cursor:pointer;white-space:nowrap">一鍵同步登入</button>';
-              document.getElementById('optSyncFromDesktopBtn')?.addEventListener('click', function() { syncFromDesktop(); });
-            } else {
-              el.style.display = 'none';
-            }
-          }
-        })
-        .catch(function() {
-          if (_extensionLoggedIn) {
-            // APP not detected — simple gray text link, no box styling
-            el.style.display = 'block';
-            el.style.background = 'none';
-            el.style.border = 'none';
-            el.style.padding = '8px 0 0';
-            el.style.margin = '0';
-            el.style.borderRadius = '0';
-            el.innerHTML = '<a href="https://jyut.hk/download" target="_blank" style="color:var(--text-muted);font-size:12px;text-decoration:none;">安裝桌面客戶端，享受更完整的學習體驗 &#x2192;</a>';
-          } else {
-            el.style.display = 'none';
-          }
-        });
+      return el;
     }
 
-    async function syncFromDesktop() {
-      var btn = document.getElementById('optSyncFromDesktopBtn');
-      if (btn) { btn.disabled = true; btn.textContent = '同步中...'; }
-      try {
-        // 一次性交接：擴展取得自己的 session，不再複製桌面端的 refresh token
-        var result = await authMessage('JYUT_AUTH_PULL_DESKTOP');
-        if (!result.ok) throw new Error(DESKTOP_HANDOFF_ERRORS[result.error] || '同步失敗');
-      } catch (e) {
-        if (btn) { btn.disabled = false; btn.textContent = '同步失敗，重試'; btn.style.background = '#ef4444'; }
+    function paint(el, tone, html) {
+      const [bg, border, color] = TONES[tone] || TONES.muted;
+      el.style.display = 'flex';
+      el.style.background = bg;
+      el.style.border = `1px solid ${border}`;
+      el.style.color = color;
+      el.innerHTML = html;
+    }
+
+    /** 生詞本同步狀態列：最後同步時間、待同步數、錯誤訊息與「立即同步」 */
+    function renderSyncStatus(status) {
+      const el = panel('optWordbookSyncStatus');
+      if (!el) return;
+      if (!_extensionLoggedIn) {
+        el.style.display = 'none';
+        return;
       }
+      const { tone, text } = describeSyncStatus(status);
+      paint(el, tone, `<span style="flex:1;min-width:200px;font-weight:500">${escapeAccountHtml(text)}</span><button id="optSyncNowBtn" style="${BTN}">立即同步</button>`);
+      document.getElementById('optSyncNowBtn')?.addEventListener('click', async function () {
+        this.disabled = true;
+        this.textContent = '同步中…';
+        const res = await authMessage('JYUT_WORDBOOK_SYNC', { manual: true });
+        renderSyncStatus(res.status);
+      });
+    }
+
+    function refreshSyncStatus() {
+      chrome.storage.local.get(['wordbook_sync_status'], (res) => renderSyncStatus(res.wordbook_sync_status));
     }
 
     function renderAccountUI(user, hasSupabaseSession) {
@@ -3414,7 +3187,7 @@ async function applyI18n(lang) {
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;">
               <div style="flex: 1; min-width: 240px;">
                 <div style="font-size: 14px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">尚未登入帳號</div>
-                <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.5;">登入後可享受生詞本多端自動雲備份、與桌面 APP 自動同步等專屬服務。</div>
+                <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.5;">登入後可享受生詞本多端自動雲備份、與 JYUT.HK 手機 APP 同步等專屬服務。</div>
               </div>
               <button id="optLoginBtn" style="display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px; border-radius: 8px; background: var(--primary); color: #fff; border: none; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; box-shadow: 0 2px 6px rgba(138, 28, 28, 0.2);">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path><polyline points="10 17 15 12 10 7"></polyline><line x1="15" y1="12" x2="3" y2="12"></line></svg>
@@ -3455,8 +3228,8 @@ async function applyI18n(lang) {
         }
       }
 
-      // Update desktop indicator
-      updateDesktopIndicator();
+      // 生詞本雲端同步狀態
+      refreshSyncStatus();
     }
 
     function readAndRender() {
@@ -3496,9 +3269,10 @@ async function applyI18n(lang) {
 
     // Re-render on storage changes (login/logout from other tabs or auth bridge)
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === 'local' && (changes.jyut_auth_user || changes.supabase_auth_session || changes.supabase_user || changes.desktop_bridge_synced_at)) {
+      if (area === 'local' && (changes.jyut_auth_user || changes.supabase_auth_session || changes.supabase_user)) {
         readAndRender();
       }
+      if (area === 'local' && changes.wordbook_sync_status) renderSyncStatus(changes.wordbook_sync_status.newValue);
     });
 
     // Re-check when user returns to this tab
@@ -3507,10 +3281,6 @@ async function applyI18n(lang) {
       if (!document.hidden) readAndRender();
     });
 
-    // Periodic heartbeat (every 5s while page is visible)
-    setInterval(() => {
-      if (!document.hidden) updateDesktopIndicator();
-    }, 5000);
   }
 
   // Initialize account UI on options page
@@ -3521,9 +3291,20 @@ async function applyI18n(lang) {
   // ==========================================
   const OPT_SUPABASE_URL = 'https://gbgwypgyucttshxobyau.supabase.co';
   const OPT_SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImdiZ3d5cGd5dWN0dHNoeG9ieWF1Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODkzNzIwNjQsImV4cCI6MjEwNDk0ODA2NH0.2VcljL-INObbFc4zA1bBaRSHIywTlGb5Hve78cBozFQ';
-  const OPT_BRIDGE_URL = 'http://127.0.0.1:18989';
 
   let optPendingEmail = '';
+  let optVerifyInFlight = false;
+  const optOtpBoxes = document.getElementById('optLoginOtpBoxes');
+  const optOtp = optOtpBoxes && globalThis.JyutOtpInput
+    ? globalThis.JyutOtpInput.create(optOtpBoxes, {
+      onComplete: () => verifyOptOtp(),
+      onSubmit: () => verifyOptOtp(),
+      onChange: () => {
+        const otpError = document.getElementById('optLoginOtpError');
+        if (otpError) otpError.style.display = 'none';
+      },
+    })
+    : null;
 
   function showOptLoginModal() {
     const modal = document.getElementById('optLoginModal');
@@ -3539,8 +3320,15 @@ async function applyI18n(lang) {
     if (stepSuccess) stepSuccess.style.display = 'none';
 
     const emailInput = document.getElementById('optLoginEmailInput');
+    const googleBtn = document.getElementById('optLoginGoogleBtn');
+    const googleLabel = document.getElementById('optLoginGoogleLabel');
+    if (googleBtn) googleBtn.disabled = false;
+    if (googleLabel) googleLabel.textContent = '使用 Google 帳號一鍵登入';
     const loginError = document.getElementById('optLoginError');
     if (loginError) loginError.style.display = 'none';
+    const otpError = document.getElementById('optLoginOtpError');
+    if (otpError) otpError.style.display = 'none';
+    optOtp?.clear();
 
     // Pre-fill email from existing jyut_auth_user (e.g., Google SSO email)
     chrome.storage.local.get(['jyut_auth_user'], (res) => {
@@ -3557,20 +3345,6 @@ async function applyI18n(lang) {
       }
     });
 
-    // Check for desktop app sync opportunity
-    const banner = document.getElementById('optDesktopSyncBanner');
-    fetch(`${OPT_BRIDGE_URL}/api/status`, { signal: AbortSignal.timeout(1200) })
-      .then(r => r.ok ? r.json() : Promise.reject())
-      .then(data => {
-        if (data.logged_in && data.user_email) {
-          const emailEl = document.getElementById('optDesktopSyncEmail');
-          if (emailEl) emailEl.textContent = `桌面端已登入：${data.user_email}`;
-          if (banner) banner.style.display = 'block';
-        } else {
-          if (banner) banner.style.display = 'none';
-        }
-      })
-      .catch(() => { if (banner) banner.style.display = 'none'; });
   }
 
   function hideOptLoginModal() {
@@ -3584,32 +3358,45 @@ async function applyI18n(lang) {
     if (e.target.id === 'optLoginModal') hideOptLoginModal();
   });
 
-  // One-click sync from desktop APP
-  document.getElementById('optBtnSyncFromApp')?.addEventListener('click', async function() {
-    const btn = this;
-    btn.disabled = true;
-    btn.innerHTML = '<span>⏳ 正在同步…</span>';
-    try {
-      // 一次性交接：擴展取得自己的 session，不再複製桌面端的 refresh token
-      const result = await authMessage('JYUT_AUTH_PULL_DESKTOP');
-      if (!result.ok) throw new Error(DESKTOP_HANDOFF_ERRORS[result.error] || '同步失敗');
+  // Google One-Click Login
+  document.getElementById('optLoginGoogleBtn')?.addEventListener('click', async function() {
+    const loginError = document.getElementById('optLoginError');
+    const googleLabel = document.getElementById('optLoginGoogleLabel');
+    if (loginError) loginError.style.display = 'none';
+    this.disabled = true;
+    if (googleLabel) googleLabel.textContent = '登入中…';
 
-      // Show success
+    try {
+      const result = await globalThis.JyutOAuthLogin.signInWithGoogle({
+        supabaseUrl: OPT_SUPABASE_URL,
+        anonKey: OPT_SUPABASE_ANON_KEY,
+      });
+      if (!result?.ok) return;
+
       document.getElementById('optLoginStepEmail').style.display = 'none';
-      document.getElementById('optDesktopSyncBanner').style.display = 'none';
       document.getElementById('optLoginStepSuccess').style.display = 'block';
+      try {
+        chrome.runtime.sendMessage({ type: 'JYUT_WORDBOOK_SYNC' }, () => void chrome.runtime.lastError);
+      } catch {}
       setTimeout(hideOptLoginModal, 1500);
     } catch (e) {
-      alert('從桌面端同步失敗: ' + (e.message || e));
+      if (loginError) {
+        loginError.textContent = e?.message || 'Google 登入出錯';
+        loginError.style.display = 'block';
+      }
     } finally {
-      btn.disabled = false;
-      btn.innerHTML = '<span>⚡ 一鍵同步登入</span>';
+      this.disabled = false;
+      if (googleLabel) googleLabel.textContent = '使用 Google 帳號一鍵登入';
     }
   });
 
   // Send OTP
   document.getElementById('optLoginSendOtpBtn')?.addEventListener('click', async function() {
     const emailInput = document.getElementById('optLoginEmailInput');
+    const googleBtn = document.getElementById('optLoginGoogleBtn');
+    const googleLabel = document.getElementById('optLoginGoogleLabel');
+    if (googleBtn) googleBtn.disabled = false;
+    if (googleLabel) googleLabel.textContent = '使用 Google 帳號一鍵登入';
     const loginError = document.getElementById('optLoginError');
     const email = emailInput?.value.trim();
     if (!email || !email.includes('@')) {
@@ -3633,7 +3420,8 @@ async function applyI18n(lang) {
       document.getElementById('optLoginEmailDisplay').textContent = email;
       document.getElementById('optLoginStepEmail').style.display = 'none';
       document.getElementById('optLoginStepOtp').style.display = 'block';
-      document.getElementById('optLoginOtpInput')?.focus();
+      optOtp?.clear();
+      optOtp?.focus();
     } catch (e) {
       if (loginError) { loginError.textContent = e.message; loginError.style.display = 'block'; }
     } finally {
@@ -3647,18 +3435,26 @@ async function applyI18n(lang) {
     if (e.key === 'Enter') document.getElementById('optLoginSendOtpBtn')?.click();
   });
 
-  // Verify OTP
-  document.getElementById('optLoginVerifyBtn')?.addEventListener('click', async function() {
-    const otpInput = document.getElementById('optLoginOtpInput');
+  // Verify OTP（按鈕、Enter、填滿六格自動送出共用；optVerifyInFlight 防止重複送出）
+  async function verifyOptOtp() {
+    if (optVerifyInFlight) return;
+    const verifyBtn = document.getElementById('optLoginVerifyBtn');
     const otpError = document.getElementById('optLoginOtpError');
-    const token = otpInput?.value.trim();
-    if (!token || token.length < 6) {
+    const token = optOtp?.getValue() || '';
+    if (token.length < 6) {
       if (otpError) { otpError.textContent = '請輸入完整的驗證碼'; otpError.style.display = 'block'; }
+      optOtp?.setInvalid(true);
+      optOtp?.focus();
       return;
     }
     if (otpError) otpError.style.display = 'none';
-    this.disabled = true;
-    this.textContent = '驗證中…';
+    optVerifyInFlight = true;
+    optOtp?.setDisabled(true);
+    if (verifyBtn) {
+      verifyBtn.disabled = true;
+      verifyBtn.textContent = '驗證中…';
+    }
+    let ok = false;
     try {
       const res = await fetch(`${OPT_SUPABASE_URL}/auth/v1/verify`, {
         method: 'POST',
@@ -3696,25 +3492,27 @@ async function applyI18n(lang) {
         });
       }
 
-      // 桌面客戶端：background 偵測到新登入後會以一次性 token 提議 App 登入（App 端需確認），
-      // 不再把 refresh token 傳給 App。
-
       // Show success
+      ok = true;
       document.getElementById('optLoginStepOtp').style.display = 'none';
       document.getElementById('optLoginStepSuccess').style.display = 'block';
       setTimeout(hideOptLoginModal, 2000);
     } catch (e) {
       if (otpError) { otpError.textContent = e.message; otpError.style.display = 'block'; }
     } finally {
-      this.disabled = false;
-      this.textContent = '驗證並登入';
+      optVerifyInFlight = false;
+      optOtp?.setDisabled(false);
+      if (verifyBtn) {
+        verifyBtn.disabled = false;
+        verifyBtn.textContent = '驗證並登入';
+      }
+      if (!ok) {
+        optOtp?.setInvalid(true);
+        optOtp?.focus();
+      }
     }
-  });
-
-  // Enter key on OTP
-  document.getElementById('optLoginOtpInput')?.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') document.getElementById('optLoginVerifyBtn')?.click();
-  });
+  }
+  document.getElementById('optLoginVerifyBtn')?.addEventListener('click', () => verifyOptOtp());
 
   // Back button
   document.getElementById('optLoginBackBtn')?.addEventListener('click', () => {

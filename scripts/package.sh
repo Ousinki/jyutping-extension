@@ -24,6 +24,32 @@ echo "🔨 構建 content.js 與代碼檢查..."
 npm run build
 npm run lint
 
+# 普通話離線釋義：缺檔時從 data/zho_trans.jsonl.gz 重新生成，然後校驗
+if [ ! -f dictionary-zh.json ] || [ ! -f zh-hant-to-hans.json ]; then
+    echo "🀄 生成普通話離線釋義（dictionary-zh.json / zh-hant-to-hans.json）..."
+    npm run build:zh
+fi
+echo "🔍 校驗普通話離線釋義..."
+node --max-old-space-size=8192 --input-type=module -e '
+import { readFileSync, existsSync, statSync } from "node:fs";
+const fail = (m) => { console.error("  ❌ " + m); process.exit(1); };
+for (const f of ["dictionary-zh.json", "zh-hant-to-hans.json", "zh-translations.js"]) if (!existsSync(f)) fail(f + " 不存在");
+let zh, map;
+try { zh = JSON.parse(readFileSync("dictionary-zh.json", "utf8")); } catch (e) { fail("dictionary-zh.json 不是合法 JSON：" + e.message); }
+try { map = JSON.parse(readFileSync("zh-hant-to-hans.json", "utf8")); } catch (e) { fail("zh-hant-to-hans.json 不是合法 JSON：" + e.message); }
+if (!zh || typeof zh !== "object" || Array.isArray(zh)) fail("dictionary-zh.json 應為 id 索引的對象");
+const keys = Object.keys(zh);
+const bad = keys.filter((k) => !/^[1-9][0-9]*$/.test(k));
+if (bad.length) fail("dictionary-zh.json 有非數字 key：" + bad.slice(0, 5).join(", "));
+if (typeof map.pairs !== "string" || Array.from(map.pairs).length % 2 !== 0) fail("zh-hant-to-hans.json 的 pairs 格式錯誤");
+const dict = JSON.parse(readFileSync("dictionary.json", "utf8"));
+const ids = new Set();
+for (const v of Object.values(dict)) for (const e of (v && v.entries) || []) if (e && e.id > 0) ids.add(String(e.id));
+const covered = keys.filter((k) => ids.has(k)).length;
+console.log("  ✅ dictionary-zh.json：" + keys.length + " 個 id（" + statSync("dictionary-zh.json").size + " bytes），覆蓋 dictionary.json Words.hk id " + covered + "/" + ids.size + "（" + (covered / ids.size * 100).toFixed(2) + "%），孤立 id " + (keys.length - covered));
+console.log("  ✅ zh-hant-to-hans.json：" + Array.from(map.pairs).length / 2 + " 個繁→簡字對（" + statSync("zh-hant-to-hans.json").size + " bytes）");
+'
+
 # 刪除舊的打包文件（如果存在）
 rm -f "$OUTPUT"
 
@@ -32,11 +58,27 @@ zip -r "$OUTPUT" \
     manifest.json \
     background.js \
     auth-session.js \
+    wordbook-sync.js \
+    storage-migration.js \
+    bookcloth-editions.js \
     edge-tts-client.js \
+    otp-input.js \
+    otp-input.css \
+    oauth-login.js \
     content.js \
     dictionary.json \
+    dictionary-zh.json \
+    zh-hant-to-hans.json \
+    zh-translations.js \
+    popover-dismiss.js \
+    wordbook-senses.js \
     options.html \
     options.js \
+    whats-new.html \
+    whats-new.js \
+    whats-new.css \
+    install-notice.js \
+    context-menus.js \
     wordbook.html \
     wordbook.js \
     spelling.html \
@@ -54,8 +96,17 @@ zip -r "$OUTPUT" \
     icon16.png \
     icon48.png \
     icon128.png \
-    icon_action.png \
-    icon_action_gray.png \
+    icon_action_16.png \
+    icon_action_32.png \
+    icon_action_48.png \
+    icon_action_128.png \
+    icon_action_gray_16.png \
+    icon_action_gray_32.png \
+    icon_action_gray_48.png \
+    icon_action_gray_128.png \
+    assets/logo-flower-badge.svg \
+    assets/bookcloth/ \
+    assets/app-icon-ios.png \
     _locales/ \
     fonts/ \
     audio/ \
@@ -116,7 +167,7 @@ for html in $HTML_FILES; do
     # 提取 src="..." 和 href="..." 中的本地路徑（排除 http/https/# 開頭）
     REFS=$(grep -oE '(src|href)="[^"#]+"' "$html" 2>/dev/null \
         | sed 's/.*="\(.*\)"/\1/' \
-        | grep -vE '^(https?://|data:|chrome)' \
+        | grep -vE '^(https?://|data:|chrome|mailto:)' \
         | sort -u)
     for ref in $REFS; do
         if ! echo "$ZIP_LIST" | grep -qx "$ref"; then
