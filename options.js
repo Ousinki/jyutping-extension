@@ -198,7 +198,12 @@ async function applyI18n(lang) {
    * Upsert a key-value pair to Supabase user_settings.
    * Silently no-ops if the user is not logged in.
    */
+  // 使用者自己的 AI API Key 是第三方密鑰：只存在本機（chrome.storage.local），
+  // 永不上傳雲端、也不從雲端讀回。其餘四項翻譯設定照常同步。
+  const LOCAL_ONLY_SETTING_KEYS = ['translate_ai_api_key'];
+
   async function syncSettingToCloud(key, value) {
+    if (LOCAL_ONLY_SETTING_KEYS.includes(key)) return;
     try {
       const stored = await new Promise(r =>
         chrome.storage.local.get(['supabase_auth_session'], res => r(res))
@@ -235,7 +240,7 @@ async function applyI18n(lang) {
   async function syncAllTranslationSettingsToCloud() {
     try {
       const stored = await new Promise(r =>
-        chrome.storage.local.get(['supabase_auth_session', 'aiEnabled', 'aiBaseUrl', 'aiApiKey', 'aiModel', 'aiPrompt'], res => r(res))
+        chrome.storage.local.get(['supabase_auth_session', 'aiEnabled', 'aiBaseUrl', 'aiModel', 'aiPrompt'], res => r(res))
       );
       if (!stored.supabase_auth_session) return;
       const session = JSON.parse(stored.supabase_auth_session);
@@ -245,14 +250,12 @@ async function applyI18n(lang) {
 
       const items = [];
       const baseUrl = stored.aiBaseUrl || (aiBaseUrlInput ? aiBaseUrlInput.value.trim() : '');
-      const apiKey = stored.aiApiKey || (aiApiKeyInput ? aiApiKeyInput.value.trim() : '');
       const model = stored.aiModel || (aiModelInput ? aiModelInput.value.trim() : '');
       const prompt = stored.aiPrompt || (aiPromptInput ? aiPromptInput.value.trim() : '');
       const isAi = stored.aiEnabled !== undefined ? stored.aiEnabled : (aiEnabledToggle ? aiEnabledToggle.checked : false);
 
       if (isAi) items.push({ owner_id: userId, key: 'translate_engine', value: 'ai' });
       if (baseUrl) items.push({ owner_id: userId, key: 'translate_ai_base_url', value: baseUrl });
-      if (apiKey) items.push({ owner_id: userId, key: 'translate_ai_api_key', value: apiKey });
       if (model) items.push({ owner_id: userId, key: 'translate_ai_model', value: model });
       if (prompt) items.push({ owner_id: userId, key: 'translate_ai_prompt', value: prompt });
 
@@ -285,7 +288,7 @@ async function applyI18n(lang) {
   async function pullTranslationSettingsFromCloud() {
     try {
       const stored = await new Promise(r =>
-        chrome.storage.local.get(['supabase_auth_session', 'aiEnabled', 'aiBaseUrl', 'aiApiKey', 'aiModel', 'aiPrompt'], res => r(res))
+        chrome.storage.local.get(['supabase_auth_session', 'aiEnabled', 'aiBaseUrl', 'aiModel', 'aiPrompt'], res => r(res))
       );
       if (!stored.supabase_auth_session) return;
       const session = JSON.parse(stored.supabase_auth_session);
@@ -293,7 +296,7 @@ async function applyI18n(lang) {
       if (!accessToken) return;
 
       const resp = await fetch(
-        `${SYNC_SUPABASE_URL}/rest/v1/user_settings?select=key,value&key=in.(translate_engine,translate_ai_base_url,translate_ai_api_key,translate_ai_model,translate_ai_prompt)`,
+        `${SYNC_SUPABASE_URL}/rest/v1/user_settings?select=key,value&key=in.(translate_engine,translate_ai_base_url,translate_ai_model,translate_ai_prompt)`,
         {
           headers: {
             'apikey': SYNC_SUPABASE_ANON,
@@ -315,7 +318,6 @@ async function applyI18n(lang) {
 
       const keyMap = {
         'translate_ai_base_url': 'aiBaseUrl',
-        'translate_ai_api_key': 'aiApiKey',
         'translate_ai_model': 'aiModel',
         'translate_ai_prompt': 'aiPrompt',
       };
@@ -334,7 +336,6 @@ async function applyI18n(lang) {
         chrome.storage.local.set(updates);
         // Update UI inputs
         if (updates.aiBaseUrl && aiBaseUrlInput) aiBaseUrlInput.value = updates.aiBaseUrl;
-        if (updates.aiApiKey && aiApiKeyInput) aiApiKeyInput.value = updates.aiApiKey;
         if (updates.aiModel && aiModelInput) aiModelInput.value = updates.aiModel;
         if (updates.aiPrompt && aiPromptInput) aiPromptInput.value = updates.aiPrompt;
         if (updates.aiEnabled !== undefined && aiEnabledToggle) {
@@ -344,11 +345,13 @@ async function applyI18n(lang) {
         console.debug('[sync] Pulled', Object.keys(updates).length, 'settings from cloud');
       }
 
-      // Reverse-sync: if local storage has an API key/config that cloud lacks or has blank, push to cloud!
-      const currentLocalKey = stored.aiApiKey || (aiApiKeyInput ? aiApiKeyInput.value.trim() : '');
-      const cloudHasKey = !!cloudMap['translate_ai_api_key'];
-      if (currentLocalKey && !cloudHasKey) {
-        console.debug('[sync] Local has API Key but cloud lacks it. Pushing local settings to cloud...');
+      // Reverse-sync: if local storage has config (never the API key) that cloud lacks or has blank, push to cloud
+      const localBaseUrl = stored.aiBaseUrl || (aiBaseUrlInput ? aiBaseUrlInput.value.trim() : '');
+      const localModel = stored.aiModel || (aiModelInput ? aiModelInput.value.trim() : '');
+      const missingInCloud = (localBaseUrl && !cloudMap['translate_ai_base_url']) ||
+        (localModel && !cloudMap['translate_ai_model']);
+      if (missingInCloud) {
+        console.debug('[sync] Local has AI config that cloud lacks. Pushing local settings to cloud...');
         await syncAllTranslationSettingsToCloud();
       }
     } catch (e) {
@@ -2073,8 +2076,8 @@ async function applyI18n(lang) {
   // AI API Key 變更
   aiApiKeyInput.addEventListener('change', () => {
     const key = aiApiKeyInput.value.trim();
+    // 只存本機：API Key 不同步到雲端
     chrome.storage.local.set({ aiApiKey: key });
-    syncSettingToCloud('translate_ai_api_key', key);
     notifyContentScripts({ action: 'changeAiApiKey', aiApiKey: key });
   });
 

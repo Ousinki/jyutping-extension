@@ -47,7 +47,7 @@
     <ul>
       <li>懸停查詞在你的裝置上完成，不會把你瀏覽的網頁內容送到任何伺服器。</li>
       <li>翻譯、朗讀、AI 解釋只在你主動操作時，把你選取的文字送到對應的服務。</li>
-      <li>帳號是可選的。登入後，你的生詞本和部分設定（包括 AI 設定中的 API Key）會同步到你的 JYUT.HK 帳號。</li>
+      <li>帳號是可選的。登入後，你的生詞本和部分設定會同步到你的 JYUT.HK 帳號；AI 設定中的 API Key 只保存在本機，不會上傳。</li>
       <li>本擴展使用 Google Analytics 記錄匿名的功能使用次數（不含網址、不含你選取的文字）。</li>
       <li>我們不出售資料，也不顯示廣告。</li>
     </ul>
@@ -92,7 +92,7 @@
   <ul>
     <li>需要你在設定中開啟，並自行填寫 AI 服務地址、API Key 和模型（例如 OpenAI、DeepSeek，或在本機運行的 Ollama）。</li>
     <li>使用時，選取的詞語及其所在段落會直接從你的瀏覽器送到該服務，不經過 JYUT.HK。該服務如何處理資料，取決於其隱私政策。</li>
-    <li>AI 設定（包括 API Key）保存在你的瀏覽器中。<strong>如你登入了 JYUT.HK 帳號，這些設定會同步到你的帳號</strong>（見第 5 節）。</li>
+    <li>AI 設定（包括 API Key）保存在你的瀏覽器中。如你登入了 JYUT.HK 帳號，服務地址、模型和提示詞會同步到你的帳號（見第 5 節）；<strong>API Key 只保存在這個瀏覽器，不會上傳到我們的伺服器</strong>。</li>
   </ul>
 
   <h2>5. JYUT.HK 帳號與同步（可選）</h2>
@@ -106,7 +106,7 @@
   <h3>同步的資料</h3>
   <ul>
     <li><strong>生詞本：</strong>你收藏的詞語、筆記、資料夾及時間。</li>
-    <li><strong>翻譯設定：</strong>翻譯引擎、AI 服務地址、<strong>AI API Key</strong>、模型和提示詞，方便你在其他裝置上使用相同設定。如你不希望 API Key 離開本機，請在登入前清空該欄位，或不要登入。</li>
+    <li><strong>翻譯設定：</strong>翻譯引擎、AI 服務地址、模型和提示詞，方便你在其他裝置上使用相同設定。<strong>AI API Key 不會同步</strong>：它只保存在你輸入它的瀏覽器或裝置上，不會傳送到或保存在我們的伺服器，在每部裝置上都需要重新輸入。</li>
   </ul>
   <p>帳號資料存放在我們使用的雲端資料庫服務 Supabase。資料庫設有權限控制：每個帳號只能讀寫自己的資料。</p>
   <h3>瀏覽器同步</h3>
@@ -215,7 +215,7 @@
     <ul>
       <li>Hover lookups happen on your device. The pages you browse are never sent to any server.</li>
       <li>Translation, speech and AI explanations send the text you selected to the relevant service only when you trigger them.</li>
-      <li>An account is optional. When signed in, your word book and some settings (including the API key in your AI settings) sync to your JYUT.HK account.</li>
+      <li>An account is optional. When signed in, your word book and some settings sync to your JYUT.HK account; the API key in your AI settings stays on your device and is never uploaded.</li>
       <li>The Extension uses Google Analytics to count feature usage anonymously (no URLs, no text you select).</li>
       <li>We do not sell data and do not show ads.</li>
     </ul>
@@ -260,7 +260,7 @@
   <ul>
     <li>You turn this on in settings and enter the AI service URL, API key and model yourself (for example OpenAI, DeepSeek, or Ollama running on your computer).</li>
     <li>When used, the selected word and its paragraph go directly from your browser to that service, not through JYUT.HK. How that service handles the data is governed by its own privacy policy.</li>
-    <li>AI settings (including the API key) are stored in your browser. <strong>If you are signed in to a JYUT.HK account, these settings are synced to your account</strong> (see section 5).</li>
+    <li>AI settings (including the API key) are stored in your browser. If you are signed in to a JYUT.HK account, the service URL, model and prompt are synced to your account (see section 5); <strong>the API key stays in this browser and is never uploaded to our servers</strong>.</li>
   </ul>
 
   <h2>5. JYUT.HK account and sync (optional)</h2>
@@ -274,7 +274,7 @@
   <h3>What is synced</h3>
   <ul>
     <li><strong>Word book:</strong> the words you save, your notes, folders and timestamps.</li>
-    <li><strong>Translation settings:</strong> translation engine, AI service URL, <strong>AI API key</strong>, model and prompt, so you can use the same setup on other devices. If you do not want your API key to leave your device, clear that field before signing in, or do not sign in.</li>
+    <li><strong>Translation settings:</strong> translation engine, AI service URL, model and prompt, so you can use the same setup on other devices. <strong>Your AI API key is never synced</strong>: it is stored only in the browser or device where you entered it, is not sent to or kept on our servers, and has to be entered again on each device.</li>
   </ul>
   <p>Account data is stored with Supabase, the cloud database service we use. Access rules ensure each account can only read and write its own data.</p>
   <h3>Browser sync</h3>
