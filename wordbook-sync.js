@@ -72,6 +72,25 @@ export function toStringList(value) {
   return [];
 }
 
+const SEE_ALSO_SPAN = /<span class="see-also-link" data-word="[^"<>]*">([^<]*)<\/span>/g;
+const YUE_MARKER = '[粵]';
+
+/**
+ * 釋義清單 → 可以上傳的純文字：去掉詞典內部的 see-also 標記與 "[粵] " 記號
+ * （與 src/shared/dict-text.js 的 cleanGlossList 相同；本檔由 service worker 直接載入，不經打包）。
+ * 舊版把詞典的原始字串存進生詞本，這裡在同步時清理，伺服器與 App 不會收到標記。
+ */
+export function cleanGlossList(list) {
+  const out = [];
+  for (const raw of toStringList(list)) {
+    let line = raw.replace(SEE_ALSO_SPAN, '$1').trimStart();
+    if (line.startsWith(YUE_MARKER)) line = line.slice(YUE_MARKER.length);
+    line = line.trim();
+    if (line && out[out.length - 1] !== line) out.push(line);
+  }
+  return out;
+}
+
 /** 64 位元（兩個 32 位元 FNV-1a）指紋，只用來判斷「有沒有改過」 */
 function fingerprint(obj) {
   const s = JSON.stringify(obj);
@@ -112,7 +131,7 @@ function canonLocalItem(item, folderOf) {
     simplified: item.simplified || item.character,
     jyutping: item.jyutping || '',
     yale: item.yale || '',
-    english: toStringList(item.english),
+    english: cleanGlossList(item.english),
     notes: item.notes || '',
     tags: toStringList(item.tags),
     folder: folderOf(item.folderId),

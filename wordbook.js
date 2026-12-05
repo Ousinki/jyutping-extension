@@ -117,6 +117,15 @@ function registerWordbookPopover(opts) {
   // 普通話離線釋義（設定 defTranslationLang，未設定時中文介面預設普通話）
   const ZhT = (typeof window !== 'undefined' && window.JyutZhTranslations) || null;
   const WbSenses = (typeof window !== 'undefined' && window.JyutWordbookSenses) || null;
+  // 詞典文字的轉義與清理（src/shared/dict-text.js，隨 zh-translations.js 打包）：
+  // 釋義只保留 see-also 連結，其餘轉義；儲存、匯出與 AI 提示用不帶 see-also 標記與 [粵] 記號的純文字
+  const dictHtml = (ZhT && ZhT.dictHtml) || escapeHtml;
+  const plainDictText = (ZhT && ZhT.plainDictText) || ((s) => String(s == null ? '' : s));
+  const cleanGlossList = (ZhT && ZhT.cleanGlossList) || ((list) => (Array.isArray(list) ? list.filter(Boolean) : []));
+  const exportGloss = (list) => cleanGlossList(list).join('; ');
+  const csvCell = (ZhT && ZhT.csvCell) || ((v) => `"${String(v == null ? '' : v).replace(/"/g, '""')}"`);
+  const markdownCell = (ZhT && ZhT.markdownCell) || ((v) => String(v == null ? '' : v).replace(/\|/g, '\\|'));
+  const tsvCell = (ZhT && ZhT.tsvCell) || ((v) => String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' '));
   let defTranslationLangSetting;
   let zhScriptSetting; // 普通話字形：'auto' | 'hans' | 'hant'（與懸浮窗共用 chrome.storage.sync.zhScript）
   const zhLoader = ZhT ? ZhT.createZhTranslationLoader({ getUrl: (file) => chrome.runtime.getURL(file) }) : null;
@@ -2214,7 +2223,7 @@ function registerWordbookPopover(opts) {
 
     const rowsHTML = filteredWords.map((word, index) => {
       const date = new Date(word.deletedAt || word.timestamp).toLocaleDateString();
-      const englishText = (word.english || []).join('; ') || '—';
+      const englishText = exportGloss(word.english) || '—';
       const isChecked = selectedIds.has(word.id) ? 'checked' : '';
       const displayId = idSeqMap.get(word.id) || (index + 1);
 
@@ -3062,7 +3071,7 @@ function registerWordbookPopover(opts) {
 
     results.forEach((item, idx) => {
       const defs = (localizeDictEntry(item.entry).english || []).filter(Boolean);
-      const cleanDefs = defs.map(d => d.replace(/^\[粵\]\s*/, '').replace(/<[^>]+>/g, '').trim());
+      const cleanDefs = cleanGlossList(defs);
       const def = cleanDefs.slice(0, 2).join('; ') || '';
       const truncDef = def.length > 60 ? def.slice(0, 57) + '…' : def;
       const savedStar = item.isSaved ? '<span style="color:#D4AF37;font-size:20px;margin-left:5px;line-height:0;vertical-align:-1px;">★</span>' : '';
@@ -3937,7 +3946,7 @@ function registerWordbookPopover(opts) {
         const char = w.character;
         const entry = (dictionary && dictionary[char]) || {};
         const pronunciation = entry.jyutping || entry.yale || w.jyutping || w.yale || '';
-        const definitions = (entry.english || [])
+        const definitions = cleanGlossList(entry.english)
           .filter(d => d)
           .map(d => typeof d === 'string' ? d : '')
           .filter(Boolean)
@@ -4102,9 +4111,9 @@ function registerWordbookPopover(opts) {
 
       case 'csv': {
         const header = '漢字,粵拼,Yale,英文釋義,添加日期,來源\n';
-        const rows = wb.map(w =>
-          `"${w.character}","${w.jyutping}","${w.yale || ''}","${(w.english || []).join('; ')}","${new Date(w.timestamp).toLocaleDateString()}","${w.sourceUrl || ''}"`
-        ).join('\n');
+        const rows = wb.map(w => [
+          w.character, w.jyutping, w.yale || '', exportGloss(w.english), new Date(w.timestamp).toLocaleDateString(), w.sourceUrl || '',
+        ].map(csvCell).join(',')).join('\n');
         content = '\uFEFF' + header + rows;
         mimeType = 'text/csv;charset=utf-8';
         ext = 'csv';
@@ -4114,7 +4123,7 @@ function registerWordbookPopover(opts) {
       case 'markdown': {
         const mdHeader = '| 漢字 | 粵拼 | 英文 | 日期 |\n|------|------|------|------|\n';
         const mdRows = wb.map(w =>
-          `| ${w.character} | ${w.jyutping} | ${(w.english || []).join('; ')} | ${new Date(w.timestamp).toLocaleDateString()} |`
+          `| ${[w.character, w.jyutping, exportGloss(w.english), new Date(w.timestamp).toLocaleDateString()].map(markdownCell).join(' | ')} |`
         ).join('\n');
         content = `# 我的粵語生詞本\n\n共 ${wb.length} 詞\n\n${mdHeader}${mdRows}\n`;
         mimeType = 'text/markdown';
@@ -4124,7 +4133,7 @@ function registerWordbookPopover(opts) {
 
       case 'txt':
         content = wb.map(w =>
-          `${w.character}\t${w.jyutping}\t${(w.english || []).join('; ')}`
+          [w.character, w.jyutping, exportGloss(w.english)].map(tsvCell).join('\t')
         ).join('\n');
         mimeType = 'text/plain';
         ext = 'txt';
@@ -4683,12 +4692,12 @@ function registerWordbookPopover(opts) {
         if (expanded) classes.push('is-expanded');
 
         const yueRow = sense.yue ? (() => {
-          const cleanText = sense.yue.replace(/<[^>]+>/g, '').trim();
-          return `<div class="def-sense-yue"><span class="badge-yue" data-text="${cleanText.replace(/"/g, '&quot;')}" data-orig-html="${sense.yue.replace(/"/g, '&quot;')}" title="${badgeTitle}" role="button">粵<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"></circle><path d="M1.75 8h12.5"></path><ellipse cx="8" cy="8" rx="2.6" ry="6.25"></ellipse></svg></span><span class="def-content-text">${sense.yue}</span></div>`;
+          const yueHtml = dictHtml(sense.yue);
+          return `<div class="def-sense-yue"><span class="badge-yue" data-text="${escapeHtml(plainDictText(sense.yue).trim()).replace(/"/g, '&quot;')}" data-orig-html="${escapeHtml(yueHtml).replace(/"/g, '&quot;')}" title="${badgeTitle}" role="button">粵<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"></circle><path d="M1.75 8h12.5"></path><ellipse cx="8" cy="8" rx="2.6" ry="6.25"></ellipse></svg></span><span class="def-content-text">${yueHtml}</span></div>`;
         })() : '';
         // 純英文義項（無粵語釋義）：對譯就是正文
         const transRow = sense.eng
-          ? `<div class="def-sense-trans${sense.yue ? '' : ' is-primary'}">${sense.eng}</div>`
+          ? `<div class="def-sense-trans${sense.yue ? '' : ' is-primary'}"${sense.zh ? ' lang="zh"' : ''}>${dictHtml(sense.eng)}</div>`
           : '';
 
         const examplesId = `detailSenseExamples${idx}`;
@@ -4703,8 +4712,8 @@ function registerWordbookPopover(opts) {
                 ${sense.egs.map(ex => `
                 <div class="example-item">
                   <div class="example-yue-row">
-                    <span>${ex.yue}</span>
-                    <button class="tts-speaker-btn example-tts-btn" data-text="${ex.yue.replace(/"/g, '&quot;')}" title="播放發音" aria-label="播放發音" style="margin-left: 6px; transform: scale(0.85); transform-origin: left center; cursor: pointer; border: none; background: transparent;">
+                    <span>${escapeHtml(ex.yue)}</span>
+                    <button class="tts-speaker-btn example-tts-btn" data-text="${escapeHtml(ex.yue).replace(/"/g, '&quot;')}" title="播放發音" aria-label="播放發音" style="margin-left: 6px; transform: scale(0.85); transform-origin: left center; cursor: pointer; border: none; background: transparent;">
                       <svg class="tts-speaker-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                         <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
                         <path class="tts-wave tts-wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
@@ -4712,7 +4721,7 @@ function registerWordbookPopover(opts) {
                       </svg>
                     </button>
                   </div>
-                  ${ex.eng ? `<div class="example-trans">${ex.eng}</div>` : ''}
+                  ${ex.eng ? `<div class="example-trans">${escapeHtml(ex.eng)}</div>` : ''}
                 </div>`).join('')}
               </div>` : '';
 
@@ -4729,20 +4738,28 @@ function registerWordbookPopover(opts) {
           ${defItems}
         </div>
       `;
+    } else if (WbSenses && ZhT && ZhT.noDefinitionText) {
+      // 沒有釋義的詞條（只有字頭與讀音）：一行小字交代，不留空白
+      const uiLang = typeof currentLang !== 'undefined' ? currentLang : 'zh-HK';
+      html += `
+        <div class="definition-section">
+          <div class="def-item def-none" style="color: var(--text-muted); font-size: 13px;">${escapeHtml(ZhT.noDefinitionText(uiLang))}</div>
+        </div>
+      `;
     }
 
     // Related Words
     const refLines = [];
     if (entry.sims && entry.sims.length > 0) {
-      const simLinks = entry.sims.map(w => `<span class="see-also-link" data-word="${w}">${w}</span>`).join('、');
+      const simLinks = entry.sims.map(w => `<span class="see-also-link" data-word="${escapeHtml(w)}">${escapeHtml(w)}</span>`).join('、');
       refLines.push(`<div class="ref-line"><span class="see-also-label">${t('dictLabelSims') || '近義：'}</span>${simLinks}</div>`);
     }
     if (entry.ants && entry.ants.length > 0) {
-      const antLinks = entry.ants.map(w => `<span class="see-also-link" data-word="${w}">${w}</span>`).join('、');
+      const antLinks = entry.ants.map(w => `<span class="see-also-link" data-word="${escapeHtml(w)}">${escapeHtml(w)}</span>`).join('、');
       refLines.push(`<div class="ref-line"><span class="see-also-label">${t('dictLabelAnts') || '反義：'}</span>${antLinks}</div>`);
     }
     if (entry.see_also && entry.see_also.length > 0) {
-      const seeLinks = entry.see_also.map(w => `<span class="see-also-link" data-word="${w}">${w}</span>`).join('、');
+      const seeLinks = entry.see_also.map(w => `<span class="see-also-link" data-word="${escapeHtml(w)}">${escapeHtml(w)}</span>`).join('、');
       refLines.push(`<div class="ref-line"><span class="see-also-label">${t('dictLabelVariants') || '異體：'}</span>${seeLinks}</div>`);
     }
     
@@ -5240,7 +5257,7 @@ function registerWordbookPopover(opts) {
             simplified: entry.simplified || character,
             jyutping: entry.jyutping || '',
             yale: entry.yale || '',
-            english: entry.english || [],
+            english: cleanGlossList(entry.english),
             timestamp: Date.now(),
             sourceUrl: '',
             sourceTitle: '',
@@ -5388,7 +5405,7 @@ function registerWordbookPopover(opts) {
           simplified: entry.simplified || character,
           jyutping: entry.jyutping || '',
           yale: entry.yale || '',
-          english: entry.english || [],
+          english: cleanGlossList(entry.english),
           timestamp: Date.now(),
           sourceUrl: '',
           sourceTitle: '',
@@ -5482,7 +5499,7 @@ function registerWordbookPopover(opts) {
       const targetLang = langMap[currentUi] || '繁體中文';
 
       const pronunciation = entry.jyutping || entry.yale || '';
-      const definitions = (entry.english || [])
+      const definitions = cleanGlossList(entry.english)
         .filter(d => d)
         .map(d => typeof d === 'string' ? d : '')
         .filter(Boolean)
@@ -5630,7 +5647,7 @@ function registerWordbookPopover(opts) {
         }
 
         // Build context from dictionary entry
-        const definitions = (entry.english || [])
+        const definitions = cleanGlossList(entry.english)
           .filter(d => d)
           .map(d => typeof d === 'string' ? d : '')
           .filter(Boolean)

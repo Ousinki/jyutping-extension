@@ -821,7 +821,8 @@
 
     for (const rawStr of list) {
       if (!rawStr || typeof rawStr !== 'string') continue;
-      let clean = rawStr.replace(/<[^>]+>/g, '').trim();
+      // see-also 標記只留文字；其餘的 < > 是釋義本身（例如「<action>-happy」），不刪
+      let clean = (ZhT && ZhT.plainDictText ? ZhT.plainDictText(rawStr) : rawStr.replace(/<[^>]+>/g, '')).trim();
       clean = clean
         .replace(/^\[粵\]\s*/, '')
         .replace(/^\[普\]\s*/, '')

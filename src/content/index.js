@@ -17,6 +17,7 @@ import { computeAnchoredPlacement } from './popup-placement.js';
 import { decideHoverDismiss, decideShrinkHold, isGhostLeave, pointInRect } from './hover-intent.js';
 import { healHoverGuards, resetHoverGuards, isStaleFrame } from './hover-guards.js';
 import { resolveEdition, resolveSurface, buildThemeVars, normalizeThemeSettings, clothAssetPath, paperAssetPath, paperPalette } from '../../bookcloth-editions.js';
+import { cleanGloss, dictHtml, escapeHtml, exportGloss, isDefinitionless, noDefinitionText, normalizeDef, plainDictText, splitYueMarker } from '../shared/dict-text.js';
 import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplified, normalizeZhScript, localizeEntryDefs, localizeLegacyEntry } from './zh-translations.js';
 
 (function() {
@@ -5063,7 +5064,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     // 更新 Q&A 內容緩存
     activeQAContext.word = result.word || (result.entry ? result.entry.traditional : '');
     activeQAContext.sentence = getSurroundingSentence(currentRange) || '';
-    activeQAContext.originalTranslation = (result.entry && result.entry.english) ? result.entry.english.join('; ') : '';
+    activeQAContext.originalTranslation = (result.entry && result.entry.english) ? exportGloss(result.entry.english) : '';
     activeQAContext.history = []; // 重置對話歷史
     
     // 選擇顯示的拼音格式
@@ -5119,11 +5120,14 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
                 yale: entry.yale || ''
               }
             ],
-            defs: (entry.english || []).map((e, idx) => ({
-              yue: e.startsWith('[粵]') ? e.slice(3).trim() : '',
-              eng: e.startsWith('[粵]') ? '' : e,
-              egs: entry.examples?.[idx] || []
-            }))
+            defs: (entry.english || []).map((e, idx) => {
+              const line = splitYueMarker(e);
+              return {
+                yue: line.yue ? line.text : '',
+                eng: line.yue ? '' : e,
+                egs: entry.examples?.[idx] || []
+              };
+            })
           }
         ];
     // 普通話模式：eng / 例句 eng 換成離線普通話（未載入或無數據時保持英文）
@@ -5135,9 +5139,10 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     function updateActiveContext(curEntry) {
       const activePr = curEntry.pronunciations?.[0] || { jyutping: entry.jyutping || '', yale: entry.yale || '' };
       const activeEnglish = [];
-      (curEntry.defs || []).forEach(d => {
-        if (d.yue) activeEnglish.push(`[粵] ${d.yue}`);
-        if (d.eng) activeEnglish.push(d.eng);
+      // 生詞本與 AI 提示用的釋義：純文字，不帶詞典內部的 see-also 標記與 [粵] 記號
+      (curEntry.defs || []).map(normalizeDef).forEach(d => {
+        if (d.yue) activeEnglish.push(cleanGloss(d.yue));
+        if (d.eng) activeEnglish.push(cleanGloss(d.eng));
       });
       currentActiveReading = {
         word: result.word,
@@ -5189,33 +5194,41 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     const EXAMPLE_CHEVRON_HTML = `<span class="example-arrow-icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"></path></svg></span>`;
 
     function generateDefinitionHtml(entryObj) {
-      if (!entryObj || !entryObj.defs || entryObj.defs.length === 0) return '';
-      const badgeTitle = pt('badgeClickToTranslate') || '點擊翻譯此釋義';
-      const defItems = entryObj.defs.slice(0, 8).map((d, index) => {
+      // 沒有釋義的詞條（只有字頭與讀音）：以一行小字交代，不留空白
+      if (isDefinitionless(entryObj)) {
+        return `<div class="definition-section"><div class="def-item def-none">${escapeHtml(noDefinitionText(currentLang))}</div></div>`;
+      }
+      const badgeTitle = escapeHtml(pt('badgeClickToTranslate') || '點擊翻譯此釋義');
+      // 釋義是純文字：只保留建置時加的 see-also 連結，其餘（例如「<action>-happy」）全部轉義
+      const defItems = entryObj.defs.slice(0, 8).map((raw, index) => {
+        const d = normalizeDef(raw);
         let className = 'def-item';
-        const hasExamples = Boolean(d.egs && Array.isArray(d.egs) && d.egs.length > 0);
+        const hasExamples = d.egs.length > 0;
         if (hasExamples) className += ' has-examples';
 
         let innerHtml = '';
         if (d.yue) {
           className += ' def-yue';
-          const rawText = d.yue.trim();
-          const cleanTranslateText = rawText.replace(/<[^>]+>/g, '').trim();
+          const yueHtml = dictHtml(d.yue);
           innerHtml = `
             <div class="def-main-row">
-              <span class="badge-yue" data-text="${cleanTranslateText.replace(/"/g, '&quot;')}" data-orig-html="${rawText.replace(/"/g, '&quot;')}"${d.zh ? ' data-offline-zh="1"' : ''} title="${badgeTitle}" role="button">粵<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"></circle><path d="M1.75 8h12.5"></path><ellipse cx="8" cy="8" rx="2.6" ry="6.25"></ellipse></svg></span>
-              <span class="def-content-text">${rawText}</span>
+              <span class="badge-yue" data-text="${escapeHtml(plainDictText(d.yue))}" data-orig-html="${escapeHtml(yueHtml)}"${d.zh ? ' data-offline-zh="1"' : ''} title="${badgeTitle}" role="button">粵<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"></circle><path d="M1.75 8h12.5"></path><ellipse cx="8" cy="8" rx="2.6" ry="6.25"></ellipse></svg></span>
+              <span class="def-content-text">${yueHtml}</span>
               ${hasExamples ? EXAMPLE_CHEVRON_HTML : ''}
             </div>
-            ${d.eng ? `<div class="def-eng-row${d.zh ? ' def-zh-row' : ''}">${d.eng}</div>` : ''}
+            ${d.eng ? `<div class="def-eng-row${d.zh ? ' def-zh-row' : ''}">${dictHtml(d.eng)}</div>` : ''}
           `;
         } else if (d.eng) {
+          // 只有英文釋義，或只有普通話釋義（《開放粵語詞典》的補充詞條，zh）
+          if (d.zh) className += ' def-zh-only';
           innerHtml = `
             <div class="def-main-row">
-              <span class="def-content-text">${d.eng}</span>
+              <span class="def-content-text"${d.zh ? ' lang="zh"' : ''}>${dictHtml(d.eng)}</span>
               ${hasExamples ? EXAMPLE_CHEVRON_HTML : ''}
             </div>
           `;
+        } else {
+          return '';
         }
 
         return `<div class="${className}" ${hasExamples ? `data-example-index="${index}"` : ''}>${innerHtml}</div>`;
@@ -5246,9 +5259,9 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
 
     let html = `
       <div class="word-section ${hasSubwords ? 'has-subwords' : ''}">
-        <span class="word-text"${hasSubwords ? ` title="${pt('hoverSubwords') || '懸停查看相關詞與單字'}"` : ''}>${entry.traditional}</span>
+        <span class="word-text"${hasSubwords ? ` title="${pt('hoverSubwords') || '懸停查看相關詞與單字'}"` : ''}>${escapeHtml(entry.traditional)}</span>
         ${entry.simplified !== entry.traditional ? 
-          `<span class="word-simplified">${entry.simplified}</span>` : ''}
+          `<span class="word-simplified">${escapeHtml(entry.simplified)}</span>` : ''}
       </div>
       ${generatePronunciationHtml(currentEntryObj)}
       ${generateDefinitionHtml(currentEntryObj)}
@@ -5259,34 +5272,34 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
 
     if (entry.sims && entry.sims.length > 0) {
       const simLinks = entry.sims.map(w => 
-        `<span class="see-also-link" data-word="${w}">${w}</span>`
+        `<span class="see-also-link" data-word="${escapeHtml(w)}">${escapeHtml(w)}</span>`
       ).join('、');
       refLines.push(`<div class="ref-line"><span class="see-also-label">${pt('seeAlsoSynonym')}</span>${simLinks}</div>`);
     }
 
     if (entry.ants && entry.ants.length > 0) {
       const antLinks = entry.ants.map(w => 
-        `<span class="see-also-link" data-word="${w}">${w}</span>`
+        `<span class="see-also-link" data-word="${escapeHtml(w)}">${escapeHtml(w)}</span>`
       ).join('、');
       refLines.push(`<div class="ref-line"><span class="see-also-label">${pt('seeAlsoAntonym')}</span>${antLinks}</div>`);
     }
 
     if (entry.see_also && entry.see_also.length > 0) {
       const seeLinks = entry.see_also.map(w => 
-        `<span class="see-also-link" data-word="${w}">${w}</span>`
+        `<span class="see-also-link" data-word="${escapeHtml(w)}">${escapeHtml(w)}</span>`
       ).join('、');
       refLines.push(`<div class="ref-line"><span class="see-also-label">${pt('seeAlsoVariant')}</span>${seeLinks}</div>`);
     }
 
     if (entry.cantonese && entry.cantonese.length > 0) {
       const yueLinks = entry.cantonese.map(w => 
-        `<span class="see-also-link" data-word="${w}">${w}</span>`
+        `<span class="see-also-link" data-word="${escapeHtml(w)}">${escapeHtml(w)}</span>`
       ).join('、');
       refLines.push(`<div class="ref-line"><span class="see-also-label">${pt('seeAlsoCantonese')}</span>${yueLinks}</div>`);
     }
 
     if (entry.mandarin && entry.mandarin.length > 0) {
-      const manTexts = entry.mandarin.slice(0, 8).join('、');
+      const manTexts = escapeHtml(entry.mandarin.slice(0, 8).join('、'));
       refLines.push(`<div class="ref-line"><span class="see-also-label">${pt('seeAlsoMandarin')}</span>${manTexts}</div>`);
     }
 
@@ -5667,11 +5680,11 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     let html = `<div class="example-title">${pt('examples') || '例句'}</div>`;
     
     examples.forEach((eg, i) => {
-      const engPart = eg.eng ? `<div class="example-eng">${eg.eng}</div>` : '';
+      const engPart = eg.eng ? `<div class="example-eng">${escapeHtml(eg.eng)}</div>` : '';
       html += `
         <div class="example-item">
           <div class="example-yue">
-            <span class="example-yue-text">${eg.yue}</span>
+            <span class="example-yue-text">${escapeHtml(eg.yue)}</span>
             <button class="tts-speaker-btn example-tts-btn" data-index="${i}" title="${pt('playExample') || '播放例句'}" aria-label="${pt('playExample') || '播放例句'}">
               <svg class="tts-speaker-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>

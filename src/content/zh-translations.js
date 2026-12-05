@@ -12,6 +12,12 @@
  * （打包成全域 JyutZhTranslations 的 zh-translations.js）與 node 測試共用。
  */
 
+// 詞典文字的轉義與清理：擴展頁面（wordbook.js / spelling.js）經全域 JyutZhTranslations 取用
+export {
+  YUE_MARKER, escapeHtml, dictHtml, plainDictText, splitYueMarker, cleanGloss, cleanGlossList,
+  normalizeDef, hasDefText, isDefinitionless, csvCell, markdownCell, tsvCell, exportGloss, noDefinitionText,
+} from '../shared/dict-text.js';
+
 export const ZH_DATA_FILE = 'dictionary-zh.json';
 export const ZH_CHARMAP_FILE = 'zh-hant-to-hans.json';
 
@@ -102,8 +108,8 @@ export function getZhRow(zhData, entryObj) {
  */
 export function localizeEntryDefs(entryObj, zhData, convert = identity) {
   const row = getZhRow(zhData, entryObj);
-  if (!row) return entryObj;
   const conv = typeof convert === 'function' ? convert : identity;
+  if (!row) return convertInlineZh(entryObj, conv);
   const defs = entryObj.defs.map((d, i) => {
     const cell = row[i];
     if (!Array.isArray(cell)) return d;
@@ -124,6 +130,16 @@ export function localizeEntryDefs(entryObj, zhData, convert = identity) {
     return next;
   });
   return { ...entryObj, defs };
+}
+
+/**
+ * 詞典本身帶普通話釋義的義項（《開放粵語詞典》的補充詞條：eng 是國語解釋、zh: true）：
+ * 以繁體字儲存，簡體介面逐字轉成簡體。沒有這種義項或不需要轉換時原樣回傳。
+ */
+export function convertInlineZh(entryObj, convert = identity) {
+  const defs = entryObj && Array.isArray(entryObj.defs) ? entryObj.defs : null;
+  if (!defs || convert === identity || !defs.some((d) => d && d.zh && d.eng)) return entryObj;
+  return { ...entryObj, defs: defs.map((d) => (d && d.zh && d.eng ? { ...d, eng: convert(d.eng) } : d)) };
 }
 
 /**

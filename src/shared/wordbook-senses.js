@@ -3,6 +3,8 @@
 // （平鋪列表裡對譯是緊接在粵語釋義後的獨立一行，例句又掛在粵語那行，結果對譯跑到例句下面）。
 // 由 build.mjs 打包成全域 JyutWordbookSenses，供非模組腳本 wordbook.js 使用。
 
+import { normalizeDef } from './dict-text.js';
+
 /** 詳情欄最多顯示的義項數（舊版平鋪列表取前 10 行 ≈ 5 個雙語義項，這裡按義項計） */
 export const MAX_SENSES = 10;
 
@@ -58,8 +60,10 @@ export function buildDetailSenses(entry, { limit = MAX_SENSES } = {}) {
   const first = Array.isArray(entry.entries) ? entry.entries[0] : null;
   let senses;
   if (first && Array.isArray(first.defs) && first.defs.length > 0) {
+    // normalizeDef：資料若把粵語釋義放在 eng（"[粵] …"）就歸位；只有普通話釋義的義項帶 zh
     senses = first.defs
-      .map((d) => ({ yue: str(d && d.yue), eng: str(d && d.eng), egs: cleanExamples(d && d.egs) }))
+      .map((d) => normalizeDef(d))
+      .map((d) => ({ yue: d.yue, eng: d.eng, ...(d.zh ? { zh: true } : {}), egs: cleanExamples(d.egs) }))
       .filter((s) => s.yue || s.eng);
   } else {
     senses = sensesFromLegacy(entry.english, entry.examples);

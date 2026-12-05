@@ -34,7 +34,8 @@ describe('buildDetailSenses：一個義項 = 粵語釋義 + 配對對譯 + 例�
 
   test('優先用 entries[0].defs（普通話模式的本地化譯文就在這裡）', () => {
     const zh = { ...DUK_JAM, entries: [{ defs: [{ yue: '字詞嘅發音', eng: '字詞的發音', zh: true, egs: [] }] }] };
-    assert.deepEqual(buildDetailSenses(zh), [{ yue: '字詞嘅發音', eng: '字詞的發音', egs: [] }]);
+    // zh 標記保留：詳情欄據此把譯文標成 lang="zh"
+    assert.deepEqual(buildDetailSenses(zh), [{ yue: '字詞嘅發音', eng: '字詞的發音', zh: true, egs: [] }]);
   });
 
   test('只取第一個 entry（與舊版平鋪列表範圍一致），最多 MAX_SENSES 個義項', () => {

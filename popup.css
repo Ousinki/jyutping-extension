@@ -1917,6 +1917,13 @@ ruby.jyutping-ruby-injected rt {
   font-weight: 500;
 }
 
+/* 沒有釋義的詞條（只有字頭與讀音）：一行小字交代，不帶序號或徽章 */
+#cantonese-popup-dict .def-item.def-none {
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: var(--popup-text-muted, #777777);
+}
+
 /* 對譯：不用引用線，只以字號、字色與間距區分層級（同成熟詞典軟件的做法） */
 #cantonese-popup-dict .def-eng-row {
   font-size: 12.5px;

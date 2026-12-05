@@ -561,6 +561,78 @@
     return template.innerHTML;
   }
 
+  // src/shared/dict-text.js
+  var YUE_MARKER = "[粵]";
+  var SEE_ALSO = /<span class="see-also-link" data-word="([^"<>]*)">([^<]*)<\/span>/g;
+  function escapeHtml(value) {
+    return String(value == null ? "" : value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+  }
+  function dictHtml(text) {
+    const source = String(text == null ? "" : text);
+    let out = "";
+    let last = 0;
+    for (const m of source.matchAll(SEE_ALSO)) {
+      out += escapeHtml(source.slice(last, m.index));
+      out += `<span class="see-also-link" data-word="${escapeHtml(m[1])}">${escapeHtml(m[2])}</span>`;
+      last = m.index + m[0].length;
+    }
+    return out + escapeHtml(source.slice(last));
+  }
+  function plainDictText(text) {
+    return String(text == null ? "" : text).replace(SEE_ALSO, "$2");
+  }
+  function splitYueMarker(line) {
+    const text = String(line == null ? "" : line);
+    const trimmed = text.trimStart();
+    return trimmed.startsWith(YUE_MARKER) ? { yue: true, text: trimmed.slice(YUE_MARKER.length).trim() } : { yue: false, text };
+  }
+  function cleanGloss(line) {
+    return splitYueMarker(plainDictText(line)).text.trim();
+  }
+  function cleanGlossList(list) {
+    const out = [];
+    for (const raw of Array.isArray(list) ? list : list == null || list === "" ? [] : [list]) {
+      const line = cleanGloss(typeof raw === "string" ? raw : "");
+      if (line && out[out.length - 1] !== line) out.push(line);
+    }
+    return out;
+  }
+  function normalizeDef(def) {
+    const d = def || {};
+    let yue = typeof d.yue === "string" ? d.yue.trim() : "";
+    let eng = typeof d.eng === "string" ? d.eng.trim() : "";
+    if (!yue && eng) {
+      const split = splitYueMarker(eng);
+      if (split.yue) {
+        yue = split.text;
+        eng = "";
+      }
+    }
+    return { ...d, yue, eng, zh: !!d.zh && !!eng, egs: Array.isArray(d.egs) ? d.egs : [] };
+  }
+  var hasDefText = (def) => {
+    const d = normalizeDef(def);
+    return !!(d.yue || d.eng);
+  };
+  function isDefinitionless(entryObj) {
+    const defs = entryObj && Array.isArray(entryObj.defs) ? entryObj.defs : [];
+    return !defs.some(hasDefText);
+  }
+  function exportGloss(english) {
+    return cleanGlossList(english).join("; ");
+  }
+  var NO_DEFINITION = {
+    "zh-HK": "暫無釋義，可查讀音",
+    "zh-TW": "暫無釋義，可查讀音",
+    "zh-CN": "暂无释义，可查读音",
+    en: "No definition yet. Pronunciation only.",
+    ja: "語釈はまだありません。発音のみ。",
+    ko: "아직 뜻풀이가 없습니다. 발음만 제공됩니다."
+  };
+  function noDefinitionText(uiLang) {
+    return NO_DEFINITION[uiLang] || NO_DEFINITION["zh-HK"];
+  }
+
   // src/content/wordbook-storage.js
   var WORDBOOK_KEY = "wordbook";
   var WORDBOOK_DEFAULT_FOLDER_KEY = "wordbook_default_folder_id";
@@ -598,6 +670,7 @@
     });
   }
   async function addWord(wordData) {
+    wordData = { ...wordData, english: cleanGlossList(wordData.english) };
     const wordbook = await getWordbook();
     const defaultFolderId = await getDefaultFolderId();
     const existingIndex = wordbook.findIndex((w) => w.character === wordData.character);
@@ -1339,8 +1412,8 @@
   }
   function localizeEntryDefs(entryObj, zhData, convert = identity) {
     const row = getZhRow(zhData, entryObj);
-    if (!row) return entryObj;
     const conv = typeof convert === "function" ? convert : identity;
+    if (!row) return convertInlineZh(entryObj, conv);
     const defs = entryObj.defs.map((d, i) => {
       const cell = row[i];
       if (!Array.isArray(cell)) return d;
@@ -1361,6 +1434,11 @@
       return next;
     });
     return { ...entryObj, defs };
+  }
+  function convertInlineZh(entryObj, convert = identity) {
+    const defs = entryObj && Array.isArray(entryObj.defs) ? entryObj.defs : null;
+    if (!defs || convert === identity || !defs.some((d) => d && d.zh && d.eng)) return entryObj;
+    return { ...entryObj, defs: defs.map((d) => d && d.zh && d.eng ? { ...d, eng: convert(d.eng) } : d) };
   }
   function buildLegacyLists(entryObj) {
     const english = [];
@@ -5681,7 +5759,7 @@ ${userDesc || "未提供具體描述"}`;
       }
       activeQAContext.word = result.word || (result.entry ? result.entry.traditional : "");
       activeQAContext.sentence = getSurroundingSentence(currentRange) || "";
-      activeQAContext.originalTranslation = result.entry && result.entry.english ? result.entry.english.join("; ") : "";
+      activeQAContext.originalTranslation = result.entry && result.entry.english ? exportGloss(result.entry.english) : "";
       activeQAContext.history = [];
       let pronunciation = displayMode === "yale" ? jyutpingToYale(entry.jyutping) : entry.jyutping;
       if (pronunciation && toneStyle === "superscript" && displayMode !== "yale") {
@@ -5718,11 +5796,14 @@ ${userDesc || "未提供具體描述"}`;
               yale: entry.yale || ""
             }
           ],
-          defs: (entry.english || []).map((e, idx) => ({
-            yue: e.startsWith("[粵]") ? e.slice(3).trim() : "",
-            eng: e.startsWith("[粵]") ? "" : e,
-            egs: entry.examples?.[idx] || []
-          }))
+          defs: (entry.english || []).map((e, idx) => {
+            const line = splitYueMarker(e);
+            return {
+              yue: line.yue ? line.text : "",
+              eng: line.yue ? "" : e,
+              egs: entry.examples?.[idx] || []
+            };
+          })
         }
       ];
       const posEntries = rawPosEntries.map(localizeEntryForDisplay);
@@ -5731,9 +5812,9 @@ ${userDesc || "未提供具體描述"}`;
       function updateActiveContext(curEntry) {
         const activePr = curEntry.pronunciations?.[0] || { jyutping: entry.jyutping || "", yale: entry.yale || "" };
         const activeEnglish = [];
-        (curEntry.defs || []).forEach((d) => {
-          if (d.yue) activeEnglish.push(`[粵] ${d.yue}`);
-          if (d.eng) activeEnglish.push(d.eng);
+        (curEntry.defs || []).map(normalizeDef).forEach((d) => {
+          if (d.yue) activeEnglish.push(cleanGloss(d.yue));
+          if (d.eng) activeEnglish.push(cleanGloss(d.eng));
         });
         currentActiveReading = {
           word: result.word,
@@ -5778,32 +5859,37 @@ ${userDesc || "未提供具體描述"}`;
       }
       const EXAMPLE_CHEVRON_HTML = `<span class="example-arrow-icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"></path></svg></span>`;
       function generateDefinitionHtml(entryObj) {
-        if (!entryObj || !entryObj.defs || entryObj.defs.length === 0) return "";
-        const badgeTitle = pt("badgeClickToTranslate") || "點擊翻譯此釋義";
-        const defItems = entryObj.defs.slice(0, 8).map((d, index) => {
+        if (isDefinitionless(entryObj)) {
+          return `<div class="definition-section"><div class="def-item def-none">${escapeHtml(noDefinitionText(currentLang))}</div></div>`;
+        }
+        const badgeTitle = escapeHtml(pt("badgeClickToTranslate") || "點擊翻譯此釋義");
+        const defItems = entryObj.defs.slice(0, 8).map((raw, index) => {
+          const d = normalizeDef(raw);
           let className = "def-item";
-          const hasExamples = Boolean(d.egs && Array.isArray(d.egs) && d.egs.length > 0);
+          const hasExamples = d.egs.length > 0;
           if (hasExamples) className += " has-examples";
           let innerHtml = "";
           if (d.yue) {
             className += " def-yue";
-            const rawText = d.yue.trim();
-            const cleanTranslateText = rawText.replace(/<[^>]+>/g, "").trim();
+            const yueHtml = dictHtml(d.yue);
             innerHtml = `
             <div class="def-main-row">
-              <span class="badge-yue" data-text="${cleanTranslateText.replace(/"/g, "&quot;")}" data-orig-html="${rawText.replace(/"/g, "&quot;")}"${d.zh ? ' data-offline-zh="1"' : ""} title="${badgeTitle}" role="button">粵<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"></circle><path d="M1.75 8h12.5"></path><ellipse cx="8" cy="8" rx="2.6" ry="6.25"></ellipse></svg></span>
-              <span class="def-content-text">${rawText}</span>
+              <span class="badge-yue" data-text="${escapeHtml(plainDictText(d.yue))}" data-orig-html="${escapeHtml(yueHtml)}"${d.zh ? ' data-offline-zh="1"' : ""} title="${badgeTitle}" role="button">粵<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"></circle><path d="M1.75 8h12.5"></path><ellipse cx="8" cy="8" rx="2.6" ry="6.25"></ellipse></svg></span>
+              <span class="def-content-text">${yueHtml}</span>
               ${hasExamples ? EXAMPLE_CHEVRON_HTML : ""}
             </div>
-            ${d.eng ? `<div class="def-eng-row${d.zh ? " def-zh-row" : ""}">${d.eng}</div>` : ""}
+            ${d.eng ? `<div class="def-eng-row${d.zh ? " def-zh-row" : ""}">${dictHtml(d.eng)}</div>` : ""}
           `;
           } else if (d.eng) {
+            if (d.zh) className += " def-zh-only";
             innerHtml = `
             <div class="def-main-row">
-              <span class="def-content-text">${d.eng}</span>
+              <span class="def-content-text"${d.zh ? ' lang="zh"' : ""}>${dictHtml(d.eng)}</span>
               ${hasExamples ? EXAMPLE_CHEVRON_HTML : ""}
             </div>
           `;
+          } else {
+            return "";
           }
           return `<div class="${className}" ${hasExamples ? `data-example-index="${index}"` : ""}>${innerHtml}</div>`;
         }).join("");
@@ -5828,8 +5914,8 @@ ${userDesc || "未提供具體描述"}`;
       const hasSubwords = enableSubwordsFlyout && currentSubwordCandidates && currentSubwordCandidates.length > 1;
       let html = `
       <div class="word-section ${hasSubwords ? "has-subwords" : ""}">
-        <span class="word-text"${hasSubwords ? ` title="${pt("hoverSubwords") || "懸停查看相關詞與單字"}"` : ""}>${entry.traditional}</span>
-        ${entry.simplified !== entry.traditional ? `<span class="word-simplified">${entry.simplified}</span>` : ""}
+        <span class="word-text"${hasSubwords ? ` title="${pt("hoverSubwords") || "懸停查看相關詞與單字"}"` : ""}>${escapeHtml(entry.traditional)}</span>
+        ${entry.simplified !== entry.traditional ? `<span class="word-simplified">${escapeHtml(entry.simplified)}</span>` : ""}
       </div>
       ${generatePronunciationHtml(currentEntryObj)}
       ${generateDefinitionHtml(currentEntryObj)}
@@ -5837,30 +5923,30 @@ ${userDesc || "未提供具體描述"}`;
       const refLines = [];
       if (entry.sims && entry.sims.length > 0) {
         const simLinks = entry.sims.map(
-          (w) => `<span class="see-also-link" data-word="${w}">${w}</span>`
+          (w) => `<span class="see-also-link" data-word="${escapeHtml(w)}">${escapeHtml(w)}</span>`
         ).join("、");
         refLines.push(`<div class="ref-line"><span class="see-also-label">${pt("seeAlsoSynonym")}</span>${simLinks}</div>`);
       }
       if (entry.ants && entry.ants.length > 0) {
         const antLinks = entry.ants.map(
-          (w) => `<span class="see-also-link" data-word="${w}">${w}</span>`
+          (w) => `<span class="see-also-link" data-word="${escapeHtml(w)}">${escapeHtml(w)}</span>`
         ).join("、");
         refLines.push(`<div class="ref-line"><span class="see-also-label">${pt("seeAlsoAntonym")}</span>${antLinks}</div>`);
       }
       if (entry.see_also && entry.see_also.length > 0) {
         const seeLinks = entry.see_also.map(
-          (w) => `<span class="see-also-link" data-word="${w}">${w}</span>`
+          (w) => `<span class="see-also-link" data-word="${escapeHtml(w)}">${escapeHtml(w)}</span>`
         ).join("、");
         refLines.push(`<div class="ref-line"><span class="see-also-label">${pt("seeAlsoVariant")}</span>${seeLinks}</div>`);
       }
       if (entry.cantonese && entry.cantonese.length > 0) {
         const yueLinks = entry.cantonese.map(
-          (w) => `<span class="see-also-link" data-word="${w}">${w}</span>`
+          (w) => `<span class="see-also-link" data-word="${escapeHtml(w)}">${escapeHtml(w)}</span>`
         ).join("、");
         refLines.push(`<div class="ref-line"><span class="see-also-label">${pt("seeAlsoCantonese")}</span>${yueLinks}</div>`);
       }
       if (entry.mandarin && entry.mandarin.length > 0) {
-        const manTexts = entry.mandarin.slice(0, 8).join("、");
+        const manTexts = escapeHtml(entry.mandarin.slice(0, 8).join("、"));
         refLines.push(`<div class="ref-line"><span class="see-also-label">${pt("seeAlsoMandarin")}</span>${manTexts}</div>`);
       }
       if (refLines.length > 0) {
@@ -6163,11 +6249,11 @@ ${userDesc || "未提供具體描述"}`;
       const popupExamples = popup.querySelector(".popup-examples");
       let html = `<div class="example-title">${pt("examples") || "例句"}</div>`;
       examples.forEach((eg, i) => {
-        const engPart = eg.eng ? `<div class="example-eng">${eg.eng}</div>` : "";
+        const engPart = eg.eng ? `<div class="example-eng">${escapeHtml(eg.eng)}</div>` : "";
         html += `
         <div class="example-item">
           <div class="example-yue">
-            <span class="example-yue-text">${eg.yue}</span>
+            <span class="example-yue-text">${escapeHtml(eg.yue)}</span>
             <button class="tts-speaker-btn example-tts-btn" data-index="${i}" title="${pt("playExample") || "播放例句"}" aria-label="${pt("playExample") || "播放例句"}">
               <svg class="tts-speaker-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                 <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>

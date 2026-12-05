@@ -28,6 +28,29 @@ var JyutWordbookSenses = (() => {
     sensesFromLegacy: () => sensesFromLegacy,
     shouldExpandExamplesByDefault: () => shouldExpandExamplesByDefault
   });
+
+  // src/shared/dict-text.js
+  var YUE_MARKER = "[粵]";
+  function splitYueMarker(line) {
+    const text = String(line == null ? "" : line);
+    const trimmed = text.trimStart();
+    return trimmed.startsWith(YUE_MARKER) ? { yue: true, text: trimmed.slice(YUE_MARKER.length).trim() } : { yue: false, text };
+  }
+  function normalizeDef(def) {
+    const d = def || {};
+    let yue = typeof d.yue === "string" ? d.yue.trim() : "";
+    let eng = typeof d.eng === "string" ? d.eng.trim() : "";
+    if (!yue && eng) {
+      const split = splitYueMarker(eng);
+      if (split.yue) {
+        yue = split.text;
+        eng = "";
+      }
+    }
+    return { ...d, yue, eng, zh: !!d.zh && !!eng, egs: Array.isArray(d.egs) ? d.egs : [] };
+  }
+
+  // src/shared/wordbook-senses.js
   var MAX_SENSES = 10;
   var CONCISE_MAX_SENSES = 2;
   var CONCISE_MAX_EXAMPLES = 3;
@@ -66,7 +89,7 @@ var JyutWordbookSenses = (() => {
     const first = Array.isArray(entry.entries) ? entry.entries[0] : null;
     let senses;
     if (first && Array.isArray(first.defs) && first.defs.length > 0) {
-      senses = first.defs.map((d) => ({ yue: str(d && d.yue), eng: str(d && d.eng), egs: cleanExamples(d && d.egs) })).filter((s) => s.yue || s.eng);
+      senses = first.defs.map((d) => normalizeDef(d)).map((d) => ({ yue: d.yue, eng: d.eng, ...d.zh ? { zh: true } : {}, egs: cleanExamples(d.egs) })).filter((s) => s.yue || s.eng);
     } else {
       senses = sensesFromLegacy(entry.english, entry.examples);
     }

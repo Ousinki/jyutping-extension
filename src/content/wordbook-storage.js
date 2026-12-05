@@ -3,6 +3,8 @@
  * 使用 chrome.storage.local 存儲用戶收藏的粵語詞彙與資料夾
  */
 
+import { cleanGlossList, csvCell, exportGloss, markdownCell, tsvCell } from '../shared/dict-text.js';
+
 const WORDBOOK_KEY = 'wordbook';
 const WORDBOOK_FOLDERS_KEY = 'wordbook_folders';
 const WORDBOOK_DEFAULT_FOLDER_KEY = 'wordbook_default_folder_id';
@@ -262,6 +264,8 @@ export async function getWordbook() {
  * @returns {Promise<{success: boolean, isNew: boolean, entry: Object}>}
  */
 export async function addWord(wordData) {
+  // 釋義存成純文字：不帶詞典內部的 see-also 標記與 [粵] 記號（它們會流到匯出、同步與 AI 提示）
+  wordData = { ...wordData, english: cleanGlossList(wordData.english) };
   const wordbook = await getWordbook();
   const defaultFolderId = await getDefaultFolderId();
 
@@ -542,9 +546,10 @@ export async function exportWordbook(format) {
 
     case 'csv': {
       const header = '漢字,粵拼,Yale,英文釋義,資料夾,添加日期,來源\n';
-      const rows = wordbook.map(w =>
-        `"${w.character}","${w.jyutping}","${w.yale || ''}","${(w.english || []).join('; ')}","${folderMap.get(w.folderId) || '預設生詞'}","${new Date(w.timestamp).toLocaleDateString()}","${w.sourceUrl || ''}"`
-      ).join('\n');
+      const rows = wordbook.map(w => [
+        w.character, w.jyutping, w.yale || '', exportGloss(w.english),
+        folderMap.get(w.folderId) || '預設生詞', new Date(w.timestamp).toLocaleDateString(), w.sourceUrl || '',
+      ].map(csvCell).join(',')).join('\n');
       return {
         content: '\uFEFF' + header + rows,  // BOM for Excel UTF-8
         mimeType: 'text/csv;charset=utf-8',
@@ -555,7 +560,7 @@ export async function exportWordbook(format) {
     case 'markdown': {
       const mdHeader = '| 漢字 | 粵拼 | 英文 | 資料夾 | 日期 |\n|------|------|------|--------|------|\n';
       const mdRows = wordbook.map(w =>
-        `| ${w.character} | ${w.jyutping} | ${(w.english || []).join('; ')} | ${folderMap.get(w.folderId) || '預設生詞'} | ${new Date(w.timestamp).toLocaleDateString()} |`
+        `| ${[w.character, w.jyutping, exportGloss(w.english), folderMap.get(w.folderId) || '預設生詞', new Date(w.timestamp).toLocaleDateString()].map(markdownCell).join(' | ')} |`
       ).join('\n');
       return {
         content: `# 我的粵語生詞本\n\n共 ${wordbook.length} 詞\n\n${mdHeader}${mdRows}\n`,
@@ -566,7 +571,7 @@ export async function exportWordbook(format) {
 
     case 'txt': {
       const txtRows = wordbook.map(w =>
-        `${w.character}\t${w.jyutping}\t${(w.english || []).join('; ')}\t${folderMap.get(w.folderId) || '預設生詞'}`
+        [w.character, w.jyutping, exportGloss(w.english), folderMap.get(w.folderId) || '預設生詞'].map(tsvCell).join('\t')
       ).join('\n');
       return {
         content: txtRows,
