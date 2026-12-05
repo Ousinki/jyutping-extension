@@ -120,25 +120,27 @@ Reproduced from <https://words.hk/base/about/> (not this extension's own acknowl
 
 ## 2. `dictionary.json` Is a Compilation of Separately Licensed Parts (`dictionary.json` 是多個來源的彙編)
 
-`dictionary.json` places material from several sources side by side under each headword. It is a **compilation**: each part keeps the licence of its source, and no part is relicensed by being stored in the same file. In particular, Words.hk material is **not** offered under CC BY-SA, and CC-Canto / CC-CEDICT material is **not** placed under the Non-Commercial Open Data License.
+`dictionary.json` places material from several sources side by side under each headword. It is a **compilation**: each part keeps the licence of its source, and no part is relicensed by being stored in the same file. In particular, Words.hk material is **not** offered under CC BY-SA, and CC-Canto / CC-CEDICT / Kaifangcidian material is **not** placed under the Non-Commercial Open Data License.
 
 | Part of a record | Source | Licence |
 |---|---|---|
 | `entries[]` items whose `id` is greater than 0: `pos`, `pronunciations`, and each `defs[]` item's `yue`, `eng` and `egs` (Cantonese and English definitions and examples) | Words.hk | Non-Commercial Open Data License 1.0 (Section 1 above) |
-| **Any** text that begins with `[粵]` (in top-level `english` or in a `defs[].eng`), and the top-level `examples`, `sims`, `ants`, `see_also`, **whatever the entry `id`** | Words.hk | Non-Commercial Open Data License 1.0 |
-| `entries[]` items whose `id` is 0 and English glosses without the `[粵]` prefix (general Chinese–English glosses); `pinyin` | CC-Canto and CC-CEDICT | CC BY-SA 3.0 (CC-Canto), CC BY-SA 4.0 (CC-CEDICT) |
+| **Any** text that begins with `[粵]` (in top-level `english`), every `defs[].yue` (Cantonese definition) and `defs[].egs`, and the top-level `examples`, `sims`, `ants`, `see_also`, **whatever the entry `id`** | Words.hk | Non-Commercial Open Data License 1.0 |
+| `entries[]` items whose `id` is 0 and English glosses without the `[粵]` prefix (general Chinese–English glosses); `pinyin`. Records marked `"source": "kaifangcidian"` are excepted (next row) | CC-Canto and CC-CEDICT | CC BY-SA 3.0 (CC-Canto), CC BY-SA 4.0 (CC-CEDICT) |
+| Records marked `"source": "kaifangcidian"` (3,874 headwords, plus their Simplified-key copies): the headword, `jyutping`, and the Mandarin gloss held in top-level `english` and in `defs[].eng` (those `defs[]` items carry `"zh": true`) | Kaifangcidian (開放粵語詞典) | CC BY 3.0 — © 2013 kaifangcidian.com (see Section 5) |
 | `jyutping` / `yale` of records without a Words.hk entry | CC-Canto readings; blanks filled with PyCantonese (see Section 5) | CC BY-SA 3.0; PyCantonese data as noted in Section 5 |
-| Records marked `"source": "custom"` (two at present, from `data/custom_entries.json`) | Written by JYUT.HK | Not Words.hk, CC-Canto or CC-CEDICT material |
+| Records marked `"source": "custom"` (two at present, from `data/custom_entries.json`) | Written by JYUT.HK | Not Words.hk, CC-Canto, CC-CEDICT or Kaifangcidian material |
 
-The `id > 0` rule alone is not enough to find all Words.hk material. About 1,100 records have only an `id` 0 entry yet also carry a Words.hk Cantonese definition (marked `[粵]`) or Words.hk examples next to the CC-Canto / CC-CEDICT gloss. In those records the `[粵]` text and the examples are Words.hk's and stay under its licence; the unprefixed gloss stays under CC BY-SA.
+The `id > 0` rule alone is not enough to find all Words.hk material. About 1,100 records have only an `id` 0 entry yet also carry a Words.hk Cantonese definition (in `defs[].yue`, and marked `[粵]` in top-level `english`) or Words.hk examples next to the CC-Canto / CC-CEDICT gloss. In those records the Cantonese definition and the examples are Words.hk's and stay under its licence; the unprefixed gloss stays under CC BY-SA.
 
 `traditional` / `simplified` are the headword itself. A positive `id` is the Words.hk entry number and is what `dictionary-zh.json` is keyed on.
 
-`dictionary.json` 把多個來源的資料並排放在每個詞頭之下，屬於**彙編**：每一部分沿用其來源的授權，不會因為放在同一個檔案而改變授權。Words.hk 的資料**不**以 CC BY-SA 提供；CC-Canto／CC-CEDICT 的資料亦**不**受《非商業開放資料授權協議》約束。
+`dictionary.json` 把多個來源的資料並排放在每個詞頭之下，屬於**彙編**：每一部分沿用其來源的授權，不會因為放在同一個檔案而改變授權。Words.hk 的資料**不**以 CC BY-SA 提供；CC-Canto／CC-CEDICT／開放粵語詞典的資料亦**不**受《非商業開放資料授權協議》約束。
 
-- **Words.hk（《非商業開放資料授權協議 1.0》）**：`entries[]` 中 `id` 大於 0 的條目（詞性、讀音、粵語及英文釋義與例句）；另外，**不論條目的 `id` 是多少**，凡以 `[粵]` 開頭的文字，以及頂層的 `examples`、`sims`、`ants`、`see_also`，都是 Words.hk 的資料。約有 1,100 個詞頭只有 `id` 為 0 的條目，但同時帶有 Words.hk 的粵語釋義（`[粵]`）或例句。
-- **CC-Canto（CC BY-SA 3.0）與 CC-CEDICT（CC BY-SA 4.0）**：`id` 為 0 的條目、沒有 `[粵]` 前綴的英文釋義，以及 `pinyin`。
-- **JYUT.HK 自行撰寫**：標有 `"source": "custom"` 的條目（目前兩條），不屬於 Words.hk、CC-Canto 或 CC-CEDICT 的資料。
+- **Words.hk（《非商業開放資料授權協議 1.0》）**：`entries[]` 中 `id` 大於 0 的條目（詞性、讀音、粵語及英文釋義與例句）；另外，**不論條目的 `id` 是多少**，凡以 `[粵]` 開頭的文字、`defs[].yue`（粵語釋義）與 `defs[].egs`，以及頂層的 `examples`、`sims`、`ants`、`see_also`，都是 Words.hk 的資料。約有 1,100 個詞頭只有 `id` 為 0 的條目，但同時帶有 Words.hk 的粵語釋義（在 `defs[].yue`；頂層 `english` 內以 `[粵]` 標示）或例句。
+- **CC-Canto（CC BY-SA 3.0）與 CC-CEDICT（CC BY-SA 4.0）**：`id` 為 0 的條目、沒有 `[粵]` 前綴的英文釋義，以及 `pinyin`（標有 `"source": "kaifangcidian"` 的條目除外）。
+- **開放粵語詞典 Kaifangcidian（CC BY 3.0，© 2013 kaifangcidian.com）**：標有 `"source": "kaifangcidian"` 的條目（3,874 個詞頭，另加簡體詞頭的副本）：詞頭、`jyutping`，以及放在 `english` 與 `defs[].eng` 的普通話釋義（該義項帶有 `"zh": true`）。
+- **JYUT.HK 自行撰寫**：標有 `"source": "custom"` 的條目（目前兩條），不屬於 Words.hk、CC-Canto、CC-CEDICT 或開放粵語詞典的資料。
 
 ---
 
@@ -174,5 +176,6 @@ Longer text (words and sentences) is not recorded audio: the extension reads it 
 
 - **CC-Canto** (<https://cc-canto.org/>): Licensed under [Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0)](https://creativecommons.org/licenses/by-sa/3.0/). Attribution and ShareAlike apply to reused or adapted CC-Canto data.
 - **CC-CEDICT** (<https://cc-cedict.org/>): Licensed under [Creative Commons Attribution-ShareAlike 4.0 (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/). Attribution and ShareAlike apply to reused or adapted CC-CEDICT data.
+- **Kaifangcidian 開放粵語詞典** (<http://www.kaifangcidian.com/>): © 2013 kaifangcidian.com, licensed under [Creative Commons Attribution 3.0 (CC BY 3.0)](https://creativecommons.org/licenses/by/3.0/). Changes made by JYUT.HK: only headwords that no other source in `dictionary.json` already covers were taken (3,880 at first, one to four characters long; 3,874 remain, because Words.hk has since added six of those headwords and its entries replaced them); the Jyutping was respelled to the standard LSHK form used elsewhere in this file; Yale romanisation was derived from it; each Mandarin gloss was split into separate words; and a Simplified-Chinese copy of the headword key was added. These records are marked `"source": "kaifangcidian"`. Their glosses are in Mandarin, not English.
 - **PyCantonese** (<https://pycantonese.org/>): the library is under the MIT License. `scripts/fill_jyutping.py` uses its `characters_to_jyutping` function to fill in Jyutping for records that had none. According to PyCantonese's documentation, that conversion is built on the **Hong Kong Cantonese Corpus (HKCanCor)** (CC BY 4.0) and **rime-cantonese** (<https://github.com/rime/rime-cantonese>, CC BY 4.0); readings filled this way are attributed to those two sources.
 - **Character Conversion Table (`zh-hant-to-hans.json`)**: Generated from the character tables of `opencc-js` (MIT License), which are derived from OpenCC (Apache License 2.0).

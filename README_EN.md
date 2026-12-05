@@ -99,6 +99,7 @@ This extension integrates and attributes vocabulary from the following open-sour
 - [Words.hk (粵典)](https://words.hk/) — Open Cantonese Dictionary by Hong Kong Lexicography Limited
 - [CC-Canto](https://cantonese.org/) — Open Cantonese-English Dictionary
 - [CC-CEDICT](https://cc-cedict.org/) — Open Chinese-English Dictionary
+- [Kaifangcidian 開放粵語詞典](http://www.kaifangcidian.com/) — Cantonese-Mandarin Dictionary
 - [PyCantonese](https://pycantonese.org/) — Cantonese Linguistics and Jyutping Corpus
 
 
@@ -108,10 +109,11 @@ This extension integrates and attributes vocabulary from the following open-sour
 - **Dictionary & Translation Data** (full copyright notice, disclaimer, and licensor Credits List in [DATA_LICENSE.md](DATA_LICENSE.md)):
   - **Words.hk (粵典)** data is licensed under the [Words.hk Non-Commercial Open Data License 1.0](https://words.hk/base/hoifong/);
   - **Mandarin Definitions & Example Translations** (`data/zho_trans.jsonl.gz`, `dictionary-zh.json`): translations of Words.hk entries, selected, cleaned and aligned to Words.hk entry IDs by **JYUT.HK**. They are derivative works of those entries and are subject to the Words.hk Non-Commercial Open Data License 1.0 above, exactly as the entries are (non-commercial use only, with its copyright notice, disclaimer, Credits List and a prominent link to <https://words.hk/>). They are **not licensed under GPL-3.0 or MIT**. JYUT.HK grants no licence to Words.hk's content and adds no restriction to it; for JYUT.HK's own selection, alignment and translation contribution (to the extent it is copyrightable), the only condition is credit to **JYUT.HK (<https://jyut.hk>)**;
-  - **`dictionary.json` is a compilation**: Words.hk and CC-Canto / CC-CEDICT material sit side by side under each headword, and each part keeps its own source licence (see Section 2 of [DATA_LICENSE.md](DATA_LICENSE.md) for which fields come from which source);
+  - **`dictionary.json` is a compilation**: Words.hk, CC-Canto / CC-CEDICT and Kaifangcidian material sit side by side under each headword, and each part keeps its own source licence (see Section 2 of [DATA_LICENSE.md](DATA_LICENSE.md) for which fields come from which source);
   - **Single-syllable recordings** (`audio/jyutping_female/`): from the syllable audio set of the upstream `wordshk` app. They are Words.hk material, distributed under the same Non-Commercial Open Data License 1.0, and are not covered by GPL-3.0;
   - **CC-Canto** data is licensed under [Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0)](https://creativecommons.org/licenses/by-sa/3.0/);
-  - **CC-CEDICT** data is licensed under [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/).
+  - **CC-CEDICT** data is licensed under [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/);
+  - **Kaifangcidian (開放粵語詞典)**: 3,874 entries (Cantonese headword, Jyutping and a Mandarin gloss), © 2013 kaifangcidian.com, licensed under [Creative Commons Attribution 3.0 (CC BY 3.0)](https://creativecommons.org/licenses/by/3.0/), selected and respelled by JYUT.HK (see Section 5 of [DATA_LICENSE.md](DATA_LICENSE.md)).
 
 
 ## Privacy Policy

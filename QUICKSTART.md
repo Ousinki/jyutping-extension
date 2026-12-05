@@ -88,7 +88,7 @@ node parse-cccanto.js
 ## 授權
 
 - 代碼：MIT License
-- 詞典數據：CC BY-SA 3.0 (CC-Canto, CC-CEDICT)
+- 詞典數據：CC BY-SA 3.0 (CC-Canto, CC-CEDICT)；CC BY 3.0（開放粵語詞典，© 2013 kaifangcidian.com）
 
 ---
 

@@ -95,6 +95,7 @@
 - [Words.hk (粵典)](https://words.hk/) — 香港辭書有限公司開放粵語詞典
 - [CC-Canto](https://cantonese.org/) — 開放粵語-英語詞典
 - [CC-CEDICT](https://cc-cedict.org/) — 開放漢語-英語詞典
+- [開放粵語詞典 Kaifangcidian](http://www.kaifangcidian.com/) — 粵語-普通話對照詞典
 - [PyCantonese](https://pycantonese.org/) — 粵語語言學與粵拼數據庫
 
 ## 授權協議 (License & Credits)
@@ -103,10 +104,11 @@
 - **詞典與譯文數據授權**（完整英文版權告示、免責聲明與授權人鳴謝名單見 [DATA_LICENSE.md](DATA_LICENSE.md)）：
   - **Words.hk (粵典)** 詞典資料依 [Words.hk《非商業開放資料授權協議 1.0》(Non-Commercial Open Data License 1.0)](https://words.hk/base/hoifong/) 授權使用；
   - **普通話釋義與例句譯文**（`data/zho_trans.jsonl.gz`、`dictionary-zh.json`）：Words.hk 詞條的譯文，由 **JYUT.HK** 選取、清洗與對齊整理。它們是原詞條的衍生作品，與原詞條一樣受上述 Words.hk 授權協議約束（只供非商業使用，須附其版權告示、免責聲明、特別鳴謝名單及 <https://words.hk/> 連結），**不適用 GPL-3.0 或 MIT 協議**。JYUT.HK 不就 Words.hk 的內容授予任何授權，也不對它附加限制；只就 JYUT.HK 自己的整理與翻譯貢獻（在受版權保護的範圍內）要求標明出處：**JYUT.HK（https://jyut.hk）**；
-  - **`dictionary.json` 是彙編**：同一個詞頭下並列 Words.hk 與 CC-Canto／CC-CEDICT 的資料，各部分沿用各自來源的授權（哪些欄位來自哪個來源，見 [DATA_LICENSE.md](DATA_LICENSE.md) 第 2 節）；
+  - **`dictionary.json` 是彙編**：同一個詞頭下並列 Words.hk、CC-Canto／CC-CEDICT 與開放粵語詞典的資料，各部分沿用各自來源的授權（哪些欄位來自哪個來源，見 [DATA_LICENSE.md](DATA_LICENSE.md) 第 2 節）；
   - **粵語單音節錄音**（`audio/jyutping_female/`）：來自上游 `wordshk` App 的音節錄音，屬 Words.hk 的資料，按同一份《非商業開放資料授權協議 1.0》分發，不適用 GPL-3.0；
   - **CC-Canto** 詞庫依 [Creative Commons Attribution-ShareAlike 3.0 (CC BY-SA 3.0)](https://creativecommons.org/licenses/by-sa/3.0/) 授權；
-  - **CC-CEDICT** 詞庫依 [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/) 授權。
+  - **CC-CEDICT** 詞庫依 [Creative Commons Attribution-ShareAlike 4.0 International (CC BY-SA 4.0)](https://creativecommons.org/licenses/by-sa/4.0/) 授權；
+  - **開放粵語詞典 (Kaifangcidian)** 的 3,874 個詞條（粵語詞頭、粵拼與普通話釋義）：© 2013 kaifangcidian.com，依 [Creative Commons Attribution 3.0 (CC BY 3.0)](https://creativecommons.org/licenses/by/3.0/) 授權，經 JYUT.HK 篩選與改寫拼音（詳見 [DATA_LICENSE.md](DATA_LICENSE.md) 第 5 節）。
 
 ## 隱私政策 (Privacy Policy)
 

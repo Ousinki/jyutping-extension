@@ -79,6 +79,23 @@ describe('DATA_LICENSE.md', () => {
     assert.match(doc, /CC BY-SA 3\.0 \(CC-Canto\), CC BY-SA 4\.0 \(CC-CEDICT\)/);
   });
 
+  test('《開放粵語詞典》：CC BY 3.0 的署名、連結與改動說明；設定頁、README 與商店說明都有列出', () => {
+    assert.ok(doc.includes('© 2013 kaifangcidian.com'));
+    assert.ok(doc.includes('http://www.kaifangcidian.com/'));
+    assert.ok(doc.includes('https://creativecommons.org/licenses/by/3.0/'));
+    assert.match(doc, /Records marked `"source": "kaifangcidian"`/);
+    assert.match(doc, /Changes made by JYUT\.HK:/);
+    assert.match(doc, /every `defs\[\]\.yue` \(Cantonese definition\)/, '粵語釋義欄不論 id 都屬 Words.hk');
+    const options = read('options.html');
+    assert.match(options, /<a href="http:\/\/www\.kaifangcidian\.com\/" target="_blank">Kaifangcidian<\/a>/);
+    assert.match(options, /licenses\/by\/3\.0\/" target="_blank">© 2013 kaifangcidian\.com \(CC BY 3\.0\)<\/a>/);
+    for (const path of ['README.md', 'README_EN.md', 'docs/store_description.txt', 'docs/store_description_zh_CN.txt', 'docs/store_description_en.txt', 'docs/store_description_ja.txt']) {
+      const text = read(path);
+      assert.match(text, /CC BY 3\.0/, path);
+      assert.match(text, /kaifangcidian\.com/, path);
+    }
+  });
+
   test('普通話譯文：受 Words.hk 授權約束；JYUT.HK 的署名條件只適用於自己的貢獻', () => {
     assert.match(doc, /JYUT\.HK grants no licence to Words\.hk's work and adds no restriction to it/);
     assert.match(doc, /To the extent that JYUT\.HK's selection, cleaning, alignment and translation work is itself protected by copyright/);
