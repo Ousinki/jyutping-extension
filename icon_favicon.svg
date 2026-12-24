@@ -10,13 +10,8 @@
       <use href="#hk-petal" transform="rotate(216 450 300)"/>
       <use href="#hk-petal" transform="rotate(288 450 300)"/>
     </g>
-    <style>
-      .outline { fill: none; stroke: #D83131; stroke-width: 14; stroke-linejoin: round; }
-      .brand { font-family: 'Times New Roman', 'Songti TC', serif; font-size: 110px; fill: #382424; letter-spacing: 4px; font-weight: normal;}
-    </style>
   </defs>
-  <g transform="translate(240, 230) scale(1.05) translate(-450, -300)">
-    <use href="#hk-flower" class="outline" />
+  <g transform="translate(256, 256) scale(1.32) translate(-450, -300)">
+    <use href="#hk-flower" fill="#E0182C" stroke="#FFFFFF" stroke-width="14" stroke-linejoin="round" stroke-linecap="round" />
   </g>
-  <text x="470" y="440" class="brand" text-anchor="end">粵拼</text>
 </svg>

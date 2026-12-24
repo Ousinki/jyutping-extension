@@ -98,6 +98,7 @@ zip -r "$OUTPUT" \
     icon.svg \
     icon_favicon.svg \
     icon16.png \
+    icon32.png \
     icon48.png \
     icon128.png \
     icon_action_16.png \

@@ -1,60 +1,49 @@
-Cantonese Popup Dictionary — The best tool for learning Cantonese!
+Jyutping Hover Dictionary: point at any Chinese word to see how it is said and what it means in Cantonese.
 
-Hover over any Chinese character to instantly see its Cantonese pronunciation (Jyutping & Yale romanization) and English definitions. A must-have browser extension for Cantonese learners, linguists, and native speakers.
+Move the mouse over Chinese text on any web page and a popup shows the Jyutping (or Yale) romanization, definitions and audio. The dictionary is stored on your computer, so lookups work offline and the pages you read are never sent to a server.
 
-Key Features:
+Look up
 
-- Instant Cantonese Lookup: Hover over any Chinese text to see Cantonese pronunciation
-- Dual Romanization: Supports both Jyutping and Yale systems
-- English Definitions: Detailed English translations and explanations
-- Click to expand: View more example sentences and detailed definitions
-- 8 Popup Themes: Classic, Hong Kong Red, Deep Night, Ink Wash, Ocean, Warm Sun, Mint, Frosted Glass
+- Hover lookup: Jyutping or Yale, Cantonese and English definitions, example sentences, synonyms and antonyms
+- Mandarin definitions in Simplified or Traditional characters
+- Compact mode: show only the romanization, then expand to the full entry with one click
+- Bookcloth popup: seven cloth editions (the six from the JHK app, plus pale Linen) on light or dark paper, with optional daily rotation
 
-Text-to-Speech (v1.1):
+Read whole pages
 
-- Multiple TTS Options: Supports native browser speech synthesis, high-fidelity online voice services, and local voice generation models
-- Natural & Premium Voices: Integrates with premium speech synthesis services offering natural-sounding Cantonese voices
-- Zero Configuration: Works out-of-the-box with pre-configured speech servers, plus options to connect custom voice servers
-- Adjustable speed: 0.5x – 1.5x
+- Full-page Jyutping: press Ctrl+Shift+X (⌘⇧X on Mac) to add Jyutping above every character on the page
+- Paragraph translation: hover a paragraph and press Shift; the translation appears below the original, from Cantonese to Mandarin or English, or the other way round
+- Double-click translation into Mandarin and English, with no setup
+- AI explanation in context (optional, off by default): long-press a word and the AI service you configured explains it using the surrounding text
 
-Translation (v1.2):
+Listen
 
-- Built-in Translation: Double-click selected text for instant Mandarin & English translation (fully integrated, no setup required)
-- ✨ AI Contextual Translation: Long-press highlighted text for ~0.5s — AI explains the meaning based on the surrounding context
-- Customizable AI Providers: Compatible with custom large language model endpoints using industry-standard API formats and local/cloud-hosted offline models
+- Click to hear a word or sentence, with adjustable speed
+- Several voices: a built-in Cantonese voice that needs no setup, plus browser voices, Azure, or your own speech server
 
-Multilingual Interface (v1.3):
+Learn
 
-- Switch between Traditional Chinese and English UI
-- Full localization across settings, popups, and translation panels
+- Wordbook: save from the popup or press S; folders, notes and search; export as JSON, CSV, Markdown or TXT
+- Spelling practice: Jyutping spelling and listening drills built from your saved words
+- Cloud sync (optional): sign in with an email code or Google, and your wordbook syncs with the JHK Cantonese Dictionary app on iPhone and with your other signed-in browsers
 
-UX Enhancements (v1.4):
+Interface languages: Traditional Chinese, Simplified Chinese, English, Japanese, Korean
 
-- ✨ Interactive Settings Page: High-fidelity CSS animations demonstrate how to use double-click translation, AI long-press, and click-to-speak
-- 🛡️ Style Isolation: Fixed font interference from host pages; popups now stay perfectly anchored during scrolling
+Privacy
 
-Compact Mode & Context Menu (v1.5):
+- Everything works without signing in: lookup, translation, speech and the wordbook, which then stays on your device
+- An account is optional. When you sign in, your wordbook and some translation settings sync to your JYUT.HK account
+- The API key for your own AI service is stored only in the browser where you entered it. It is never uploaded or synced
+- Translation, speech and AI explanations send the text you selected to the relevant service, and only when you trigger them
+- The extension uses Google Analytics to count feature usage anonymously (no URLs, no selected text)
+- No data is sold and there are no ads. The full privacy policy is linked from this store listing
 
-- ✨ New Compact Mode: Toggle the popup to display only phonetics (with superscript tone numbers) and expand to full details with a single click
-- 🔊 Better Audio & Interaction: Added instant pronunciation play options and eliminated lag
-- 🎨 UI Customization: Expanded highlight styles to 7 beautiful themes and optimized options layout
-- 🌐 AI Localization: Choose target languages (Traditional/Simplified Chinese, English, or Japanese) for tailored AI explanations
-- 🖱️ Context Menu: Right-click anywhere to quickly enable/disable the dictionary or switch display modes
+Dictionary data and licences
 
-Dictionary Sources:
-
-- words.hk Cantonese Open Dictionary
-- CC-Canto Cantonese Dictionary
-- CC-CEDICT Chinese-English Dictionary
-- Over 230,000 entries
-
-How to Use:
-
-- Hover over Chinese text to see Cantonese pronunciation
-- Click a highlighted word to hear it spoken
-- Double-click a selection to trigger instant translation
-- Long-press a highlighted word for 0.5s to trigger AI contextual translation
-
-Privacy: This extension does not collect any user data. AI translation uses the user's own API configuration — data is sent directly to the AI provider of their choice.
-
-License: CC BY-SA 3.0
+- Over 280,000 headwords
+- words.hk: Non-Commercial Open Data License 1.0 (https://words.hk/base/hoifong/)
+- CC-Canto: CC BY-SA 3.0
+- CC-CEDICT: CC BY-SA 4.0
+- Kaifangcidian: CC BY 3.0 (© 2013 kaifangcidian.com)
+- Extension source code: GPL-3.0
+- Full licence terms and credits for each source are under "Dictionary & translation data licences" in the footer of the settings page
