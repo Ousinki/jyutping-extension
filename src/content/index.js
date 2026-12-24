@@ -14,7 +14,7 @@ import { createPopupHideLifecycle } from './popup-hide-lifecycle.js';
 import { resolvePopupRenderMode } from './popup-render-mode.js';
 import { applyQaWidth, setExamplesExpanded, shouldOpenQaOnDblclick } from './popup-qa-layout.js';
 import { computeAnchoredPlacement } from './popup-placement.js';
-import { decideHoverDismiss, decideShrinkHold, isGhostLeave, pointInRect } from './hover-intent.js';
+import { decideHoverDismiss, decideShrinkHold, isGhostLeave, isMovingToPopupCorridor, pointInRect } from './hover-intent.js';
 import { healHoverGuards, resetHoverGuards, isStaleFrame } from './hover-guards.js';
 import { resolveEdition, resolveSurface, buildThemeVars, normalizeThemeSettings, clothAssetPath, paperAssetPath, paperPalette } from '../../bookcloth-editions.js';
 import { cleanGloss, dictHtml, escapeHtml, exportGloss, isDefinitionless, noDefinitionText, normalizeDef, plainDictText, splitYueMarker } from '../shared/dict-text.js';
@@ -3932,7 +3932,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     
     // 優先且絕對地忽略彈窗內部的任何滑鼠移動，防止因為 DOM 刷新或 isMouseOverPopup 狀態延遲而導致彈窗異常消失
     const targetNode = e.target;
-    if (targetNode && targetNode.closest && (targetNode.closest('#cantonese-popup-dict') || targetNode.closest('#cantonese-translate-popup'))) {
+    if (targetNode && (targetNode.id === 'jyutping-shadow-host' || (targetNode.closest && (targetNode.closest('#cantonese-popup-dict') || targetNode.closest('#cantonese-translate-popup'))))) {
       return;
     }
     
@@ -3990,7 +3990,19 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       if (translatePopup) translatePopup.style.pointerEvents = originalTranslatePointerEvents;
     }
 
-    if (!e.isTriggerKey && targetElement && (targetElement.closest('#cantonese-popup-dict') || targetElement.closest('#cantonese-translate-popup'))) {
+    if (!e.isTriggerKey && targetElement && (targetElement.id === 'jyutping-shadow-host' || targetElement.closest('#cantonese-popup-dict') || targetElement.closest('#cantonese-translate-popup'))) {
+      return;
+    }
+
+    // 游標正從當前詞跨過箭頭縫隙移向彈窗（走廊保護）：暫停掃描縫隙下露出的相鄰行文字，
+    // 防止彈窗在上方／下方時誤命中上一行或下一行漢字導致當前彈窗被替換或翻邊消失
+    if (!e.isTriggerKey && isElementShown(popup) && isMovingToPopupCorridor({
+      pointer: { x: clientX, y: clientY },
+      prevPointer: getPointerApex(),
+      anchorRect: getCurrentAnchorRect(),
+      popupRect: popup.getBoundingClientRect(),
+    })) {
+      cancelScheduledHide();
       return;
     }
     

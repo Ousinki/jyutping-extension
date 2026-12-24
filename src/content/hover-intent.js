@@ -128,6 +128,17 @@ export function decideHoverDismiss({ pointer, prevPointer = null, anchorRect, po
 }
 
 /**
+ * 彈窗可見時，游標是否正位於彈窗內或「詞語 → 彈窗」走廊內（且沒有往回退）。
+ * 此時應暫停掃描縫隙底下露出的相鄰行文字，避免游標跨過 10px 間距移入彈窗時，
+ * 誤觸上一行／下一行漢字而把當前彈窗頂掉或翻邊收起。
+ */
+export function isMovingToPopupCorridor({ pointer, prevPointer = null, anchorRect, popupRect, options = {} }) {
+  if (!pointer || !popupRect) return false;
+  const d = decideHoverDismiss({ pointer, prevPointer, anchorRect, popupRect, options });
+  return d.reason === 'on-popup' || d.reason === 'in-corridor';
+}
+
+/**
  * 彈窗 mouseleave 是否為「幽靈事件」：DOM 重繪 / 尺寸變化時瀏覽器可能派發 mouseleave，
  * 但游標其實仍在彈窗範圍內。以實際座標判斷，取代過去「顯示後 400ms 內一律忽略」的時間窗。
  */

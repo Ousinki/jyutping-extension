@@ -1028,6 +1028,11 @@
     }
     return { action: "hide", delay: 0, reason: "away" };
   }
+  function isMovingToPopupCorridor({ pointer, prevPointer = null, anchorRect, popupRect, options = {} }) {
+    if (!pointer || !popupRect) return false;
+    const d = decideHoverDismiss({ pointer, prevPointer, anchorRect, popupRect, options });
+    return d.reason === "on-popup" || d.reason === "in-corridor";
+  }
   function isGhostLeave(pointer, popupRect, tol = 1) {
     return pointInRect(pointer, popupRect, tol);
   }
@@ -4865,7 +4870,7 @@ ${userDesc || "未提供具體描述"}`;
     function handleMouseOver(e) {
       if (!isEnabled) return;
       const targetNode = e.target;
-      if (targetNode && targetNode.closest && (targetNode.closest("#cantonese-popup-dict") || targetNode.closest("#cantonese-translate-popup"))) {
+      if (targetNode && (targetNode.id === "jyutping-shadow-host" || targetNode.closest && (targetNode.closest("#cantonese-popup-dict") || targetNode.closest("#cantonese-translate-popup")))) {
         return;
       }
       if (!e.isTriggerKey && popup && popup.querySelector(".popup-qa-container")) return;
@@ -4902,7 +4907,16 @@ ${userDesc || "未提供具體描述"}`;
         if (popup) popup.style.pointerEvents = originalPointerEvents;
         if (translatePopup) translatePopup.style.pointerEvents = originalTranslatePointerEvents;
       }
-      if (!e.isTriggerKey && targetElement && (targetElement.closest("#cantonese-popup-dict") || targetElement.closest("#cantonese-translate-popup"))) {
+      if (!e.isTriggerKey && targetElement && (targetElement.id === "jyutping-shadow-host" || targetElement.closest("#cantonese-popup-dict") || targetElement.closest("#cantonese-translate-popup"))) {
+        return;
+      }
+      if (!e.isTriggerKey && isElementShown(popup) && isMovingToPopupCorridor({
+        pointer: { x: clientX, y: clientY },
+        prevPointer: getPointerApex(),
+        anchorRect: getCurrentAnchorRect(),
+        popupRect: popup.getBoundingClientRect()
+      })) {
+        cancelScheduledHide();
         return;
       }
       const rubyElement = targetElement && targetElement.closest(".jyutping-ruby-injected");

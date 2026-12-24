@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test, describe, mock } from 'node:test';
 import { readFileSync } from 'node:fs';
 import {
-  decideHoverDismiss, pointInTriangle, facingEdge, isGhostLeave, inCorridor, HOVER_INTENT_DEFAULTS,
+  decideHoverDismiss, pointInTriangle, facingEdge, isGhostLeave, inCorridor, isMovingToPopupCorridor, HOVER_INTENT_DEFAULTS,
   decideShrinkHold, distanceToRect,
 } from '../src/content/hover-intent.js';
 import { createPopupHideLifecycle } from '../src/content/popup-hide-lifecycle.js';
@@ -373,6 +373,62 @@ describe('詞性分頁切換接線', () => {
     const i = src.indexOf('  function hidePopup(keepHighlight = false) {');
     const body = src.slice(i, i + 2500);
     assert.match(body, /releasePopupHeightHold\(\);\s*popupShrinkHold = null;/);
+  });
+});
+
+describe('穿越走廊時不掃描縫隙下露出的相鄰行文字', () => {
+  test('isMovingToPopupCorridor：向上/向下移入走廊或在彈窗上時攔截掃描；在詞上、往回退、橫向移走、彈窗隱藏時放行', () => {
+    // 彈窗在上方：從詞語往上跨過 10px 縫隙（縫隙裡露出上一行文字下半截）→ 攔截掃描
+    assert.equal(
+      isMovingToPopupCorridor({ pointer: { x: 420, y: 295 }, prevPointer: { x: 420, y: 306 }, anchorRect: WORD, popupRect: ABOVE }),
+      true,
+    );
+    // 彈窗在下方：從詞語往下跨過 10px 縫隙 → 攔截掃描
+    assert.equal(
+      isMovingToPopupCorridor({ pointer: { x: 420, y: 327 }, prevPointer: { x: 420, y: 315 }, anchorRect: WORD, popupRect: BELOW }),
+      true,
+    );
+    // 游標已經落在彈窗內（mouseenter 尚未觸發的瞬間）→ 攔截掃描
+    assert.equal(
+      isMovingToPopupCorridor({ pointer: { x: 420, y: 200 }, prevPointer: { x: 420, y: 295 }, anchorRect: WORD, popupRect: ABOVE }),
+      true,
+    );
+    // 游標仍在詞語上 → 不攔截（允許詞內與同行正常查詞）
+    assert.equal(
+      isMovingToPopupCorridor({ pointer: { x: 420, y: 310 }, prevPointer: { x: 418, y: 310 }, anchorRect: WORD, popupRect: ABOVE }),
+      false,
+    );
+    // 走廊內往回退（遠離彈窗）→ 不攔截
+    assert.equal(
+      isMovingToPopupCorridor({ pointer: { x: 420, y: 298 }, prevPointer: { x: 420, y: 292 }, anchorRect: WORD, popupRect: ABOVE }),
+      false,
+    );
+    // 橫向移向同行下一個詞 / 往下移向遠離彈窗的行 → 不攔截
+    assert.equal(
+      isMovingToPopupCorridor({ pointer: { x: 470, y: 310 }, prevPointer: { x: 430, y: 310 }, anchorRect: WORD, popupRect: ABOVE }),
+      false,
+    );
+    assert.equal(
+      isMovingToPopupCorridor({ pointer: { x: 420, y: 330 }, prevPointer: { x: 420, y: 318 }, anchorRect: WORD, popupRect: ABOVE }),
+      false,
+    );
+    // 彈窗不可見 → 不攔截
+    assert.equal(
+      isMovingToPopupCorridor({ pointer: { x: 420, y: 295 }, prevPointer: { x: 420, y: 306 }, anchorRect: WORD, popupRect: null }),
+      false,
+    );
+  });
+
+  test('content 腳本：handleMouseOver 在掃描頁面文字前先做走廊保護，並識別 closed Shadow DOM 宿主', () => {
+    const src = readFileSync(new URL('../src/content/index.js', import.meta.url), 'utf8');
+    const fnStart = src.indexOf('  function handleMouseOver(e) {');
+    const fnBody = src.slice(fnStart, src.indexOf('  // 查詞函數', fnStart));
+    const corridorGuardIdx = fnBody.indexOf('isMovingToPopupCorridor(');
+    const caretScanIdx = fnBody.indexOf('getCaretRangeFromPointInShadow(');
+    assert.ok(corridorGuardIdx > 0, 'handleMouseOver 應呼叫 isMovingToPopupCorridor');
+    assert.ok(corridorGuardIdx < caretScanIdx, '走廊保護必須在頁面文字掃描之前執行');
+    assert.match(fnBody, /targetNode\.id === 'jyutping-shadow-host'/);
+    assert.match(fnBody, /targetElement\.id === 'jyutping-shadow-host'/);
   });
 });
 
