@@ -4,34 +4,159 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>粵語懸浮詞典 - 隱私政策 / Privacy Policy</title>
+  <script src="theme-init.js"></script>
+  <link rel="icon" type="image/svg+xml" href="icon_favicon.svg">
   <style>
-    body {
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      max-width: 800px;
-      margin: 50px auto;
-      padding: 20px;
-      line-height: 1.8;
-      color: #333;
+    :root {
+      --bg-page: #F3EEE5;
+      --bg-card: #FBF7F1;
+      --bg-soft: #EDE6DA;
+      --text-primary: #1E1818;
+      --text-secondary: #5A4E4E;
+      --text-muted: #8A7C7C;
+      --border: #E2D9CB;
+      --accent: #8A1C1C;
+      --highlight-bg: #F5ECD7;
+      --highlight-border: #D9C59A;
+      color-scheme: light;
     }
-    h1 { color: #1a73e8; }
-    h2 { color: #333; margin-top: 30px; border-bottom: 1px solid #eee; padding-bottom: 8px; }
-    h3 { color: #555; margin-top: 20px; }
-    .update-date { color: #666; font-size: 14px; }
-    table { border-collapse: collapse; width: 100%; margin: 15px 0; }
-    th, td { border: 1px solid #ddd; padding: 10px 12px; text-align: left; vertical-align: top; }
-    th { background: #f5f5f5; }
+    :root[data-theme="dark"] {
+      --bg-page: #131112;
+      --bg-card: #1D1A1B;
+      --bg-soft: #262123;
+      --text-primary: #F4EFEA;
+      --text-secondary: #B8AEAC;
+      --text-muted: #857B79;
+      --border: #2E282A;
+      --accent: #D94B4B;
+      --highlight-bg: #2B241A;
+      --highlight-border: #52432A;
+      color-scheme: dark;
+    }
+    * { box-sizing: border-box; }
+    html { background: var(--bg-page); }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang HK", "Microsoft JhengHei", sans-serif;
+      margin: 0;
+      padding: 0 0 64px;
+      line-height: 1.8;
+      color: var(--text-primary);
+      background: var(--bg-page);
+      -webkit-font-smoothing: antialiased;
+    }
+    .topbar {
+      border-bottom: 1px solid var(--border);
+      background: color-mix(in srgb, var(--bg-card) 82%, transparent);
+      backdrop-filter: blur(10px);
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    .topbar-inner {
+      max-width: 840px;
+      margin: 0 auto;
+      padding: 13px 24px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+    .brand {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      text-decoration: none;
+      color: var(--text-primary);
+      font-weight: 600;
+      font-size: 15px;
+    }
+    .brand-icon { width: 26px; height: 26px; border-radius: 6px; }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .topbar-back {
+      font-size: 13px;
+      color: var(--text-secondary);
+      text-decoration: none;
+      padding: 4px 12px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--bg-card);
+      transition: border-color 0.14s ease, color 0.14s ease;
+    }
+    .topbar-back:hover { border-color: var(--accent); color: var(--accent); }
+    .page-wrap {
+      max-width: 840px;
+      margin: 28px auto 0;
+      padding: 0 24px;
+    }
+    .zh, .en {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 36px 40px;
+    }
+    @media (max-width: 640px) {
+      .topbar-inner { padding: 12px 16px; }
+      .page-wrap { margin-top: 16px; padding: 0 12px; }
+      .zh, .en { padding: 24px 20px; }
+    }
+    h1 { color: var(--accent); margin-top: 0; font-size: 26px; line-height: 1.35; }
+    h2 { color: var(--text-primary); margin-top: 32px; border-bottom: 1px solid var(--border); padding-bottom: 8px; font-size: 19px; }
+    h3 { color: var(--text-secondary); margin-top: 22px; font-size: 16px; }
+    a { color: var(--accent); text-underline-offset: 3px; }
+    code { background: var(--bg-soft); padding: 1px 5px; border-radius: 4px; font-size: 0.92em; }
+    .update-date { color: var(--text-muted); font-size: 14px; }
+    table { border-collapse: collapse; width: 100%; margin: 15px 0; font-size: 14px; }
+    th, td { border: 1px solid var(--border); padding: 10px 12px; text-align: left; vertical-align: top; }
+    th { background: var(--bg-soft); }
     .table-wrap { overflow-x: auto; }
-    .highlight { background: #fff3cd; padding: 12px; border-radius: 6px; margin: 15px 0; }
+    .highlight { background: var(--highlight-bg); border: 1px solid var(--highlight-border); padding: 14px 18px; border-radius: 10px; margin: 18px 0; }
     /* 語言切換只用 CSS：擴展頁面（MV3）不允許內聯腳本 */
-    .lang-toggle { text-align: right; margin-bottom: 20px; }
-    .lang-toggle label { color: #1a73e8; cursor: pointer; text-decoration: underline; margin-left: 12px; }
-    #lang-en:checked ~ .zh, #lang-zh:checked ~ .en { display: none; }
+    .lang-toggle { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 14px; }
+    .lang-toggle label {
+      display: inline-block;
+      color: var(--text-secondary);
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px 12px;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      text-decoration: none;
+      transition: border-color 0.14s ease, color 0.14s ease;
+    }
+    .lang-toggle label:hover { border-color: var(--accent); color: var(--accent); }
+    #lang-zh:checked ~ .page-wrap .lang-toggle label[for="lang-zh"],
+    #lang-en:checked ~ .page-wrap .lang-toggle label[for="lang-en"] {
+      color: var(--accent);
+      border-color: var(--accent);
+      font-weight: 600;
+    }
+    #lang-en:checked ~ .page-wrap .zh, #lang-zh:checked ~ .page-wrap .en { display: none; }
   </style>
 </head>
 <body>
 
 <input type="radio" name="lang" id="lang-zh" checked hidden>
 <input type="radio" name="lang" id="lang-en" hidden>
+
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="options.html">
+      <img src="icon.svg" alt="" class="brand-icon">
+      <span>粵語懸浮詞典</span>
+    </a>
+    <div class="topbar-right">
+      <a class="topbar-back" href="options.html">← 返回設定</a>
+    </div>
+  </div>
+</header>
+
+<div class="page-wrap">
 <div class="lang-toggle"><label for="lang-zh">中文</label><label for="lang-en">English</label></div>
 
 <!-- ==================== 中文版 ==================== -->
@@ -368,6 +493,7 @@
     <li>Email: <a href="mailto:contact@jyut.hk">contact@jyut.hk</a></li>
     <li>GitHub Issues: <a href="https://github.com/Ousinki/jyutping-extension/issues">github.com/Ousinki/jyutping-extension/issues</a></li>
   </ul>
+</div>
 </div>
 
 </body>
