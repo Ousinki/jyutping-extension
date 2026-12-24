@@ -1,6 +1,6 @@
 {
   "clDesc": {
-    "message": "이번 업데이트의 두 가지 핵심:"
+    "message": "이번 업데이트의 세 가지 핵심:"
   },
   "clItem10": {
     "message": "<b>우클릭 메뉴로 단어 저장</b>：임의의 중국어 텍스트를 선택하고 마우스 우클릭만으로 팝업창을 열지 않고도 빠르게 단어장에 추가할 수 있습니다."
@@ -19,6 +19,9 @@
   },
   "clItem21": {
     "message": "<b>단어장 클라우드 동기화</b>: 이메일 인증 코드나 Google로 로그인(선택)하면 단어장이 이 확장 프로그램, iOS 앱, 로그인한 다른 브라우저 간에 자동 동기화됩니다. 로그인하지 않아도 이 기기에서 그대로 사용할 수 있습니다."
+  },
+  "clItem22": {
+    "message": "<b>공식 커뮤니티 오픈</b>: Discord 커뮤니티에 참여하거나 샤오홍슈(jyut_hk)를 팔로우해 광둥어 학습 팁, 업데이트 소식 및 피드백을 나눠 보세요.<span class=\"changelog-links\"><a class=\"changelog-link\" href=\"https://discord.gg/EgJjRK6heX\" target=\"_blank\" rel=\"noopener noreferrer\">Discord 참여 →</a><a class=\"changelog-link\" href=\"https://jyut.hk/support#xiaohongshu\" target=\"_blank\" rel=\"noopener noreferrer\">샤오홍슈 팔로우 →</a></span>"
   },
   "clItem5": {
     "message": "🎨 <b>새로운 루비 배경 스타일</b>: 루비 주음 모드에서 '단색 배경' 및 '페이드 배경'을 지원하여 어떤 웹페이지 배경에서도 발음 기호가 선명하게 보이도록 개선했습니다.",
@@ -68,10 +71,10 @@
     "message": "Jyutping Hover Dictionary 켜기/끄기"
   },
   "extDescription": {
-    "message": "한자 위에 마우스를 올리면 광둥어 발음(월병/예일)과 영어 의미, 그리고 AI 문맥 번역을 볼 수 있습니다."
+    "message": "한자 위에 마우스를 올리면 광둥어 발음(월병)·뜻·음성을 볼 수 있습니다. 단어장은 iPhone 앱 JHK와 동기화됩니다."
   },
   "extName": {
-    "message": "Jyutping Hover Dictionary"
+    "message": "광둥어 호버 사전"
   },
   "optAIBaseUrlDesc": {
     "message": "OpenAI 호환 API 주소"
@@ -632,6 +635,15 @@
   },
   "optSend": {
     "message": "피드백 보내기"
+  },
+  "optCommunityTitle": {
+    "message": "공식 커뮤니티 및 지원"
+  },
+  "optCommunityDiscord": {
+    "message": "Discord 커뮤니티"
+  },
+  "optCommunityXiaohongshu": {
+    "message": "샤오홍슈 · jyut_hk"
   },
   "optSending": {
     "message": "보내는 중..."
@@ -1749,5 +1761,9 @@
   },
   "optSurfaceDark": {
     "message": "어두운 종이"
+  },
+  "optFooterPrivacy": {
+    "message": "개인정보 처리방침",
+    "description": "optFooterPrivacy"
   }
 }

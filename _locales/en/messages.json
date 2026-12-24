@@ -1,6 +1,6 @@
 {
   "clDesc": {
-    "message": "Two big highlights in this release:",
+    "message": "Three highlights in this release:",
     "description": "Changelog description"
   },
   "clItem10": {
@@ -20,6 +20,9 @@
   },
   "clItem21": {
     "message": "<b>Your wordbook, synced</b>: Sign in (optional) with an email code or Google and your wordbook syncs automatically between this extension, the iOS app and your other signed-in browsers. Prefer not to sign in? Everything keeps working locally."
+  },
+  "clItem22": {
+    "message": "<b>Follow our official community</b>: Join our Discord server or follow us on Xiaohongshu / RedNote (jyut_hk) for Cantonese tips, release updates, and feedback.<span class=\"changelog-links\"><a class=\"changelog-link\" href=\"https://discord.gg/EgJjRK6heX\" target=\"_blank\" rel=\"noopener noreferrer\">Join Discord →</a><a class=\"changelog-link\" href=\"https://jyut.hk/support#xiaohongshu\" target=\"_blank\" rel=\"noopener noreferrer\">Follow on RedNote →</a></span>"
   },
   "clItem5": {
     "message": "🎨 <b>New Ruby Background Styles</b>: Ruby annotation mode now supports 'Solid' and 'Fade' background options, ensuring clear readability on any webpage background.",
@@ -74,7 +77,7 @@
     "description": "extActionTitle"
   },
   "extDescription": {
-    "message": "Hover over Chinese characters to see Cantonese pronunciation (Jyutping/Yale) and English meanings, with AI contextual translation.",
+    "message": "Hover over Chinese text for Cantonese Jyutping, meanings and audio. Save words and sync them with the JHK iPhone app.",
     "description": "extDescription"
   },
   "extName": {
@@ -692,6 +695,18 @@
   "optSend": {
     "message": "Send Feedback",
     "description": "optSend"
+  },
+  "optCommunityTitle": {
+    "message": "Community & Support",
+    "description": "optCommunityTitle"
+  },
+  "optCommunityDiscord": {
+    "message": "Discord Community",
+    "description": "optCommunityDiscord"
+  },
+  "optCommunityXiaohongshu": {
+    "message": "RedNote · jyut_hk",
+    "description": "optCommunityXiaohongshu"
   },
   "optSending": {
     "message": "Sending...",
@@ -1804,5 +1819,9 @@
   },
   "optSurfaceDark": {
     "message": "Dark paper"
+  },
+  "optFooterPrivacy": {
+    "message": "Privacy Policy",
+    "description": "optFooterPrivacy"
   }
 }

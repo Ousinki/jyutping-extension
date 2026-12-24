@@ -9,7 +9,7 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@600;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="popup.css" />
@@ -17,35 +17,75 @@
     <style>
       :root {
         --primary: #8A1C1C;
-        --primary-light: #B42929;
-        --primary-dark: #382424;
-        --accent: #22c55e;
-        --bg-page: #f8fafc;
-        --bg-card: #ffffff;
-        --bg-input: #f1f5f9;
-        --text-primary: #1e293b;
-        --text-secondary: #64748b;
-        --text-muted: #94a3b8;
-        --border: #e2e8f0;
+        --primary-light: #A82626;
+        --primary-dark: #541D23;
+        --primary-solid: #8A1C1C;
+        --primary-solid-hover: #A82626;
+        --on-primary-solid: #FFF7F3;
+        --toc-accent: #6E2831;
+        --emblem-plate1: #6E2831;
+        --emblem-plate2: #2A2224;
+        --emblem-speck-light: #FBF7F1;
+        --emblem-speck-dark: #2A2224;
+        --accent: #2F6F58;
+        --bg-page: #F3EEE5;
+        --bg-card: #FBF7F1;
+        --bg-input: #F0E9DE;
+        --bg-hover: rgba(42, 34, 36, 0.04);
+        --text-primary: #2A2224;
+        --text-secondary: #665B59;
+        --text-muted: #8E827E;
+        --border: rgba(62, 46, 36, 0.12);
+        --border-strong: rgba(62, 46, 36, 0.22);
         --shadow:
-          0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
-        --radius: 12px;
-        --transition: 200ms ease;
+          0 1px 2px rgba(42, 34, 36, 0.04),
+          0 10px 28px -18px rgba(42, 34, 36, 0.14);
+        --radius: 14px;
+        --transition: 180ms ease;
+        --font-serif: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia, serif;
+        --jy-masthead-bg: #6E2831;
+        --jy-masthead-img: url("assets/bookcloth/wine-light.svg");
+        --jy-masthead-fg: #FFF7F3;
+        --jy-masthead-fg-soft: rgba(255, 247, 243, 0.8);
+        --jy-masthead-border: rgba(255, 247, 243, 0.22);
+        --jy-masthead-btn-bg: rgba(255, 247, 243, 0.11);
+        --jy-masthead-btn-hover: rgba(255, 247, 243, 0.2);
+        --jy-masthead-line: #541D23;
       }
 
       :root[data-theme="dark"] {
-        --primary: #e05353;
-        --primary-light: #f87171;
-        --primary-dark: #b91c1c;
-        --accent: #34d399;
-        --bg-page: #121214;
-        --bg-card: #1c1b1e;
-        --bg-input: #262529;
-        --text-primary: #f3f2f5;
-        --text-secondary: #b5b2ba;
-        --text-muted: #7a7780;
-        --border: #333138;
-        --shadow: 0 4px 12px rgba(0, 0, 0, 0.4), 0 2px 4px rgba(0, 0, 0, 0.3);
+        --primary: #D94B4B;
+        --primary-light: #EA6666;
+        --primary-dark: #9E2424;
+        --primary-solid: #C23838;
+        --primary-solid-hover: #D94B4B;
+        --on-primary-solid: #FFF7F3;
+        --toc-accent: #E1A3A8;
+        --emblem-plate1: #BE9296;
+        --emblem-plate2: #ECE6E1;
+        --emblem-speck-light: #1D1A1B;
+        --emblem-speck-dark: #131112;
+        --accent: #5DB896;
+        --bg-page: #131112;
+        --bg-card: #1D1A1B;
+        --bg-input: #262223;
+        --bg-hover: rgba(255, 247, 243, 0.05);
+        --text-primary: #ECE6E1;
+        --text-secondary: #B3AAA5;
+        --text-muted: #827975;
+        --border: rgba(255, 247, 243, 0.09);
+        --border-strong: rgba(255, 247, 243, 0.17);
+        --shadow:
+          0 1px 2px rgba(0, 0, 0, 0.28),
+          0 14px 32px -20px rgba(0, 0, 0, 0.55);
+        --jy-masthead-bg: #61222B;
+        --jy-masthead-img: url("assets/bookcloth/wine-dark.svg");
+        --jy-masthead-fg: #FFF7F3;
+        --jy-masthead-fg-soft: rgba(255, 247, 243, 0.78);
+        --jy-masthead-border: rgba(255, 247, 243, 0.18);
+        --jy-masthead-btn-bg: rgba(255, 247, 243, 0.10);
+        --jy-masthead-btn-hover: rgba(255, 247, 243, 0.18);
+        --jy-masthead-line: #46171D;
       }
 
       * {
@@ -92,13 +132,13 @@
       }
 
       .toc-title {
-        font-weight: 700;
-        font-size: 13px;
+        font-weight: 600;
+        font-size: 11px;
         text-transform: uppercase;
-        letter-spacing: 0.05em;
+        letter-spacing: 0.12em;
         color: var(--text-muted);
-        margin-bottom: 12px;
-        padding-left: 12px; /* Align with links */
+        margin-bottom: 10px;
+        padding-left: 14px;
       }
 
       .toc-list {
@@ -106,35 +146,56 @@
         display: flex;
         flex-direction: column;
         gap: 2px;
+        border-left: 1px solid var(--border);
       }
 
       .toc-list li a {
-        display: block;
-        padding: 8px 12px;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 12px 7px 14px;
+        margin-left: -1px;
+        border-left: 2px solid transparent;
         color: var(--text-secondary);
         text-decoration: none;
-        font-size: 14px;
-        font-weight: 500;
-        border-radius: 8px;
+        font-size: 13.5px;
+        font-weight: 450;
+        border-radius: 0 8px 8px 0;
         transition: var(--transition);
       }
 
+      .toc-list li a svg {
+        color: currentColor;
+        opacity: 0.65;
+        flex-shrink: 0;
+        transition: opacity var(--transition);
+      }
+
       .toc-list li a:hover {
-        background: rgba(138, 28, 28, 0.05);
-        color: var(--primary);
+        background: var(--bg-hover);
+        color: var(--text-primary);
+      }
+
+      .toc-list li a:hover svg {
+        opacity: 0.9;
       }
 
       .toc-list li a.active {
-        background: rgba(138, 28, 28, 0.08); /* Light primary */
-        color: var(--primary);
+        border-left-color: var(--toc-accent);
+        background: color-mix(in srgb, var(--toc-accent) 10%, transparent);
+        color: var(--toc-accent);
         font-weight: 600;
       }
 
+      .toc-list li a.active svg {
+        opacity: 1;
+      }
+
       :root[data-theme="dark"] .toc-list li a:hover {
-        background: rgba(239, 68, 68, 0.1);
+        background: var(--bg-hover);
       }
       :root[data-theme="dark"] .toc-list li a.active {
-        background: rgba(239, 68, 68, 0.15);
+        background: color-mix(in srgb, var(--toc-accent) 12%, transparent);
       }
 
       kbd {
@@ -184,6 +245,7 @@
           gap: 6px;
           overflow-x: auto;
           padding: 2px 2px 6px;
+          border-left: none;
           scrollbar-width: thin;
           -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
           mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent);
@@ -196,6 +258,7 @@
         }
         .toc-list li a {
           white-space: nowrap;
+          margin-left: 0;
           padding: 6px 12px;
           font-size: 13px;
           border: 1px solid var(--border);
@@ -203,54 +266,170 @@
           background: var(--bg-card);
         }
         .toc-list li a.active {
-          border-color: color-mix(in srgb, var(--primary) 35%, transparent);
+          border-color: color-mix(in srgb, var(--primary) 42%, transparent);
         }
       }
 
-      /* Header */
+      /* Top Utility Bar + Bookcloth Masthead */
       .header {
-        text-align: center;
-        margin-bottom: 40px;
+        text-align: left;
+        margin-bottom: 28px;
+      }
+
+      .header-utility-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+
+      .header-masthead {
+        position: relative;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 20px;
+        padding: 22px 24px;
+        border-radius: var(--radius);
+        background-color: var(--jy-masthead-bg);
+        background-image: var(--jy-masthead-img);
+        background-size: cover;
+        background-position: right center;
+        color: var(--jy-masthead-fg);
+        border: 1px solid var(--jy-masthead-line);
+        box-shadow:
+          inset 0 1px 0 rgba(255, 247, 243, 0.16),
+          0 12px 28px -18px rgba(20, 12, 12, 0.45);
+        overflow: hidden;
+      }
+
+      .header-brand {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+        min-width: 0;
       }
 
       .header-icon {
-        width: 72px;
-        height: 72px;
+        width: 60px;
+        height: 60px;
         display: flex;
         align-items: center;
         justify-content: center;
-        margin: 0 auto 16px;
+        flex-shrink: 0;
       }
 
-      .header-icon svg {
-        width: 40px;
-        height: 40px;
-        fill: white;
+      .header-icon img {
+        width: 60px;
+        height: 60px;
+        display: block;
+        filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.28));
+      }
+
+      .header-titles {
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: flex-start;
       }
 
       .header h1 {
-        font-size: 28px;
+        font-family: var(--font-serif);
+        font-size: 24px;
         font-weight: 700;
-        color: var(--text-primary);
-        margin-bottom: 8px;
-        letter-spacing: -0.02em;
+        color: var(--jy-masthead-fg);
+        margin: 0;
+        letter-spacing: 0.03em;
+        line-height: 1.25;
       }
 
       .header p {
-        color: var(--text-secondary);
-        font-size: 15px;
+        color: var(--jy-masthead-fg-soft);
+        font-size: 13px;
+        margin-top: 3px;
+        letter-spacing: 0.02em;
+      }
+
+      .header-titles .whats-new-link {
+        margin-top: 8px;
+      }
+
+      .header-actions {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .masthead-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 8px 14px;
+        border-radius: 9px;
+        font-size: 13px;
+        font-weight: 500;
+        text-decoration: none;
+        color: var(--jy-masthead-fg);
+        background: var(--jy-masthead-btn-bg);
+        border: 1px solid var(--jy-masthead-border);
+        backdrop-filter: blur(6px);
+        transition: background var(--transition), border-color var(--transition), transform var(--transition);
+        white-space: nowrap;
+      }
+
+      .masthead-btn:hover {
+        background: var(--jy-masthead-btn-hover);
+      }
+
+      .masthead-btn-ghost {
+        background: transparent;
+        border-color: transparent;
+        color: var(--jy-masthead-fg-soft);
+        padding: 8px 10px;
+      }
+
+      .masthead-btn-ghost:hover {
+        color: var(--jy-masthead-fg);
+        background: var(--jy-masthead-btn-bg);
+      }
+
+      .masthead-badge {
+        background: var(--jy-masthead-fg);
+        color: var(--jy-masthead-bg);
+        font-size: 11px;
+        padding: 1px 6px;
+        border-radius: 999px;
+        font-weight: 700;
+        min-width: 19px;
+        text-align: center;
+        line-height: 1.4;
+      }
+
+      @media (max-width: 580px) {
+        .header-masthead {
+          flex-direction: column;
+          align-items: flex-start;
+          padding: 18px 20px;
+        }
+        .header-actions {
+          width: 100%;
+          flex-wrap: wrap;
+        }
       }
 
       /* Settings Card */
       .settings-card {
         background: var(--bg-card);
+        border: 1px solid var(--border);
         border-radius: var(--radius);
         box-shadow: var(--shadow);
-        margin-bottom: 24px;
+        margin-bottom: 22px;
       }
 
       .settings-section {
-        padding: 24px;
+        padding: 24px 26px;
         border-bottom: 1px solid var(--border);
       }
 
@@ -259,12 +438,24 @@
       }
 
       .section-title {
-        font-size: 13px;
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 12.5px;
         font-weight: 600;
         color: var(--text-muted);
         text-transform: uppercase;
-        letter-spacing: 0.05em;
+        letter-spacing: 0.08em;
+        padding-bottom: 12px;
         margin-bottom: 16px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .section-emblem {
+        width: 24px;
+        height: 24px;
+        flex-shrink: 0;
+        display: inline-block;
       }
 
       /* Setting Item */
@@ -272,15 +463,28 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 12px 0;
+        padding: 13px 0;
+        border-bottom: 1px solid color-mix(in srgb, var(--border) 55%, transparent);
       }
 
       .setting-item:first-of-type {
-        padding-top: 0;
+        padding-top: 2px;
       }
 
       .setting-item:last-of-type {
         padding-bottom: 0;
+        border-bottom: none;
+      }
+
+      /* 附屬於上一項的子設定列（如懸停觸發按鍵、音標不透明度、字典風格顏色）：去掉上方的分隔線，避免橫線穿過 */
+      .setting-item:has(+ .setting-subitem) {
+        border-bottom: none;
+        padding-bottom: 6px;
+      }
+
+      .setting-subitem {
+        padding-top: 0 !important;
+        margin-top: 0 !important;
       }
 
       .setting-info {
@@ -289,7 +493,7 @@
       }
 
       .setting-label {
-        font-size: 15px;
+        font-size: 14.5px;
         font-weight: 500;
         color: var(--text-primary);
         display: block;
@@ -297,8 +501,9 @@
       }
 
       .setting-desc {
-        font-size: 13px;
+        font-size: 12.5px;
         color: var(--text-secondary);
+        line-height: 1.5;
       }
 
       .target-lang-hint-note {
@@ -324,8 +529,8 @@
       /* Toggle Switch */
       .toggle {
         position: relative;
-        width: 52px;
-        height: 28px;
+        width: 44px;
+        height: 24px;
         flex-shrink: 0;
       }
 
@@ -343,33 +548,40 @@
         right: 0;
         bottom: 0;
         background: var(--bg-input);
-        border-radius: 28px;
+        border: 1px solid var(--border-strong);
+        border-radius: 24px;
         transition: var(--transition);
       }
 
       .toggle-slider::before {
         position: absolute;
         content: "";
-        height: 22px;
-        width: 22px;
-        left: 3px;
-        bottom: 3px;
-        background: white;
+        height: 18px;
+        width: 18px;
+        left: 2px;
+        bottom: 2px;
+        background: var(--bg-card);
         border-radius: 50%;
-        box-shadow: 0 2px 4px rgba(0, 0, 0, 0.15);
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
         transition: var(--transition);
       }
 
+      :root[data-theme="dark"] .toggle-slider::before {
+        background: #FFF7F3;
+      }
+
       .toggle input:checked + .toggle-slider {
-        background: var(--primary);
+        background: var(--primary-solid);
+        border-color: var(--primary-solid);
       }
 
       .toggle input:checked + .toggle-slider::before {
-        transform: translateX(24px);
+        transform: translateX(20px);
+        background: var(--on-primary-solid);
       }
 
       .toggle input:focus + .toggle-slider {
-        box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 20%, transparent);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 22%, transparent);
       }
 
       /* Select */
@@ -580,13 +792,13 @@
       /* Test Button */
       .test-btn {
         width: 100%;
-        padding: 14px 24px;
-        font-size: 15px;
+        padding: 12px 22px;
+        font-size: 14.5px;
         font-weight: 600;
         font-family: inherit;
         color: var(--primary);
-        background: transparent;
-        border: 2px solid var(--primary);
+        background: color-mix(in srgb, var(--primary) 6%, transparent);
+        border: 1px solid color-mix(in srgb, var(--primary) 38%, transparent);
         border-radius: 10px;
         cursor: pointer;
         transition: var(--transition);
@@ -597,8 +809,9 @@
       }
 
       .test-btn:hover {
-        background: var(--primary);
-        color: white;
+        background: var(--primary-solid);
+        border-color: var(--primary-solid);
+        color: var(--on-primary-solid);
       }
 
       .test-btn:active {
@@ -686,6 +899,55 @@
           opacity: 1;
           transform: translateY(0);
         }
+      }
+
+      /* Feedback Community Strip */
+      .feedback-community-strip {
+        margin-top: 20px;
+        padding-top: 16px;
+        border-top: 1px solid var(--border);
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .feedback-community-label {
+        font-size: 13px;
+        color: var(--text-muted);
+      }
+
+      .feedback-community-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .community-pill-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 7px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: transparent;
+        color: var(--text-main);
+        font-size: 13px;
+        font-weight: 500;
+        text-decoration: none;
+        transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+      }
+
+      .community-pill-link:hover {
+        border-color: color-mix(in srgb, var(--primary) 50%, var(--border));
+        background: color-mix(in srgb, var(--primary) 8%, transparent);
+        color: var(--primary);
+      }
+
+      .community-pill-link .ext-arrow {
+        font-size: 11px;
+        opacity: 0.55;
       }
 
       @keyframes spin {
@@ -928,29 +1190,29 @@
       }
 
       /* Changelog Board */
-      /* 頁首「最新功能 · vX.Y.Z」小連結，通往 whats-new.html */
+      /* 頁首「最新功能 · vX.Y.Z」小連結（嵌於書布頁眉內），通往 whats-new.html */
       .whats-new-link {
         display: inline-flex;
         align-items: center;
-        gap: 6px;
-        margin-top: 10px;
-        padding: 3px 10px;
+        gap: 5px;
+        padding: 2px 9px;
         border-radius: 999px;
-        border: 1px solid var(--border);
-        color: var(--text-secondary);
-        font-size: 12px;
+        border: 1px solid var(--jy-masthead-border);
+        background: var(--jy-masthead-btn-bg);
+        color: var(--jy-masthead-fg);
+        font-size: 11.5px;
         font-weight: 500;
         text-decoration: none;
-        transition: var(--transition);
+        transition: background var(--transition), border-color var(--transition);
       }
 
       .whats-new-link:hover {
-        color: var(--primary);
-        border-color: var(--primary);
+        background: var(--jy-masthead-btn-hover);
       }
 
       .whats-new-link svg {
-        color: var(--primary);
+        color: currentColor;
+        opacity: 0.85;
       }
 
       /* 「最新更新」公告板：
@@ -1020,7 +1282,8 @@
       }
 
       .changelog-title {
-        font-size: 16px;
+        font-family: var(--font-serif);
+        font-size: 15.5px;
         font-weight: 700;
         color: var(--text-primary);
         display: flex;
@@ -1029,12 +1292,14 @@
       }
 
       .changelog-version {
-        font-size: 12px;
-        background: var(--primary);
-        color: white;
-        padding: 2px 6px;
-        border-radius: 4px;
+        font-family: "Noto Sans TC", -apple-system, sans-serif;
+        font-size: 11px;
+        background: var(--primary-solid);
+        color: var(--on-primary-solid);
+        padding: 2px 7px;
+        border-radius: 999px;
         font-weight: 600;
+        letter-spacing: 0.02em;
       }
 
       .changelog-close {
@@ -1100,6 +1365,17 @@
         outline-offset: 2px;
       }
 
+      .changelog-links {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px 14px;
+        margin-top: 6px;
+      }
+
+      .changelog-links .changelog-link {
+        margin-top: 0;
+      }
+
       /* Custom Select UI */
       .custom-select-wrapper {
         position: relative;
@@ -1121,14 +1397,14 @@
         display: flex;
         align-items: center;
         justify-content: space-between;
-        padding: 6px 12px;
+        padding: 7px 12px;
         background: var(--bg-input);
         border: 1px solid var(--border);
-        border-radius: 6px;
-        font-size: 14px;
+        border-radius: 8px;
+        font-size: 13.5px;
         color: var(--text-primary);
         cursor: pointer;
-        transition: all 0.2s ease;
+        transition: border-color var(--transition), background var(--transition), box-shadow var(--transition);
         min-height: 36px;
       }
       .custom-select-trigger span {
@@ -1420,105 +1696,107 @@
     </style>
   </head>
   <body>
+    <!-- 共用斑駁網點紋理（bookcloth-overprint-design 雙版疊印徽章用，由 options.js 以固定種子生成） -->
+    <svg aria-hidden="true" style="position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none;">
+      <defs>
+        <pattern id="jy-emblem-grain" width="100" height="100" patternUnits="userSpaceOnUse"></pattern>
+      </defs>
+    </svg>
     <div class="layout-wrapper">
       <div class="container">
         <!-- Header -->
       
-      <div class="header" style="position: relative;">
+      <div class="header">
+        <div class="header-utility-bar">
+          <div class="theme-toggle-group">
+            <style>
+              .theme-toggle-group {
+                display: flex;
+                background: var(--bg-card);
+                border-radius: 9px;
+                padding: 3px;
+                border: 1px solid var(--border);
+                gap: 2px;
+              }
+              .theme-toggle-btn {
+                background: none;
+                border: none;
+                padding: 5px 9px;
+                border-radius: 6px;
+                cursor: pointer;
+                color: var(--text-muted);
+                transition: var(--transition);
+                display: flex;
+                align-items: center;
+                justify-content: center;
+              }
+              .theme-toggle-btn:hover {
+                color: var(--text-primary);
+              }
+              .theme-toggle-btn.active {
+                background: var(--primary-solid);
+                color: var(--on-primary-solid);
+                box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
+              }
+            </style>
+            <button id="themeLight" class="theme-toggle-btn" title="淺色 (Light)" aria-label="Light">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
+            </button>
+            <button id="themeDark" class="theme-toggle-btn" title="深色 (Dark)" aria-label="Dark">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
+            </button>
+            <button id="themeAuto" class="theme-toggle-btn" title="跟隨系統 (Auto)" aria-label="Auto">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
+            </button>
+          </div>
 
-        <div class="theme-toggle-group" style="position: absolute; top: 0; left: 0;">
-          <style>
-            .theme-toggle-group {
-              display: flex;
-              background: var(--bg-input);
-              border-radius: 8px;
-              padding: 2px;
-              border: 1px solid var(--border);
-              gap: 2px;
-            }
-            :root[data-theme="dark"] .theme-toggle-group {
-              background: var(--bg-input);
-              border-color: var(--border);
-            }
-            .theme-toggle-btn {
-              background: none;
-              border: none;
-              padding: 6px 8px;
-              border-radius: 6px;
-              cursor: pointer;
-              color: var(--text-muted);
-              transition: var(--transition);
-              display: flex;
-              align-items: center;
-              justify-content: center;
-            }
-            .theme-toggle-btn:hover {
-              color: var(--text-primary);
-            }
-            .theme-toggle-btn.active {
-              background: var(--bg-card);
-              color: var(--primary);
-              box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
-            }
-            :root[data-theme="dark"] .theme-toggle-btn.active {
-              background: var(--primary);
-              color: #ffffff;
-            }
-          </style>
-          <button id="themeLight" class="theme-toggle-btn" title="淺色 (Light)" aria-label="Light">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
-          </button>
-          <button id="themeDark" class="theme-toggle-btn" title="深色 (Dark)" aria-label="Dark">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
-          </button>
-          <button id="themeAuto" class="theme-toggle-btn" title="跟隨系統 (Auto)" aria-label="Auto">
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
-          </button>
+          <div>
+            <style>#langToggle:focus { outline: none; box-shadow: none; border-color: var(--primary); }</style>
+            <select id="langToggle" style="padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border); font-size: 13px; background: var(--bg-card); color: var(--text-primary); cursor: pointer; outline: none;">
+              <option value="zh-HK">繁體中文</option>
+              <option value="zh-CN">简体中文</option>
+              <option value="en">English</option>
+              <option value="ja">日本語</option>
+              <option value="ko">한국어</option>
+            </select>
+          </div>
         </div>
 
-        <div style="position: absolute; top: 0; right: 0;">
-          <style>#langToggle:focus { outline: none; box-shadow: none; border-color: #cbd5e1; }</style>
-          <select id="langToggle" style="padding: 4px 8px; border-radius: 6px; border: 1px solid #e2e8f0; font-size: 13px; background: white; cursor: pointer; outline: none;">
-            <option value="zh-HK">繁體中文</option>
-            <option value="zh-CN">简体中文</option>
-            <option value="en">English</option>
-            <option value="ja">日本語</option>
-            <option value="ko">한국어</option>
-          </select>
-        </div>
-        <div class="header-icon">
+        <div class="header-masthead" id="headerMasthead">
+          <div class="header-brand">
+            <div class="header-icon">
+              <img src="icon128.png" alt="logo" />
+            </div>
+            <div class="header-titles">
+              <h1 data-i18n="optTitle">粵語懸浮詞典</h1>
+              <p data-i18n="optSubtitle">Jyutping Hover Dictionary</p>
+              <a href="whats-new.html" id="whatsNewLink" class="whats-new-link" target="_blank" rel="noopener noreferrer">
+                <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"></path></svg>
+                <span data-i18n="optWhatsNewLink">最新功能</span>
+                <span id="whatsNewVersion">v1.6.0</span>
+              </a>
+            </div>
+          </div>
 
-          <img
-            src="icon.svg"
-            alt="logo"
-            style="width: 72px; height: 72px; border-radius: 14px; box-shadow: var(--shadow);"
-          />
-        </div>
-        <h1 data-i18n="optTitle">粵語懸浮詞典</h1>
-        <p data-i18n="optSubtitle">Jyutping Hover Dictionary</p>
-        <a href="whats-new.html" id="whatsNewLink" class="whats-new-link" target="_blank" rel="noopener noreferrer">
-          <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.9 5.8L20 10l-6.1 1.2L12 17l-1.9-5.8L4 10l6.1-1.2z"></path></svg>
-          <span data-i18n="optWhatsNewLink">最新功能</span>
-          <span id="whatsNewVersion">v1.6.0</span>
-        </a>
-        <div style="display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 16px;">
-          <a href="wordbook.html" id="wordbookEntryBtn" style="display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border: 1px solid var(--primary); border-radius: 8px; color: var(--primary); text-decoration: none; font-size: 14px; font-weight: 500; transition: all 200ms ease; background: transparent;">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
-              <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
-            </svg>
-            <span data-i18n="optOpenWordbook">打開生詞本</span>
-            <span id="wordbookCountBadge" style="background: var(--primary); color: #fff; font-size: 11px; padding: 1px 7px; border-radius: 10px; font-weight: 600; min-width: 20px; text-align: center;">0</span>
-          </a>
-          <a href="https://jyut.hk" id="websiteEntryBtn" target="_blank" rel="noopener noreferrer" style="display: inline-flex; align-items: center; gap: 8px; padding: 10px 18px; border: 1px solid var(--border); border-radius: 8px; color: var(--text-primary); text-decoration: none; font-size: 14px; font-weight: 500; transition: all 200ms ease; background: var(--bg-input);">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="12" cy="12" r="10"></circle>
-              <line x1="2" y1="12" x2="22" y2="12"></line>
-              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
-            </svg>
-            <span data-i18n="optOpenWebsite">打開官網</span>
-            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity: 0.6;"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
-          </a>
+          <div class="header-actions">
+            <a href="wordbook.html" id="wordbookEntryBtn" class="masthead-btn">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"></path>
+                <path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"></path>
+              </svg>
+              <span data-i18n="optOpenWordbook">打開生詞本</span>
+              <span id="wordbookCountBadge" class="masthead-badge">0</span>
+            </a>
+            <a href="https://jyut.hk" id="websiteEntryBtn" class="masthead-btn masthead-btn-ghost" target="_blank" rel="noopener noreferrer">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                <circle cx="12" cy="12" r="10"></circle>
+                <line x1="2" y1="12" x2="22" y2="12"></line>
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path>
+              </svg>
+              <span data-i18n="optOpenWebsite">打開官網</span>
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="opacity: 0.7;"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"></path><polyline points="15 3 21 3 21 9"></polyline><line x1="10" y1="14" x2="21" y2="3"></line></svg>
+            </a>
+          </div>
         </div>
       </div>
 
@@ -1526,7 +1804,8 @@
       <div id="changelogBoard" class="changelog-board">
         <div class="changelog-header">
           <div class="changelog-title">
-            <span data-i18n="clTitle">🚀 最新更新</span>
+            <svg class="section-emblem" viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><defs><clipPath id="p-sec-changelog"><path d="M50 6 C63 18 67 36 65 62 L60 70 H40 L35 62 C33 36 37 18 50 6 Z"/><path d="M34 48 C22 54 17 65 18 76 L35 68 Z"/><path d="M66 48 C78 54 83 65 82 76 L65 68 Z"/><path d="M43 75 H57 C57 84 54 91 50 96 C46 91 43 84 43 75 Z"/></clipPath><mask id="k-sec-changelog-body"><rect width="100" height="100" fill="#fff"/><circle cx="50" cy="36" r="8" fill="#000"/></mask><mask id="k-sec-changelog-back"><rect width="100" height="100" fill="#fff"/><path d="M50 6 C63 18 67 36 65 62 L60 70 H40 L35 62 C33 36 37 18 50 6 Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask></defs><g transform="rotate(45 50 50)"><g fill="var(--emblem-plate2)" fill-opacity=".68" mask="url(#k-sec-changelog-back)"><path d="M34 48 C22 54 17 65 18 76 L35 68 Z"/><path d="M66 48 C78 54 83 65 82 76 L65 68 Z"/><path d="M43 75 H57 C57 84 54 91 50 96 C46 91 43 84 43 75 Z"/></g><path d="M50 6 C63 18 67 36 65 62 L60 70 H40 L35 62 C33 36 37 18 50 6 Z" fill="var(--emblem-plate1)" fill-opacity=".92" mask="url(#k-sec-changelog-body)"/><rect width="100" height="100" fill="url(#jy-emblem-grain)" clip-path="url(#p-sec-changelog)" mask="url(#k-sec-changelog-body)"/></g></svg>
+            <span data-i18n="clTitle">最新更新</span>
             <span class="changelog-version" id="changelogVersionBadge">v1.6.0</span>
           </div>
           <button id="closeChangelogBtn" class="changelog-close" title="關閉" data-i18n="titleClose">
@@ -1537,10 +1816,11 @@
           </button>
         </div>
         <div class="changelog-content">
-          <p data-i18n="clDesc">這次更新有兩大亮點：</p>
+          <p data-i18n="clDesc">這次更新有三大亮點：</p>
           <ul class="changelog-list">
             <li data-i18n="clItem20"><b>全新 iOS App「JHK 粵語詞典」登場</b>：離線查詞、地道粵語發音、生詞字卡複習，隨時隨地學粵語。<a class="changelog-link" href="https://jyut.hk/#ios" target="_blank" rel="noopener noreferrer">前往 jyut.hk 預覽及下載 →</a></li>
             <li data-i18n="clItem21"><b>生詞本雲端同步</b>：以電郵驗證碼或 Google 登入（可選），生詞本會在擴展、iOS App 及你其他已登入的瀏覽器之間自動同步；不登入亦照常在本機使用。</li>
+            <li data-i18n="clItem22"><b>官方社群開放關注</b>：歡迎加入 Discord 社群或關注小紅書（jyut_hk），交流粵語學習心得、獲取更新動態與反饋建議。<span class="changelog-links"><a class="changelog-link" href="https://discord.gg/EgJjRK6heX" target="_blank" rel="noopener noreferrer">加入 Discord →</a><a class="changelog-link" href="https://jyut.hk/support#xiaohongshu" target="_blank" rel="noopener noreferrer">關注小紅書 →</a></span></li>
           </ul>
         </div>
       </div>
@@ -1550,14 +1830,14 @@
         <nav class="toc-sidebar">
           <div class="toc-title" data-i18n="optTOC">目錄</div>
           <ul class="toc-list" id="tocList">
-            <li><a href="#sec-account"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: -1px; margin-right: 5px; flex-shrink: 0; color: var(--primary);"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg><span data-i18n="optAccountSettings">用戶帳號</span></a></li>
-            <li><a href="#sec-general" data-i18n="optGenSettings">一般設定</a></li>
-            <li><a href="#sec-paragraph" data-i18n="optParaTransTitle">段落翻譯</a></li>
-            <li><a href="#sec-inspect" data-i18n="optInspectModeTitle">全文注音</a></li>
-            <li><a href="#sec-trans" data-i18n="optTransSettings">翻譯設定</a></li>
-            <li><a href="#sec-ai"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: -1px; margin-right: 5px; flex-shrink: 0;"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path><path d="M5 3v4"></path><path d="M19 17v4"></path><path d="M3 5h4"></path><path d="M17 19h4"></path></svg><span data-i18n="optAISettings">AI 語境翻譯</span></a></li>
-            <li><a href="#sec-tts" data-i18n="optTTSSettings">語音設定 (TTS)</a></li>
-            <li><a href="#sec-feedback"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="#eab308" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: -1px; margin-right: 5px; flex-shrink: 0;"><path d="M9 18h6M10 22h4M15.09 14c.18-.98.65-1.74 1.41-2.5A6 6 0 1 0 7.5 11.5c.76.76 1.23 1.52 1.41 2.5"></path></svg><span data-i18n="optFeedbackTitle">意見與反饋</span></a></li>
+            <li><a href="#sec-account"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg><span data-i18n="optAccountSettings">用戶帳號</span></a></li>
+            <li><a href="#sec-general"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg><span data-i18n="optGenSettings">一般設定</span></a></li>
+            <li><a href="#sec-paragraph"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="14" y2="18"></line></svg><span data-i18n="optParaTransTitle">段落翻譯</span></a></li>
+            <li><a href="#sec-inspect"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3"></path><path d="M9 20h6"></path><path d="M12 4v16"></path></svg><span data-i18n="optInspectModeTitle">全文注音</span></a></li>
+            <li><a href="#sec-trans"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"></path><path d="m4 14 6-6 2-3"></path><path d="M2 5h12"></path><path d="M7 2h1"></path><path d="m22 22-5-10-5 10"></path><path d="M14 18h6"></path></svg><span data-i18n="optTransSettings">翻譯設定</span></a></li>
+            <li><a href="#sec-ai"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path></svg><span data-i18n="optAISettings">AI 語境翻譯</span></a></li>
+            <li><a href="#sec-tts"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon><path d="M15.54 8.46a5 5 0 0 1 0 7.07"></path><path d="M19.07 4.93a10 10 0 0 1 0 14.14"></path></svg><span data-i18n="optTTSSettings">語音設定 (TTS)</span></a></li>
+            <li><a href="#sec-feedback"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path></svg><span data-i18n="optFeedbackTitle">意見與反饋</span></a></li>
           </ul>
         </nav>
       </div>
@@ -1565,9 +1845,9 @@
       <!-- User Account & Cloud Sync Section -->
       <div class="settings-card" id="sec-account">
         <div class="settings-section">
-          <div class="section-title" style="display: flex; align-items: center; justify-content: space-between;">
-            <span style="display: flex; align-items: center; gap: 6px;">
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary);"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg>
+          <div class="section-title" style="justify-content: space-between;">
+            <span style="display: flex; align-items: center; gap: 10px;">
+              <svg class="section-emblem" viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><defs><clipPath id="p-sec-account"><circle cx="50" cy="30" r="20"/><path d="M14 82 C14 58 29 50 50 50 C71 50 86 58 86 82 A8 8 0 0 1 78 90 H22 A8 8 0 0 1 14 82 Z"/></clipPath><mask id="k-sec-account-back"><rect width="100" height="100" fill="#fff"/><circle cx="50" cy="30" r="26" fill="#000"/></mask></defs><path d="M14 82 C14 58 29 50 50 50 C71 50 86 58 86 82 A8 8 0 0 1 78 90 H22 A8 8 0 0 1 14 82 Z" fill="var(--emblem-plate2)" fill-opacity=".68" mask="url(#k-sec-account-back)"/><circle cx="50" cy="30" r="20" fill="var(--emblem-plate1)" fill-opacity=".92"/><rect width="100" height="100" fill="url(#jy-emblem-grain)" clip-path="url(#p-sec-account)"/></svg>
               <span data-i18n="optAccountSettings">用戶帳號與雲端同步</span>
             </span>
             <span id="optAccountBadgeStatus" style="font-size: 11px; padding: 2px 8px; border-radius: 9999px; background: var(--bg-input); color: var(--text-muted);">檢查中...</span>
@@ -1617,7 +1897,7 @@
             <p id="optLoginError" style="color:#ef4444; font-size:12px; margin-top:6px; display:none;"></p>
             <button id="optLoginSendOtpBtn"
               style="width:100%; margin-top:14px; padding:11px; font-size:14px; font-weight:600;
-                     background:var(--primary, #8a1c1c); color:#fff; border:none; border-radius:8px; cursor:pointer;">
+                     background:var(--primary-solid, var(--primary)); color:var(--on-primary-solid, #FFF7F3); border:none; border-radius:8px; cursor:pointer;">
               發送驗證碼
             </button>
           </div>
@@ -1631,7 +1911,7 @@
             <p id="optLoginOtpError" style="color:#ef4444; font-size:12px; margin-top:6px; display:none;"></p>
             <button id="optLoginVerifyBtn"
               style="width:100%; margin-top:14px; padding:11px; font-size:14px; font-weight:600;
-                     background:var(--primary, #8a1c1c); color:#fff; border:none; border-radius:8px; cursor:pointer;">
+                     background:var(--primary-solid, var(--primary)); color:var(--on-primary-solid, #FFF7F3); border:none; border-radius:8px; cursor:pointer;">
               驗證並登入
             </button>
             <button id="optLoginBackBtn"
@@ -1653,7 +1933,7 @@
       <!-- General Settings -->
       <div class="settings-card" id="sec-general">
         <div class="settings-section">
-          <div class="section-title" data-i18n="optGenSettings">一般設定</div>
+          <div class="section-title"><svg class="section-emblem" viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><defs><clipPath id="p-sec-general"><rect x="6" y="23" width="46" height="14" rx="7"/><circle cx="74" cy="30" r="16"/><circle cx="26" cy="70" r="16"/><rect x="48" y="63" width="46" height="14" rx="7"/></clipPath></defs><g fill="var(--emblem-plate2)" fill-opacity=".64"><rect x="6" y="23" width="46" height="14" rx="7"/><rect x="48" y="63" width="46" height="14" rx="7"/></g><g fill="var(--emblem-plate1)" fill-opacity=".92"><circle cx="74" cy="30" r="16"/><circle cx="26" cy="70" r="16"/></g><rect width="100" height="100" fill="url(#jy-emblem-grain)" clip-path="url(#p-sec-general)"/></svg><span data-i18n="optGenSettings">一般設定</span></div>
 
 
           <div class="setting-item">
@@ -1728,7 +2008,7 @@
             </div>
           </div>
 
-          <div class="setting-item" id="hoverModifierContainer" style="display: flex; justify-content: flex-end; align-items: center; padding-top: 0; padding-bottom: 12px; margin-top: -6px;">
+          <div class="setting-item setting-subitem" id="hoverModifierContainer" style="display: flex; justify-content: flex-end; align-items: center; padding-top: 0; padding-bottom: 12px;">
             <div style="display: inline-flex; align-items: center; gap: 8px;">
               <span class="setting-label" data-i18n="optHoverModifier" style="font-size: 13px; font-weight: normal; color: var(--text-secondary); margin-bottom: 0;">懸停觸發按鍵</span>
               <select id="hoverModifier" class="theme-flat-select native-only" style="min-width: 140px;">
@@ -2236,7 +2516,7 @@
       <!-- Paragraph Translation Settings -->
       <div class="settings-card" id="sec-paragraph">
         <div class="settings-section">
-          <div class="section-title" data-i18n="optParaTransTitle">段落翻譯</div>
+          <div class="section-title"><svg class="section-emblem" viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><defs><clipPath id="p-sec-paragraph"><rect x="8" y="14" width="66" height="14" rx="7"/><rect x="8" y="38" width="58" height="14" rx="7"/><rect x="8" y="62" width="46" height="14" rx="7"/><path d="M46 42 H82 A12 12 0 0 1 94 54 V72 A12 12 0 0 1 82 84 H62 L48 94 V84 H46 A12 12 0 0 1 34 72 V54 A12 12 0 0 1 46 42 Z"/></clipPath></defs><g fill="var(--emblem-plate1)" fill-opacity=".9"><rect x="8" y="14" width="66" height="14" rx="7"/><rect x="8" y="38" width="58" height="14" rx="7"/><rect x="8" y="62" width="46" height="14" rx="7"/></g><path d="M46 42 H82 A12 12 0 0 1 94 54 V72 A12 12 0 0 1 82 84 H62 L48 94 V84 H46 A12 12 0 0 1 34 72 V54 A12 12 0 0 1 46 42 Z" fill="var(--emblem-plate2)" fill-opacity=".58"/><rect width="100" height="100" fill="url(#jy-emblem-grain)" clip-path="url(#p-sec-paragraph)"/></svg><span data-i18n="optParaTransTitle">段落翻譯</span></div>
 
           <div class="setting-item">
             <div class="setting-info">
@@ -2507,7 +2787,7 @@
       <!-- Inspect Mode Settings -->
       <div class="settings-card" id="sec-inspect">
         <div class="settings-section">
-          <div class="section-title" data-i18n="optInspectModeTitle">全文注音</div>
+          <div class="section-title"><svg class="section-emblem" viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><defs><clipPath id="p-sec-inspect"><rect x="12" y="8" width="54" height="76" rx="10"/><circle cx="60" cy="60" r="25"/><rect x="56" y="55.5" width="42" height="11" rx="5.5" transform="rotate(45 60 61)"/></clipPath><mask id="k-sec-inspect"><rect width="100" height="100" fill="#fff"/><circle cx="60" cy="60" r="12.5" fill="#000"/></mask></defs><g mask="url(#k-sec-inspect)"><rect x="12" y="8" width="54" height="76" rx="10" fill="var(--emblem-plate1)" fill-opacity=".9"/><g fill="var(--emblem-plate2)" fill-opacity=".58"><circle cx="60" cy="60" r="25"/><rect x="56" y="55.5" width="42" height="11" rx="5.5" transform="rotate(45 60 61)"/></g><rect width="100" height="100" fill="url(#jy-emblem-grain)" clip-path="url(#p-sec-inspect)"/></g></svg><span data-i18n="optInspectModeTitle">全文注音</span></div>
 
           <div class="setting-item" id="rubyShortcutContainer">
             <div class="setting-info">
@@ -2546,7 +2826,7 @@
             </select>
           </div>
 
-          <div class="setting-item" id="rubyTextOpacityContainer" style="display: flex; justify-content: flex-end; align-items: center; padding-top: 0; padding-bottom: 12px; margin-top: -6px;">
+          <div class="setting-item setting-subitem" id="rubyTextOpacityContainer" style="display: flex; justify-content: flex-end; align-items: center; padding-top: 0; padding-bottom: 12px;">
             <div style="display: inline-flex; align-items: center; gap: 8px;">
               <span class="setting-label" data-i18n="optInspectOpacityTitle" style="font-size: 13px; font-weight: normal; color: var(--text-secondary); margin-bottom: 0;">音標不透明度</span>
               <select id="rubyTextOpacity" class="theme-flat-select native-only" style="min-width: 140px;">
@@ -2558,7 +2838,7 @@
             </div>
           </div>
 
-          <div class="setting-item" id="rubyDictionaryColorContainer" style="display: none; justify-content: flex-end; align-items: center; padding-top: 0; padding-bottom: 12px; margin-top: -6px;">
+          <div class="setting-item setting-subitem" id="rubyDictionaryColorContainer" style="display: none; justify-content: flex-end; align-items: center; padding-top: 0; padding-bottom: 12px;">
             <div style="display: inline-flex; align-items: center; gap: 8px;">
               <span class="setting-label" data-i18n="optInspectDictColorTitle" style="font-size: 13px; font-weight: normal; color: var(--text-secondary); margin-bottom: 0;">字典風格顏色</span>
               <select id="rubyDictionaryColor" class="theme-flat-select native-only" style="min-width: 140px;">
@@ -2672,7 +2952,7 @@
 
       <div class="settings-card" id="sec-trans">
         <div class="settings-section">
-          <div class="section-title" data-i18n="optTransSettings">翻譯設定</div>
+          <div class="section-title"><svg class="section-emblem" viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><defs><clipPath id="p-sec-trans"><path d="M22 10h34a16 16 0 0 1 16 16v16a16 16 0 0 1-16 16H31l-14 16V58a16 16 0 0 1-11-16V26a16 16 0 0 1 16-16z"/><path d="M50 38h30a14 14 0 0 1 14 14v12a14 14 0 0 1-9 13v13L72 78H50a14 14 0 0 1-14-14V52a14 14 0 0 1 14-14z"/></clipPath></defs><path d="M22 10h34a16 16 0 0 1 16 16v16a16 16 0 0 1-16 16H31l-14 16V58a16 16 0 0 1-11-16V26a16 16 0 0 1 16-16z" fill="var(--emblem-plate1)" fill-opacity=".9"/><path d="M50 38h30a14 14 0 0 1 14 14v12a14 14 0 0 1-9 13v13L72 78H50a14 14 0 0 1-14-14V52a14 14 0 0 1 14-14z" fill="var(--emblem-plate2)" fill-opacity=".58"/><rect width="100" height="100" fill="url(#jy-emblem-grain)" clip-path="url(#p-sec-trans)"/></svg><span data-i18n="optTransSettings">翻譯設定</span></div>
           <p style="font-size: 12px; color: var(--text-secondary); margin: 0 0 4px 0;">
             <span data-i18n="optTransDesc1">選中粵語文本後雙擊選區，同時顯示普通話和英文翻譯</span>
           </p>
@@ -2960,7 +3240,7 @@
           <div style="border-top: 1px dashed var(--border); padding-top: 24px; margin-top: 24px;">
             <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px;">
               <div style="font-size: 15px; font-weight: 600; color: var(--text-primary); display: flex; align-items: center; gap: 8px;">
-                <span style="display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 6px; background: rgba(184, 134, 11, 0.15); color: #b8860b; font-size: 11px; font-weight: 700;">粵</span>
+                <span style="display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; border-radius: 6px; background: color-mix(in srgb, var(--primary) 10%, transparent); border: 1px solid color-mix(in srgb, var(--primary) 24%, transparent); color: var(--primary); font-family: var(--font-serif); font-size: 12px; font-weight: 700;">粵</span>
                 <span data-i18n="optYueDefSectionTitle">粵語釋義翻譯</span>
               </div>
             </div>
@@ -3428,7 +3708,7 @@
       <!-- AI Translation Settings -->
       <div class="settings-card" id="sec-ai">
         <div class="settings-section">
-          <div class="section-title"><svg width="18" height="18" viewBox="0 0 24 24" fill="rgba(139, 92, 246, 0.12)" stroke="#8b5cf6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: -3px; margin-right: 6px;"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path><path d="M5 3v4"></path><path d="M19 17v4"></path><path d="M3 5h4"></path><path d="M17 19h4"></path></svg><span data-i18n="optAISettings">AI 語境翻譯</span></div>
+          <div class="section-title"><svg class="section-emblem" viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><defs><clipPath id="p-sec-ai"><path d="M38 14 C41 40 50 49 76 52 C50 55 41 64 38 90 C35 64 26 55 0 52 C26 49 35 40 38 14 Z"/><path d="M74 6 C76 21 81 26 96 28 C81 30 76 35 74 50 C72 35 67 30 52 28 C67 26 72 21 74 6 Z"/></clipPath><mask id="k-sec-ai-back"><rect width="100" height="100" fill="#fff"/><path d="M74 6 C76 21 81 26 96 28 C81 30 76 35 74 50 C72 35 67 30 52 28 C67 26 72 21 74 6 Z" fill="#000" stroke="#000" stroke-width="6" stroke-linejoin="round"/></mask></defs><path d="M38 14 C41 40 50 49 76 52 C50 55 41 64 38 90 C35 64 26 55 0 52 C26 49 35 40 38 14 Z" fill="var(--emblem-plate1)" fill-opacity=".92" mask="url(#k-sec-ai-back)"/><path d="M74 6 C76 21 81 26 96 28 C81 30 76 35 74 50 C72 35 67 30 52 28 C67 26 72 21 74 6 Z" fill="var(--emblem-plate2)" fill-opacity=".68"/><rect width="100" height="100" fill="url(#jy-emblem-grain)" clip-path="url(#p-sec-ai)"/></svg><span data-i18n="optAISettings">AI 語境翻譯</span></div>
 
           <div class="setting-item">
             <div class="setting-info">
@@ -3740,7 +4020,7 @@
       <!-- TTS Settings -->
       <div class="settings-card" id="sec-tts">
         <div class="settings-section">
-          <div class="section-title" data-i18n="optTTSSettings">語音設定 (TTS)</div>
+          <div class="section-title"><svg class="section-emblem" viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><defs><clipPath id="p-sec-tts"><path d="M10 35 H28 L56 14 V86 L28 65 H10 A6 6 0 0 1 4 59 V41 A6 6 0 0 1 10 35 Z"/><path d="M53.4 39.6 A5.5 5.5 0 0 1 60.7 31.4 A25 25 0 0 1 60.7 68.6 A5.5 5.5 0 0 1 53.4 60.4 A14 14 0 0 0 53.4 39.6 Z"/><path d="M65.9 24.0 A5.5 5.5 0 0 1 72.9 15.5 A45 45 0 0 1 72.9 84.5 A5.5 5.5 0 0 1 65.9 76.0 A34 34 0 0 0 65.9 24.0 Z"/></clipPath></defs><path d="M10 35 H28 L56 14 V86 L28 65 H10 A6 6 0 0 1 4 59 V41 A6 6 0 0 1 10 35 Z" fill="var(--emblem-plate1)" fill-opacity=".9"/><g fill="var(--emblem-plate2)" fill-opacity=".58"><path d="M53.4 39.6 A5.5 5.5 0 0 1 60.7 31.4 A25 25 0 0 1 60.7 68.6 A5.5 5.5 0 0 1 53.4 60.4 A14 14 0 0 0 53.4 39.6 Z"/><path d="M65.9 24.0 A5.5 5.5 0 0 1 72.9 15.5 A45 45 0 0 1 72.9 84.5 A5.5 5.5 0 0 1 65.9 76.0 A34 34 0 0 0 65.9 24.0 Z"/></g><rect width="100" height="100" fill="url(#jy-emblem-grain)" clip-path="url(#p-sec-tts)"/></svg><span data-i18n="optTTSSettings">語音設定 (TTS)</span></div>
 
           <div class="setting-item">
             <div class="setting-info">
@@ -4014,7 +4294,7 @@
       <!-- Feedback Card -->
       <div class="settings-card" id="sec-feedback">
         <div class="settings-section">
-          <h2><svg width="20" height="20" viewBox="0 0 24 24" fill="rgba(234, 179, 8, 0.15)" stroke="#eab308" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="display: inline-block; vertical-align: -3px; margin-right: 6px;"><path d="M9 18h6M10 22h4M15.09 14c.18-.98.65-1.74 1.41-2.5A6 6 0 1 0 7.5 11.5c.76.76 1.23 1.52 1.41 2.5"></path></svg><span data-i18n="optFeedbackTitle">意見與反饋</span></h2>
+          <h2 style="display: flex; align-items: center; gap: 10px;"><svg class="section-emblem" viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><defs><clipPath id="p-sec-feedback"><path d="M18 14 H66 A12 12 0 0 1 78 26 V54 A12 12 0 0 1 66 66 H34 L16 82 V66 A12 12 0 0 1 6 54 V26 A12 12 0 0 1 18 14 Z"/><path d="M40 58 L55 49 H92 A9 9 0 0 1 92 67 H55 Z" transform="rotate(-45 72 58)"/></clipPath><mask id="k-sec-feedback-back"><rect width="100" height="100" fill="#fff"/><path d="M40 58 L55 49 H92 A9 9 0 0 1 92 67 H55 Z" transform="rotate(-45 72 58)" fill="#000" stroke="#000" stroke-width="7" stroke-linejoin="round"/></mask></defs><path d="M18 14 H66 A12 12 0 0 1 78 26 V54 A12 12 0 0 1 66 66 H34 L16 82 V66 A12 12 0 0 1 6 54 V26 A12 12 0 0 1 18 14 Z" fill="var(--emblem-plate1)" fill-opacity=".92" mask="url(#k-sec-feedback-back)"/><path d="M40 58 L55 49 H92 A9 9 0 0 1 92 67 H55 Z" transform="rotate(-45 72 58)" fill="var(--emblem-plate2)" fill-opacity=".68"/><rect width="100" height="100" fill="url(#jy-emblem-grain)" clip-path="url(#p-sec-feedback)"/></svg><span data-i18n="optFeedbackTitle">意見與反饋</span></h2>
           <p class="section-desc">
             <span data-i18n="optFeedbackDesc">如果您有任何功能建議或遇到 Bug，歡迎在這裡直接告訴我！</span>
           </p>
@@ -4163,6 +4443,36 @@
             </button>
             <div id="feedbackResult" class="feedback-result-banner" style="display: none;"></div>
           </form>
+
+          <div class="feedback-community-strip">
+            <span class="feedback-community-label" data-i18n="optCommunityTitle">官方社群與支援</span>
+            <div class="feedback-community-links">
+              <a
+                class="community-pill-link"
+                href="https://jyut.hk/support"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M20.317 4.3698a19.7913 19.7913 0 00-4.8851-1.5152.0741.0741 0 00-.0785.0371c-.211.3753-.4447.8648-.6083 1.2495-1.8447-.2762-3.68-.2762-5.4868 0-.1636-.3933-.4058-.8742-.6177-1.2495a.077.077 0 00-.0785-.037 19.7363 19.7363 0 00-4.8852 1.515.0699.0699 0 00-.0321.0277C.5334 9.0458-.319 13.5799.0992 18.0578a.0824.0824 0 00.0312.0561c2.0528 1.5076 4.0413 2.4228 5.9929 3.0294a.0777.0777 0 00.0842-.0276c.4616-.6304.8731-1.2952 1.226-1.9942a.076.076 0 00-.0416-.1057c-.6528-.2476-1.2743-.5495-1.8722-.8923a.077.077 0 01-.0076-.1277c.1258-.0943.2517-.1923.3718-.2914a.0743.0743 0 01.0776-.0105c3.9278 1.7933 8.18 1.7933 12.0614 0a.0739.0739 0 01.0785.0095c.1202.099.246.1981.3728.2924a.077.077 0 01-.0066.1276 12.2986 12.2986 0 01-1.873.8914.0766.0766 0 00-.0407.1067c.3604.698.7719 1.3628 1.225 1.9932a.076.076 0 00.0842.0286c1.961-.6067 3.9495-1.5219 6.0023-3.0294a.077.077 0 00.0313-.0552c.5004-5.177-.8382-9.6739-3.5485-13.6604a.061.061 0 00-.0312-.0286zM8.02 15.3312c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9555-2.4189 2.157-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.9555 2.4189-2.1569 2.4189zm7.9748 0c-1.1825 0-2.1569-1.0857-2.1569-2.419 0-1.3332.9554-2.4189 2.1569-2.4189 1.2108 0 2.1757 1.0952 2.1568 2.419 0 1.3332-.946 2.4189-2.1568 2.4189Z" />
+                </svg>
+                <span data-i18n="optCommunityDiscord">Discord 社群</span>
+                <span class="ext-arrow" aria-hidden="true">↗</span>
+              </a>
+              <a
+                class="community-pill-link"
+                href="https://jyut.hk/support#xiaohongshu"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M22.405 9.879c.002.016.01.02.07.019h.725a.797.797 0 0 0 .78-.972.794.794 0 0 0-.884-.618.795.795 0 0 0-.692.794c0 .101-.002.666.001.777zm-11.509 4.808c-.203.001-1.353.004-1.685.003a2.528 2.528 0 0 1-.766-.126.025.025 0 0 0-.03.014L7.7 16.127a.025.025 0 0 0 .01.032c.111.06.336.124.495.124.66.01 1.32.002 1.981 0 .01 0 .02-.006.023-.015l.712-1.545a.025.025 0 0 0-.024-.036zM.477 9.91c-.071 0-.076.002-.076.01a.834.834 0 0 0-.01.08c-.027.397-.038.495-.234 3.06-.012.24-.034.389-.135.607-.026.057-.033.042.003.112.046.092.681 1.523.787 1.74.008.015.011.02.017.02.008 0 .033-.026.047-.044.147-.187.268-.391.371-.606.306-.635.44-1.325.486-1.706.014-.11.021-.22.03-.33l.204-2.616.022-.293c.003-.029 0-.033-.03-.034zm7.203 3.757a1.427 1.427 0 0 1-.135-.607c-.004-.084-.031-.39-.235-3.06a.443.443 0 0 0-.01-.082c-.004-.011-.052-.008-.076-.008h-1.48c-.03.001-.034.005-.03.034l.021.293c.076.982.153 1.964.233 2.946.05.4.186 1.085.487 1.706.103.215.223.419.37.606.015.018.037.051.048.049.02-.003.742-1.642.804-1.765.036-.07.03-.055.003-.112zm3.861-.913h-.872a.126.126 0 0 1-.116-.178l1.178-2.625a.025.025 0 0 0-.023-.035l-1.318-.003a.148.148 0 0 1-.135-.21l.876-1.954a.025.025 0 0 0-.023-.035h-1.56c-.01 0-.02.006-.024.015l-.926 2.068c-.085.169-.314.634-.399.938a.534.534 0 0 0-.02.191.46.46 0 0 0 .23.378.981.981 0 0 0 .46.119h.59c.041 0-.688 1.482-.834 1.972a.53.53 0 0 0-.023.172.465.465 0 0 0 .23.398c.15.092.342.12.475.12l1.66-.001c.01 0 .02-.006.023-.015l.575-1.28a.025.025 0 0 0-.024-.035zm-6.93-4.937H3.1a.032.032 0 0 0-.034.033c0 1.048-.01 2.795-.01 6.829 0 .288-.269.262-.28.262h-.74c-.04.001-.044.004-.04.047.001.037.465 1.064.555 1.263.01.02.03.033.051.033.157.003.767.009.938-.014.153-.02.3-.06.438-.132.3-.156.49-.419.595-.765.052-.172.075-.353.075-.533.002-2.33 0-4.66-.007-6.991a.032.032 0 0 0-.032-.032zm11.784 6.896c0-.014-.01-.021-.024-.022h-1.465c-.048-.001-.049-.002-.05-.049v-4.66c0-.072-.005-.07.07-.07h.863c.08 0 .075.004.075-.074V8.393c0-.082.006-.076-.08-.076h-3.5c-.064 0-.075-.006-.075.073v1.445c0 .083-.006.077.08.077h.854c.075 0 .07-.004.07.07v4.624c0 .095.008.084-.085.084-.37 0-1.11-.002-1.304 0-.048.001-.06.03-.06.03l-.697 1.519s-.014.025-.008.036c.006.01.013.008.058.008 1.748.003 3.495.002 5.243.002.03-.001.034-.006.035-.033v-1.539zm4.177-3.43c0 .013-.007.023-.02.024-.346.006-.692.004-1.037.004-.014-.002-.022-.01-.022-.024-.005-.434-.007-.869-.01-1.303 0-.072-.006-.071.07-.07l.733-.003c.041 0 .081.002.12.015.093.025.16.107.165.204.006.431.002 1.153.001 1.153zm2.67.244a1.953 1.953 0 0 0-.883-.222h-.18c-.04-.001-.04-.003-.042-.04V10.21c0-.132-.007-.263-.025-.394a1.823 1.823 0 0 0-.153-.53 1.533 1.533 0 0 0-.677-.71 2.167 2.167 0 0 0-1-.258c-.153-.003-.567 0-.72 0-.07 0-.068.004-.068-.065V7.76c0-.031-.01-.041-.046-.039H17.93s-.016 0-.023.007c-.006.006-.008.012-.008.023v.546c-.008.036-.057.015-.082.022h-.95c-.022.002-.028.008-.03.032v1.481c0 .09-.004.082.082.082h.913c.082 0 .072.128.072.128V11.19s.003.117-.06.117h-1.482c-.068 0-.06.082-.06.082v1.445s-.01.068.064.068h1.457c.082 0 .076-.006.076.079v3.225c0 .088-.007.081.082.081h1.43c.09 0 .082.007.082-.08v-3.27c0-.029.006-.035.033-.035l2.323-.003c.098 0 .191.02.28.061a.46.46 0 0 1 .274.407c.008.395.003.79.003 1.185 0 .259-.107.367-.33.367h-1.218c-.023.002-.029.008-.028.033.184.437.374.871.57 1.303a.045.045 0 0 0 .04.026c.17.005.34.002.51.003.15-.002.517.004.666-.01a2.03 2.03 0 0 0 .408-.075c.59-.18.975-.698.976-1.313v-1.981c0-.128-.01-.254-.034-.38 0 .078-.029-.641-.724-.998z" />
+                </svg>
+                <span data-i18n="optCommunityXiaohongshu">小紅書 · jyut_hk</span>
+                <span class="ext-arrow" aria-hidden="true">↗</span>
+              </a>
+            </div>
+          </div>
         </div>
       </div>
 
@@ -4183,6 +4493,7 @@
         <p>
           <!-- Words.hk 的版權告示、免責聲明與特別鳴謝名單，以及譯文、錄音與各來源的授權全文 -->
           <a href="data-licence.html" target="_blank" data-i18n="optFooterDataLicense">詞典與譯文數據授權（版權告示與全文）</a>
+          · <a href="privacy-policy.html" target="_blank" data-i18n="optFooterPrivacy">隱私政策</a>
         </p>
       </div>
       </div>

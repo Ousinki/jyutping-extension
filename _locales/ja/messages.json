@@ -1,6 +1,6 @@
 {
   "clDesc": {
-    "message": "今回のアップデートの 2 つの目玉：",
+    "message": "今回のアップデートの 3 つの目玉：",
     "description": "Changelog description"
   },
   "clItem10": {
@@ -20,6 +20,9 @@
   },
   "clItem21": {
     "message": "<b>単語帳をクラウド同期</b>：メール確認コードまたは Google でログイン（任意）すると、単語帳がこの拡張機能・iOS アプリ・ログイン済みの他のブラウザ間で自動同期されます。ログインしなくても端末内でそのまま使えます。"
+  },
+  "clItem22": {
+    "message": "<b>公式コミュニティをフォロー</b>：Discord コミュニティへの参加や小紅書（jyut_hk）のフォローで、広東語学習の交流や最新アップデート情報、フィードバックの共有ができます。<span class=\"changelog-links\"><a class=\"changelog-link\" href=\"https://discord.gg/EgJjRK6heX\" target=\"_blank\" rel=\"noopener noreferrer\">Discord に参加 →</a><a class=\"changelog-link\" href=\"https://jyut.hk/support#xiaohongshu\" target=\"_blank\" rel=\"noopener noreferrer\">小紅書をフォロー →</a></span>"
   },
   "clItem5": {
     "message": "🎨 <b>新しいルビ背景スタイル</b>：ルビ注音モードで「単色背景」と「フェード背景」をサポートし、どんなウェブページの背景でも発音記号がはっきりと見えるようになりました。",
@@ -74,7 +77,7 @@
     "description": "extActionTitle"
   },
   "extDescription": {
-    "message": "中国語の文字にマウスを合わせるだけで、広東語の発音（Jyutping / Yale）と英語の意味が表示されます。AIによる文脈翻訳にも対応しています。",
+    "message": "中国語にマウスを合わせると、広東語の発音（粤拼）・意味・音声を表示。単語帳は iPhone アプリ「JHK」と同期できます。",
     "description": "extDescription"
   },
   "extName": {
@@ -671,6 +674,18 @@
   "optSend": {
     "message": "フィードバックを送信",
     "description": "optSend"
+  },
+  "optCommunityTitle": {
+    "message": "公式コミュニティ・サポート",
+    "description": "optCommunityTitle"
+  },
+  "optCommunityDiscord": {
+    "message": "Discord コミュニティ",
+    "description": "optCommunityDiscord"
+  },
+  "optCommunityXiaohongshu": {
+    "message": "小紅書 · jyut_hk",
+    "description": "optCommunityXiaohongshu"
   },
   "optSending": {
     "message": "送信中...",
@@ -1801,5 +1816,9 @@
   },
   "optSurfaceDark": {
     "message": "ダーク（紙）"
+  },
+  "optFooterPrivacy": {
+    "message": "プライバシーポリシー",
+    "description": "optFooterPrivacy"
   }
 }

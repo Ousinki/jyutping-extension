@@ -1,6 +1,6 @@
 {
   "clDesc": {
-    "message": "這次更新有兩大亮點：",
+    "message": "這次更新有三大亮點：",
     "description": "Changelog description"
   },
   "clItem10": {
@@ -20,6 +20,9 @@
   },
   "clItem21": {
     "message": "<b>生詞本雲端同步</b>：以電郵驗證碼或 Google 登入（可選），生詞本會在擴展、iOS App 及你其他已登入的瀏覽器之間自動同步；不登入亦照常在本機使用。"
+  },
+  "clItem22": {
+    "message": "<b>官方社群開放關注</b>：歡迎加入 Discord 社群或關注小紅書（jyut_hk），交流粵語學習心得、獲取更新動態與反饋建議。<span class=\"changelog-links\"><a class=\"changelog-link\" href=\"https://discord.gg/EgJjRK6heX\" target=\"_blank\" rel=\"noopener noreferrer\">加入 Discord →</a><a class=\"changelog-link\" href=\"https://jyut.hk/support#xiaohongshu\" target=\"_blank\" rel=\"noopener noreferrer\">關注小紅書 →</a></span>"
   },
   "clItem5": {
     "message": "🎨 <b>新增注音背景樣式</b>：Ruby 內嵌注音模式現已支援「實色背景」與「消散背景」，在任何網頁背景下都能保證音標清晰可見。",
@@ -74,7 +77,7 @@
     "description": "extActionTitle"
   },
   "extDescription": {
-    "message": "滑鼠懸停中文字即可顯示粵語發音（粵拼/Yale）同埋英文解釋，支援 AI 語境翻譯",
+    "message": "滑鼠懸停中文字，即睇粵拼、釋義同發音；生詞本可同 iPhone 上嘅 JHK 粵語詞典同步",
     "description": "extDescription"
   },
   "extName": {
@@ -692,6 +695,18 @@
   "optSend": {
     "message": "發送反饋",
     "description": "optSend"
+  },
+  "optCommunityTitle": {
+    "message": "官方社群與支援",
+    "description": "optCommunityTitle"
+  },
+  "optCommunityDiscord": {
+    "message": "Discord 社群",
+    "description": "optCommunityDiscord"
+  },
+  "optCommunityXiaohongshu": {
+    "message": "小紅書 · jyut_hk",
+    "description": "optCommunityXiaohongshu"
   },
   "optSending": {
     "message": "發送中...",
@@ -1804,5 +1819,9 @@
   },
   "optSurfaceDark": {
     "message": "深色紙面"
+  },
+  "optFooterPrivacy": {
+    "message": "隱私政策",
+    "description": "optFooterPrivacy"
   }
 }

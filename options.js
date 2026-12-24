@@ -5,7 +5,7 @@
 
 import GoogleAnalytics from './scripts/google-analytics.js';
 import './edge-tts-client.js';
-import { EDITIONS, DAILY, DAILY_EDITION_IDS, editionById, THEME_VERSION, resolveEdition, resolveSurface, buildThemeVars, normalizeThemeSettings, clothAssetPath, paperAssetPath, paperPalette } from './bookcloth-editions.js';
+import { EDITIONS, DAILY, DAILY_EDITION_IDS, editionById, THEME_VERSION, resolveEdition, resolveSurface, buildThemeVars, normalizeThemeSettings, clothAssetPath, paperAssetPath, paperPalette, onClothColor, mix, IVORY } from './bookcloth-editions.js';
 
 
 // 立即應用主題，防止閃爍
@@ -81,7 +81,8 @@ async function applyI18n(lang) {
                 }
             }
         } else {
-            el.innerHTML = activeDict[key];
+            const val = key === 'clTitle' ? activeDict[key].replace(/^🚀\s*/, '') : activeDict[key];
+            el.innerHTML = val;
         }
       }
     }
@@ -362,14 +363,67 @@ async function applyI18n(lang) {
   // Pull cloud settings on options page load
   pullTranslationSettingsFromCloud();
 
+  /** 固定種子生成雙版疊印徽章的斑駁網點 <pattern>（只建一次，不閃爍） */
+  function initEmblemGrainPattern() {
+    const pattern = document.getElementById('jy-emblem-grain');
+    if (!pattern || pattern.childNodes.length) return;
+    const NS = 'http://www.w3.org/2000/svg';
+    const makePass = (seed, fillVar, opacity, count) => {
+      const g = document.createElementNS(NS, 'g');
+      g.setAttribute('fill', `var(${fillVar})`);
+      g.setAttribute('fill-opacity', String(opacity));
+      let s = seed;
+      const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) & 0x7fffffff; return s / 0x7fffffff; };
+      for (let i = 0; i < count; i++) {
+        const c = document.createElementNS(NS, 'circle');
+        c.setAttribute('cx', (rnd() * 100).toFixed(1));
+        c.setAttribute('cy', (rnd() * 100).toFixed(1));
+        c.setAttribute('r', '1.15');
+        g.appendChild(c);
+      }
+      return g;
+    };
+    pattern.appendChild(makePass(0x2f6e2b1, '--emblem-speck-light', 0.32, 360));
+    pattern.appendChild(makePass(0x51a79e13, '--emblem-speck-dark', 0.24, 360));
+  }
+  initEmblemGrainPattern();
+
+  /** 讓頁眉書布、目錄點綴色與雙版疊印徽章跟隨當前選中的書布版本；其餘連結與主按鈕維持沉穩的 JHK 香港紅 */
+  function applyPageBookclothChrome(edition, pageDark) {
+    const root = document.documentElement.style;
+    const pageSurface = pageDark ? 'dark' : 'light';
+    const pal = paperPalette(edition, pageSurface);
+    const tone = pageDark ? edition.dark : edition.light;
+    const clothFg = onClothColor(edition);
+    const isLightCloth = !!edition.lightCloth;
+    // 雙版疊印第一版：淺色用布面 mid，深色用 edge 向象牙白提亮 50%（符合 bookcloth-overprint-design 規則 6）
+    const plate1 = pageDark
+      ? (isLightCloth ? '#D97B82' : mix(tone.edge, IVORY, 0.5))
+      : (isLightCloth ? '#8A1C1C' : tone.mid);
+    root.setProperty('--toc-accent', pal.accent);
+    root.setProperty('--emblem-plate1', plate1);
+    root.setProperty('--emblem-plate2', pageDark ? '#ECE6E1' : '#2A2224');
+    root.setProperty('--emblem-speck-light', pageDark ? '#1D1A1B' : '#FBF7F1');
+    root.setProperty('--emblem-speck-dark', pageDark ? '#131112' : '#2A2224');
+    root.setProperty('--jy-masthead-bg', tone.mid);
+    root.setProperty('--jy-masthead-img', `url("${chrome.runtime.getURL(clothAssetPath(edition.id, pageSurface))}")`);
+    root.setProperty('--jy-masthead-fg', clothFg);
+    root.setProperty('--jy-masthead-fg-soft', isLightCloth ? 'rgba(33, 26, 23, 0.72)' : 'rgba(255, 247, 243, 0.8)');
+    root.setProperty('--jy-masthead-border', isLightCloth ? 'rgba(33, 26, 23, 0.16)' : 'rgba(255, 247, 243, 0.22)');
+    root.setProperty('--jy-masthead-btn-bg', isLightCloth ? 'rgba(33, 26, 23, 0.06)' : 'rgba(255, 247, 243, 0.11)');
+    root.setProperty('--jy-masthead-btn-hover', isLightCloth ? 'rgba(33, 26, 23, 0.12)' : 'rgba(255, 247, 243, 0.2)');
+    root.setProperty('--jy-masthead-line', edition.line || tone.deep);
+  }
+
   // 更新主題預覽：與 content 腳本相同的書布變量與材質
   function updateThemePreview() {
     const dict = document.getElementById('cantonese-popup-dict');
-    if (!dict) return;
     const edition = resolveEdition(themeState.popupTheme);
     const systemDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
     // 跟隨網頁明暗：設定頁本身沒有「網頁」，以設定頁的深淺外觀示意
     const pageDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    applyPageBookclothChrome(edition, pageDark);
+    if (!dict) return;
     const surface = resolveSurface({ mode: themeState.popupThemeMode, surface: themeState.popupSurface, systemDark, pageDark, dayStart: themeState.popupThemeDayStart, nightStart: themeState.popupThemeNightStart });
     for (const [key, value] of Object.entries(buildThemeVars(edition, surface))) dict.style.setProperty(key, value);
     dict.style.setProperty('--jy-bookcloth-img', `url("${chrome.runtime.getURL(clothAssetPath(edition.id, surface))}")`);
@@ -3192,7 +3246,7 @@ async function applyI18n(lang) {
                 <div style="font-size: 14px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">尚未登入帳號</div>
                 <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.5;">登入後可享受生詞本多端自動雲備份、與 JYUT.HK 手機 APP 同步等專屬服務。</div>
               </div>
-              <button id="optLoginBtn" style="display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px; border-radius: 8px; background: var(--primary); color: #fff; border: none; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; box-shadow: 0 2px 6px rgba(138, 28, 28, 0.2);">
+              <button id="optLoginBtn" style="display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px; border-radius: 9px; background: var(--primary-solid, var(--primary)); color: var(--on-primary-solid, #FFF7F3); border: none; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path><polyline points="10 17 15 12 10 7"></polyline><line x1="15" y1="12" x2="3" y2="12"></line></svg>
                 <span>立即登入</span>
               </button>
