@@ -5,7 +5,7 @@ import { describe, test } from 'node:test';
 import {
   syllableText, readingText, jyutpingToYale, clauseText, exampleLineText, convertDefs, convertWordshkEntry,
   mergeDefs, syncWordshk, fixMisfiledHeadwords, fixYueInEnglish, mandarinGlosses, addKaifangcidian,
-  isThinEntry, stripRemovedIds, dropEmptied, refreshOldSpellings, dedupeEntryIds,
+  isThinEntry, stripRemovedIds, dropEmptied, refreshOldSpellings, dedupeEntryIds, flagMandarinNotes,
   KAIFANGCIDIAN_SOURCE,
 } from '../scripts/sync-app-dictionary.js';
 
@@ -228,5 +228,22 @@ describe('《開放粵語詞典》補充詞條', () => {
     const before = JSON.stringify(dict);
     assert.deepEqual(addKaifangcidian(dict, apps, zho), { added: 0, aliases: 0, skipped: ['人工'] });
     assert.equal(JSON.stringify(dict), before);
+  });
+});
+
+describe('普粵對照的中文說明', () => {
+  test('eng 裡的「普通話詞彙…」加上 zh；英文釋義、粵語釋義與 Words.hk 詞條不動；重跑不再改', () => {
+    const note = '普通話詞彙，對應地道粵語說法：遇溺';
+    const dict = {
+      淹溺: { english: [note], entries: [{ id: 0, defs: [{ yue: '', eng: note, egs: [] }] }] },
+      溺水: { entries: [{ id: 0, defs: [{ yue: '', eng: 'to drown', egs: [] }] }, { id: 9, defs: [{ yue: '', eng: note, egs: [] }] }] },
+      遇溺: { entries: [{ id: 0, defs: [{ yue: note, eng: note, egs: [] }] }] },
+    };
+    assert.deepEqual(flagMandarinNotes(dict), { defsFlagged: 1, keys: ['淹溺'] });
+    assert.deepEqual(dict.淹溺.entries[0].defs[0], { yue: '', eng: note, zh: true, egs: [] });
+    assert.deepEqual(dict.淹溺.english, [note]);
+    assert.equal(dict.溺水.entries.some((e) => e.defs.some((d) => d.zh)), false);
+    assert.equal('zh' in dict.遇溺.entries[0].defs[0], false);
+    assert.deepEqual(flagMandarinNotes(dict), { defsFlagged: 0, keys: [] });
   });
 });

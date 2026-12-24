@@ -30,6 +30,9 @@
  *   4. 《開放粵語詞典》的補充詞條（app id 400000 起，粵語欄與英文欄都是空的）：
  *      新增為 source: "kaifangcidian" 的詞條，義項 { yue: "", eng: <國語解釋>, zh: true }。
  *      已有的鍵不覆蓋。
+ *   5. 普粵對照的詞條（鍵是普通話詞，唯一的義項是「普通話詞彙，對應地道粵語說法：…」）：
+ *      那句說明是中文，卻放在 eng → 加上 zh: true，彈窗把它當中文顯示（lang="zh"，簡體介面轉成簡體）。
+ *      文字與位置不動。
  *
  * 不改：CC-Canto / CC-CEDICT 的英文釋義、普粵對照、自定義詞條。
  */
@@ -438,6 +441,31 @@ export function mandarinGlosses(app, zhoRow) {
   return glosses.every(Boolean) ? glosses : null;
 }
 
+export const MANDARIN_NOTE_PREFIX = '普通話詞彙';
+
+/**
+ * 5. 普粵對照詞條的中文說明（id 0、yue 空白、eng 以「普通話詞彙」開頭）加上 zh: true。
+ * 回傳 { defsFlagged, keys }。
+ */
+export function flagMandarinNotes(dictionary) {
+  let defsFlagged = 0;
+  const keys = [];
+  for (const [key, record] of Object.entries(dictionary)) {
+    let hit = false;
+    for (const entry of (record && record.entries) || []) {
+      if (entry.id !== 0) continue;
+      for (const def of entry.defs || []) {
+        if (def.zh || def.yue || typeof def.eng !== 'string' || !def.eng.startsWith(MANDARIN_NOTE_PREFIX)) continue;
+        def.zh = true;
+        defsFlagged++;
+        hit = true;
+      }
+    }
+    if (hit) keys.push(key);
+  }
+  return { defsFlagged, keys };
+}
+
 /** 4. 《開放粵語詞典》補充詞條。回傳 { added, skipped: [已有的鍵…] }。 */
 export function addKaifangcidian(dictionary, appEntries, zho) {
   let added = 0;
@@ -482,6 +510,63 @@ export function readJsonl(text) {
   return text.split('\n').filter((line) => line.trim()).map((line) => JSON.parse(line));
 }
 
+/**
+ * 6. 套用 app/tools/dict_release/data/compliance_rules.json 中的合規規則，
+ * 確保 CC-CEDICT（id 0）的違禁詞與主權改寫同步生效，且不遺留簡體別名鍵。
+ */
+export function applyComplianceRules(dictionary, rules) {
+  if (!rules) return { keysRemoved: 0, keysRewritten: 0 };
+  const removedHeadwords = new Set();
+  for (const item of rules.removals || []) {
+    for (const part of String(item.headword || '').split('/')) {
+      const w = part.trim();
+      if (w) removedHeadwords.add(w);
+    }
+  }
+  for (const hw of (rules.guard_patterns && rules.guard_patterns.forbidden_headwords) || []) {
+    if (hw) removedHeadwords.add(hw);
+  }
+  // 僅針對無同名常規詞的違禁字頭刪鍵（避免誤刪 78007 雨傘、121157 狗屋）
+  const preserveSharedHeadwords = new Set(['雨傘', '雨伞', '狗屋']);
+  let keysRemoved = 0;
+  for (const [key, rec] of Object.entries(dictionary)) {
+    if (preserveSharedHeadwords.has(key)) continue;
+    const trad = rec && rec.traditional;
+    const simp = rec && rec.simplified;
+    if (removedHeadwords.has(key) || (trad && removedHeadwords.has(trad)) || (simp && removedHeadwords.has(simp))) {
+      delete dictionary[key];
+      keysRemoved++;
+    }
+  }
+
+  let keysRewritten = 0;
+  for (const [idStr, rw] of Object.entries(rules.rewrites || {})) {
+    const id = Number(idStr);
+    if (id < WORDSHK_MAX_ID) continue; // Words.hk 詞條已在步驟 1 由 app 同步
+    const targets = String(rw.headword || '').split('/').map((s) => s.trim()).filter(Boolean);
+    const defPatch = (rw.defs || [])[0];
+    const newEng = defPatch && defPatch.e ? clauseText(defPatch.e, false) : '';
+    if (!newEng) continue;
+    for (const [key, rec] of Object.entries(dictionary)) {
+      if (!rec) continue;
+      if (!targets.includes(key) && !targets.includes(rec.traditional)) continue;
+      let touched = false;
+      for (const entry of rec.entries || []) {
+        if (entry.id === 0 && Array.isArray(entry.defs) && entry.defs.length > 0) {
+          entry.defs = [{ yue: '', eng: newEng, egs: [] }];
+          touched = true;
+        }
+      }
+      if (Array.isArray(rec.english) && rec.english.length > 0) {
+        rec.english = [newEng];
+        touched = true;
+      }
+      if (touched) keysRewritten++;
+    }
+  }
+  return { keysRemoved, keysRewritten };
+}
+
 function arg(name, fallback) {
   const i = process.argv.indexOf(name);
   return i > -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
@@ -491,9 +576,11 @@ function main() {
   const appPath = arg('--app-entries');
   const zhoPath = arg('--zho');
   const dictPath = path.resolve(root, arg('--dict', 'dictionary.json'));
+  const defaultCompliance = path.resolve(root, '../app/tools/dict_release/data/compliance_rules.json');
+  const compliancePath = arg('--compliance', fs.existsSync(defaultCompliance) ? defaultCompliance : null);
   const dryRun = process.argv.includes('--dry-run');
   if (!appPath || !zhoPath) {
-    console.error('用法：node --max-old-space-size=8192 scripts/sync-app-dictionary.js --app-entries <jsonl> --zho <zho_trans.jsonl.gz> [--dry-run]');
+    console.error('用法：node --max-old-space-size=8192 scripts/sync-app-dictionary.js --app-entries <jsonl> --zho <zho_trans.jsonl.gz> [--compliance <rules.json>] [--dry-run]');
     process.exit(2);
   }
 
@@ -502,6 +589,7 @@ function main() {
   const keysBefore = Object.keys(dictionary).length;
   const app = readJsonl(fs.readFileSync(appPath, 'utf8'));
   const zho = new Map(readJsonl(zlib.gunzipSync(fs.readFileSync(zhoPath)).toString('utf8')).map((r) => [r.id, r.d]));
+  const complianceRules = compliancePath && fs.existsSync(compliancePath) ? JSON.parse(fs.readFileSync(compliancePath, 'utf8')) : null;
   const wordshk = app.filter((e) => e.i < WORDSHK_MAX_ID);
   const headwords = new Map(wordshk.map((e) => [e.i, new Map((e.v || []).filter((v) => v && v.w).map((v) => [v.w, v.ws || v.w]))]));
   console.log(`   dictionary.json ${keysBefore.toLocaleString()} 鍵；app ${app.length.toLocaleString()} 條（Words.hk ${wordshk.length.toLocaleString()}）`);
@@ -515,6 +603,8 @@ function main() {
   const misfiled = fixMisfiledHeadwords(dictionary, headwords);
   const yue = fixYueInEnglish(dictionary);
   const kfcd = addKaifangcidian(dictionary, app, zho);
+  const notes = flagMandarinNotes(dictionary);
+  const compliance = applyComplianceRules(dictionary, complianceRules);
 
   const sample = (list) => list.slice(0, 12).join('、') + (list.length > 12 ? ' …' : '');
   console.log(`1. Words.hk：新增 ${ws.added.length} 個 id（${sample(ws.added)}），更新 ${ws.updated.length} 個 id（${sample(ws.updated)}）；新鍵 ${ws.keysAdded}，改動的鍵 ${ws.keysChanged}`);
@@ -524,6 +614,8 @@ function main() {
   console.log(`2. 放錯詞頭：${misfiled.length} 個鍵（${sample(misfiled)}）`);
   console.log(`3. [粵] 在 eng：${yue.defsFixed} 個義項（${yue.keys.length} 個鍵），接回例句 ${yue.examplesAttached} 組`);
   console.log(`4. 開放粵語詞典：新增 ${kfcd.added} 條，簡體鍵 ${kfcd.aliases}；已有鍵而略過 ${kfcd.skipped.length}（${sample(kfcd.skipped)}）`);
+  console.log(`5. 普粵對照的中文說明：標記 ${notes.defsFlagged} 個義項（${notes.keys.length} 個鍵）`);
+  console.log(`6. 合規規則：移除 ${compliance.keysRemoved} 個違禁鍵，改寫 ${compliance.keysRewritten} 個補充詞鍵`);
   console.log(`   鍵：${keysBefore.toLocaleString()} → ${Object.keys(dictionary).length.toLocaleString()}`);
 
   if (dryRun) {
