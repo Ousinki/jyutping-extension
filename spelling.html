@@ -9,42 +9,66 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;800&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700;800&family=Noto+Serif+TC:wght@600;700&display=swap"
       rel="stylesheet"
     />
     <style>
       :root {
         --primary: #8A1C1C;
-        --primary-light: #B42929;
-        --primary-dark: #382424;
-        --accent: #22c55e;
-        --bg: #f8fafc;
-        --bg-card: #ffffff;
-        --bg-input: #f1f5f9;
-        --text-primary: #1e293b;
-        --text-secondary: #64748b;
-        --text-muted: #94a3b8;
-        --border: #e2e8f0;
-        --success: #22c55e;
-        --warning: #f59e0b;
-        --danger: #ef4444;
-        --transition: 200ms ease;
+        --primary-light: #A82626;
+        --primary-dark: #541D23;
+        --primary-solid: #8A1C1C;
+        --primary-solid-hover: #A82626;
+        --on-primary-solid: #FFF7F3;
+        --emblem-plate1: #6E2831;
+        --emblem-plate2: #2A2224;
+        --emblem-speck-light: #FBF7F1;
+        --emblem-speck-dark: #2A2224;
+        --accent: #2F6F58;
+        --bg: #F3EEE5;
+        --bg-card: #FBF7F1;
+        --bg-input: #F0E9DE;
+        --text-primary: #2A2224;
+        --text-secondary: #665B59;
+        --text-muted: #8E827E;
+        --border: rgba(62, 46, 36, 0.12);
+        --border-strong: rgba(62, 46, 36, 0.22);
+        --shadow:
+          0 1px 2px rgba(42, 34, 36, 0.04),
+          0 10px 28px -18px rgba(42, 34, 36, 0.14);
+        --font-serif: "Noto Serif TC", "Songti TC", "STSong", "PMingLiU", Georgia, serif;
+        --success: #2F6F58;
+        --warning: #C07A18;
+        --danger: #B83232;
+        --transition: 180ms ease;
       }
 
       :root[data-theme="dark"] {
-        --primary: #e05353;
-        --primary-light: #f87171;
-        --primary-dark: #b91c1c;
-        --bg: #121214;
-        --bg-card: #1c1b1e;
-        --bg-input: #262529;
-        --text-primary: #f3f2f5;
-        --text-secondary: #b5b2ba;
-        --text-muted: #7a7780;
-        --border: #333138;
-        --success: #34d399;
-        --warning: #fbbf24;
-        --danger: #f87171;
+        --primary: #D94B4B;
+        --primary-light: #EA6666;
+        --primary-dark: #9E2424;
+        --primary-solid: #C23838;
+        --primary-solid-hover: #D94B4B;
+        --on-primary-solid: #FFF7F3;
+        --emblem-plate1: #BE9296;
+        --emblem-plate2: #ECE6E1;
+        --emblem-speck-light: #1D1A1B;
+        --emblem-speck-dark: #131112;
+        --accent: #5DB896;
+        --bg: #131112;
+        --bg-card: #1D1A1B;
+        --bg-input: #262223;
+        --text-primary: #ECE6E1;
+        --text-secondary: #B3AAA5;
+        --text-muted: #827975;
+        --border: rgba(255, 247, 243, 0.09);
+        --border-strong: rgba(255, 247, 243, 0.17);
+        --shadow:
+          0 1px 2px rgba(0, 0, 0, 0.28),
+          0 14px 32px -20px rgba(0, 0, 0, 0.55);
+        --success: #5DB896;
+        --warning: #E5A93C;
+        --danger: #E05A5A;
       }
 
       * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -142,6 +166,7 @@
         border: 1px solid var(--border);
         border-radius: 16px;
         padding: 44px 32px 36px;
+        box-shadow: var(--shadow);
         transition: border-color 0.3s, box-shadow 0.3s;
       }
       .sq-card.sq-correct {
@@ -461,13 +486,17 @@
         margin-top: 32px;
       }
       .sq-action-btn {
-        padding: 11px 32px;
+        padding: 11px 28px;
         border-radius: 10px;
-        font-size: 15px;
+        font-size: 14.5px;
         font-weight: 600;
         cursor: pointer;
         border: none;
-        transition: all 0.2s;
+        text-decoration: none;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: all var(--transition);
         font-family: inherit;
       }
       .sq-skip-btn {
@@ -611,22 +640,23 @@
         flex-wrap: wrap;
       }
       .sq-retry-btn {
-        background: var(--primary);
-        color: #fff;
+        background: var(--primary-solid);
+        color: var(--on-primary-solid);
       }
-      .sq-retry-btn:hover { filter: brightness(1.1); }
+      .sq-retry-btn:hover { background: var(--primary-solid-hover); }
       .sq-retry-wrong-btn {
-        background: var(--bg);
+        background: var(--bg-card);
         border: 1px solid var(--border) !important;
         color: var(--text-primary);
       }
       .sq-retry-wrong-btn:hover { border-color: var(--primary) !important; color: var(--primary); }
       .sq-back-to-wb-btn {
-        background: var(--bg);
+        background: var(--bg-card);
         border: 1px solid var(--border) !important;
-        color: var(--text-muted);
+        color: var(--text-secondary);
+        text-decoration: none;
       }
-      .sq-back-to-wb-btn:hover { color: var(--text-primary); }
+      .sq-back-to-wb-btn:hover { color: var(--text-primary); border-color: var(--border-strong) !important; }
 
       /* ===== Review List ===== */
       .sq-review-section {
@@ -804,20 +834,28 @@
         flex-direction: column;
         align-items: center;
         justify-content: center;
-        gap: 12px;
+        gap: 14px;
         text-align: center;
         padding: 40px 20px;
       }
-      .sq-empty svg { color: var(--text-muted); opacity: 0.5; }
+      .sq-empty-emblem {
+        width: 60px;
+        height: 60px;
+        display: block;
+        margin-bottom: 4px;
+      }
       .sq-empty-title {
-        font-size: 18px;
-        font-weight: 600;
+        font-family: var(--font-serif);
+        font-size: 21px;
+        font-weight: 700;
+        letter-spacing: 0.03em;
         color: var(--text-primary);
       }
       .sq-empty-desc {
         font-size: 14px;
-        color: var(--text-muted);
-        max-width: 320px;
+        color: var(--text-secondary);
+        max-width: 340px;
+        line-height: 1.6;
       }
 
       /* ===== TypeDuck Style Jyutping Web IME ===== */
@@ -1566,17 +1604,17 @@
       .sq-modal-save-btn {
         padding: 9px 20px;
         border-radius: 8px;
-        background: var(--primary);
-        color: #fff;
+        background: var(--primary-solid);
+        color: var(--on-primary-solid);
         border: none;
         font-size: 14px;
         font-weight: 600;
         cursor: pointer;
-        transition: all 0.2s;
+        transition: all var(--transition);
         font-family: inherit;
       }
       .sq-modal-save-btn:hover {
-        filter: brightness(1.1);
+        background: var(--primary-solid-hover);
       }
       .sq-modal-cancel-btn {
         padding: 9px 16px;
@@ -1624,6 +1662,12 @@
     </style>
   </head>
   <body>
+    <!-- 共用斑駁網點紋理（bookcloth-overprint-design 雙版疊印空狀態徽章用） -->
+    <svg aria-hidden="true" style="position: absolute; width: 0; height: 0; overflow: hidden; pointer-events: none;">
+      <defs>
+        <pattern id="jy-emblem-grain" width="100" height="100" patternUnits="userSpaceOnUse"></pattern>
+      </defs>
+    </svg>
     <div class="sq-container" id="sqContainer">
       <!-- Content is rendered by spelling.js -->
     </div>

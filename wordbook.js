@@ -252,7 +252,7 @@ function registerWordbookPopover(opts) {
       wordbookSubtitle: 'My Cantonese Word Book',
       wordbookBackToSettings: '返回設定',
       wordbookBackToWordbook: '返回生詞本',
-      wordbookWarning: '生詞本數據僅保存在本機，不會上傳雲端。卸載插件或清除瀏覽數據可能導致生詞丟失。建議定期',
+      wordbookWarning: '生詞本預設保存在本機；可在設定頁登入 JYUT.HK 帳號開啟雲端同步（與 App 互通），或定期',
       wordbookWarningExport: '導出備份',
       wordbookWarningEnd: '以防數據遺失。',
       wordbookTotal: '共',
@@ -309,7 +309,9 @@ function registerWordbookPopover(opts) {
       optEmailPlaceholder: 'your@email.com (方便回覆您)',
       optSend: '發送反饋',
       titleClose: '關閉',
-      dictSearchFallback: '📖 詞典搜索',
+      dictSearchFallback: '詞典搜索',
+      dictMatchStartsWith: '開頭',
+      dictMatchEndsWith: '結尾',
       dictSearchEmpty: '未在詞典中找到匹配結果',
       dictSearchNoDetail: '詞典中未找到 <strong>$1</strong> 的詳細釋義。',
       wordbookAiChat: 'AI 問答',
@@ -497,7 +499,7 @@ function registerWordbookPopover(opts) {
       wordbookSubtitle: 'My Cantonese Word Book',
       wordbookBackToSettings: '返回设定',
       wordbookBackToWordbook: '返回生词本',
-      wordbookWarning: '生词本数据仅保存在本机，不会上传云端。卸载插件或清除浏览数据可能导致生词丢失。建议定期',
+      wordbookWarning: '生词本默认保存在本机；可在设置页登录 JYUT.HK 账号开启云端同步（与 App 互通），或定期',
       wordbookWarningExport: '导出备份',
       wordbookWarningEnd: '以防数据遗失。',
       wordbookTotal: '共',
@@ -556,7 +558,9 @@ function registerWordbookPopover(opts) {
       optEmailPlaceholder: 'your@email.com (方便回复您)',
       optSend: '发送反馈',
       titleClose: '关闭',
-      dictSearchFallback: '📖 词典搜索',
+      dictSearchFallback: '词典搜索',
+      dictMatchStartsWith: '开头',
+      dictMatchEndsWith: '结尾',
       dictSearchEmpty: '未在词典中找到匹配结果',
       dictSearchNoDetail: '词典中未找到 <strong>$1</strong> 的详细释义。',
       wordbookAiChat: 'AI 问答',
@@ -744,7 +748,7 @@ function registerWordbookPopover(opts) {
       wordbookSubtitle: 'Cantonese Vocabulary',
       wordbookBackToSettings: 'Back to Settings',
       wordbookBackToWordbook: 'Back to Wordbook',
-      wordbookWarning: 'Word Book data is stored locally only, not synced to cloud. Uninstalling the extension or clearing browser data may delete your words. Please',
+      wordbookWarning: 'Word Book is stored locally by default. Sign in to your JYUT.HK account in Settings for cloud sync with the app, or',
       wordbookWarningExport: 'export a backup',
       wordbookWarningEnd: 'regularly to prevent data loss.',
       wordbookTotal: 'Total',
@@ -803,7 +807,9 @@ function registerWordbookPopover(opts) {
       optEmailPlaceholder: 'your@email.com (so we can reply)',
       optSend: 'Send Feedback',
       titleClose: 'Close',
-      dictSearchFallback: '📖 Dictionary Search',
+      dictSearchFallback: 'Dictionary Search',
+      dictMatchStartsWith: 'Starts with',
+      dictMatchEndsWith: 'Ends with',
       dictSearchEmpty: 'No matching results found in dictionary',
       dictSearchNoDetail: 'Detailed definition for <strong>$1</strong> not found in dictionary.',
       wordbookAiChat: 'Ask AI',
@@ -991,7 +997,7 @@ function registerWordbookPopover(opts) {
       wordbookSubtitle: '広東語ボキャブラリー',
       wordbookBackToSettings: '設定に戻る',
       wordbookBackToWordbook: '単語帳に戻る',
-      wordbookWarning: '単語帳データはローカルにのみ保存され、クラウドには同期されません。拡張機能のアンインストールやブラウザデータの消去により、データが失われる可能性があります。定期的に',
+      wordbookWarning: '単語帳はデフォルトでローカルに保存されます。設定で JYUT.HK アカウントにログインするとアプリとクラウド同期できます。念のため定期的に',
       wordbookWarningExport: 'バックアップをエクスポート',
       wordbookWarningEnd: 'することをお勧めします。',
       wordbookTotal: '合計',
@@ -1050,7 +1056,9 @@ function registerWordbookPopover(opts) {
       optEmailPlaceholder: 'your@email.com（返信用）',
       optSend: '送信',
       titleClose: '閉じる',
-      dictSearchFallback: '📖 辞書検索',
+      dictSearchFallback: '辞書検索',
+      dictMatchStartsWith: 'で始まる',
+      dictMatchEndsWith: 'で終わる',
       dictSearchEmpty: '辞書に一致する結果が見つかりませんでした',
       dictSearchNoDetail: '辞書に <strong>$1</strong> の詳細な定義が見つかりません。',
       wordbookAiChat: 'AI アシスタント',
@@ -1238,7 +1246,7 @@ function registerWordbookPopover(opts) {
       wordbookSubtitle: '광둥어 어휘',
       wordbookBackToSettings: '설정으로 돌아가기',
       wordbookBackToWordbook: '단어장으로 돌아가기',
-      wordbookWarning: '단어장 데이터는 로컬에만 저장되며 클라우드에 동기화되지 않습니다. 확장 프로그램 제거 또는 브라우저 데이터 삭제 시 데이터가 손실될 수 있습니다. 정기적으로',
+      wordbookWarning: '단어장은 기본적으로 로컬에 저장됩니다. 설정에서 JYUT.HK 계정에 로그인해 앱과 클라우드 동기화를 켜거나, 정기적으로',
       wordbookWarningExport: '백업 내보내기',
       wordbookWarningEnd: '를 권장합니다.',
       wordbookTotal: '총',
@@ -1296,7 +1304,9 @@ function registerWordbookPopover(opts) {
       optEmailPlaceholder: 'your@email.com (답변용)',
       optSend: '피드백 보내기',
       titleClose: '닫기',
-      dictSearchFallback: '📖 사전 검색',
+      dictSearchFallback: '사전 검색',
+      dictMatchStartsWith: '시작',
+      dictMatchEndsWith: '끝',
       dictSearchEmpty: '사전에서 일치하는 결과를 찾을 수 없습니다',
       dictSearchNoDetail: '사전에서 <strong>$1</strong>의 자세한 정의를 찾을 수 없습니다.',
       wordbookAiChat: 'AI 도우미',
@@ -2888,6 +2898,9 @@ function registerWordbookPopover(opts) {
 
   // Build a flat search index from dictionary for faster lookup
   let dictSearchIndex = null;
+  let dictMatchMode = 'all'; // 'all' | 'startsWith' | 'endsWith'
+
+  const hasCjkChar = (s) => /[\u4e00-\u9fff\u3400-\u4dbf]/.test(s || '');
 
   function buildDictSearchIndex() {
     if (!dictionary || dictSearchIndex) return;
@@ -2906,9 +2919,20 @@ function registerWordbookPopover(opts) {
     }
   }
 
-  function searchDictionary(query) {
-    if (!dictSearchIndex || !query) return [];
-    query = query.trim();
+  function searchDictionary(rawInput, explicitMode = dictMatchMode) {
+    if (!dictSearchIndex || !rawInput) return [];
+    let query = rawInput.trim();
+    if (query.length < 1) return [];
+
+    // 支援與 App 一致的萬用字元語法（如 "香*" = 開頭、"*香" = 結尾）
+    let matchMode = explicitMode || 'all';
+    if (query.endsWith('*') && !query.startsWith('*')) {
+      matchMode = 'startsWith';
+      query = query.slice(0, -1).trim();
+    } else if (query.startsWith('*') && !query.endsWith('*')) {
+      matchMode = 'endsWith';
+      query = query.slice(1).trim();
+    }
     if (query.length < 1) return [];
 
     // 去除多餘空格與標點符號，但完整保留 CJK 漢字、英文字母與數字（如 "香 港" -> "香港", "A 貨" -> "A貨", "貨 van" -> "貨van"）
@@ -2920,14 +2944,67 @@ function registerWordbookPopover(opts) {
     const hasTones = /\d/.test(query);
     const stripTones = (s) => s.replace(/[0-9]/g, '');
     const qNoTone = hasTones ? qRaw : stripTones(qRaw);
+    const cmpQ = hasTones ? qRaw : qNoTone;
 
     const results = [];
     const savedChars = new Set(wordbook.map(w => w.character));
     const seenTraditional = new Set(); // Deduplicate entries with same traditional form
     const MAX_RESULTS = 30;
+    const COLLECT_CAP = 120;
+
+    // 快捷模式：開頭 / 結尾篩選
+    if (matchMode === 'startsWith' || matchMode === 'endsWith') {
+      const checkFn = matchMode === 'startsWith'
+        ? (str, needle) => str.startsWith(needle)
+        : (str, needle) => str.endsWith(needle);
+
+      for (let i = 0; i < dictSearchIndex.length && results.length < COLLECT_CAP; i++) {
+        const item = dictSearchIndex[i];
+        if (seenTraditional.has(item.traditional)) continue;
+
+        const tradLower = item.traditional.toLowerCase();
+        const simpLower = item.simplified.toLowerCase();
+        let matchType = '';
+
+        if (!isPureLatin) {
+          if (checkFn(tradLower, qClean) || checkFn(simpLower, qClean) || checkFn(tradLower, qRaw) || checkFn(simpLower, qRaw)) {
+            matchType = tradLower === qClean || simpLower === qClean ? 'char-exact' : 'char';
+          }
+        } else {
+          const itemJp = hasTones ? item.jyutping : stripTones(item.jyutping);
+          if (itemJp && checkFn(itemJp, cmpQ)) {
+            matchType = itemJp === cmpQ ? 'jyutping-exact' : 'jyutping';
+          } else if (checkFn(tradLower, qRaw) || checkFn(simpLower, qRaw)) {
+            matchType = tradLower === qRaw ? 'char-exact' : 'char';
+          }
+        }
+
+        if (matchType) {
+          seenTraditional.add(item.traditional);
+          results.push({
+            ...item,
+            matchType,
+            isSaved: savedChars.has(item.traditional)
+          });
+        }
+      }
+
+      results.sort((a, b) => {
+        if (isPureLatin) {
+          const aCjk = hasCjkChar(a.traditional);
+          const bCjk = hasCjkChar(b.traditional);
+          if (aCjk !== bCjk) return aCjk ? -1 : 1;
+        }
+        if (a.matchType.includes('exact') !== b.matchType.includes('exact')) {
+          return a.matchType.includes('exact') ? -1 : 1;
+        }
+        return a.traditional.length - b.traditional.length;
+      });
+      return results.slice(0, MAX_RESULTS);
+    }
 
     // Pass 1: 精確詞頭或精確拼音匹配優先（如 "A貨" / "A 货" / "香港" / "hoeng1 gong2"）
-    for (let i = 0; i < dictSearchIndex.length && results.length < MAX_RESULTS; i++) {
+    for (let i = 0; i < dictSearchIndex.length && results.length < COLLECT_CAP; i++) {
       const item = dictSearchIndex[i];
       if (seenTraditional.has(item.traditional)) continue;
       let isExact = false;
@@ -2959,8 +3036,8 @@ function registerWordbookPopover(opts) {
       }
     }
 
-    // Pass 2: 詞頭前綴匹配（如搜索 "A" -> "A貨", 搜索 "香" -> "香港"）
-    for (let i = 0; i < dictSearchIndex.length && results.length < MAX_RESULTS; i++) {
+    // Pass 2: 詞頭前綴匹配（如搜索 "A" -> "A貨", 搜索 "香" -> "香港"；純拉丁搜索時讓漢字粵拼精確匹配與之同場排序）
+    for (let i = 0; i < dictSearchIndex.length && results.length < COLLECT_CAP; i++) {
       const item = dictSearchIndex[i];
       if (seenTraditional.has(item.traditional)) continue;
 
@@ -2971,14 +3048,14 @@ function registerWordbookPopover(opts) {
         seenTraditional.add(item.traditional);
         results.push({
           ...item,
-          matchType: 'char',
+          matchType: isPureLatin && !hasCjkChar(item.traditional) ? 'latin-prefix' : 'char',
           isSaved: savedChars.has(item.traditional)
         });
       }
     }
 
     // Pass 3: 部分包含匹配與拼音/英文釋義匹配
-    for (let i = 0; i < dictSearchIndex.length && results.length < MAX_RESULTS; i++) {
+    for (let i = 0; i < dictSearchIndex.length && results.length < COLLECT_CAP; i++) {
       const item = dictSearchIndex[i];
       if (seenTraditional.has(item.traditional)) continue;
 
@@ -2990,11 +3067,10 @@ function registerWordbookPopover(opts) {
 
       if (tradLower.includes(qClean) || simpLower.includes(qClean) || tradLower.includes(qRaw) || simpLower.includes(qRaw)) {
         matched = true;
-        matchType = 'char';
+        matchType = isPureLatin && !hasCjkChar(item.traditional) ? 'latin-substr' : 'char';
       } else if (isPureLatin) {
         const itemJp = hasTones ? item.jyutping : stripTones(item.jyutping);
         const itemPy = hasTones ? item.pinyin : stripTones(item.pinyin);
-        const cmpQ = hasTones ? qRaw : qNoTone;
 
         if (itemJp.startsWith(cmpQ) || itemJp === cmpQ) {
           matched = true;
@@ -3032,27 +3108,68 @@ function registerWordbookPopover(opts) {
       }
     }
 
+    const typeRank = (item) => {
+      if (item.matchType === 'char-exact') return 0;
+      if (isPureLatin) {
+        // 純拉丁/粵拼查詢時，漢字詞頭（粵拼匹配）優先於純拉丁詞頭前綴（如搜 ngo 時 餓/鵝 排在 ngok1 前）
+        if (item.matchType === 'jyutping-exact' && hasCjkChar(item.traditional)) return 1;
+        if (item.matchType === 'char' && hasCjkChar(item.traditional)) return 2;
+        if (item.matchType === 'pinyin-exact' && hasCjkChar(item.traditional)) return 3;
+        if (item.matchType === 'jyutping' && hasCjkChar(item.traditional)) return 4;
+        if (item.matchType === 'latin-prefix') return 5;
+        if (item.matchType === 'jyutping-exact') return 6;
+        if (item.matchType === 'pinyin') return 7;
+        if (item.matchType === 'latin-substr') return 8;
+        return 9;
+      }
+      if (item.matchType === 'char') return 1;
+      if (item.matchType.includes('exact')) return 2;
+      return 3;
+    };
+
     results.sort((a, b) => {
-      // Exact character match first
-      if (a.matchType === 'char-exact' && b.matchType !== 'char-exact') return -1;
-      if (a.matchType !== 'char-exact' && b.matchType === 'char-exact') return 1;
-      if (a.matchType === 'char' && b.matchType !== 'char') return -1;
-      if (a.matchType !== 'char' && b.matchType === 'char') return 1;
-      if (a.matchType.includes('exact') && !b.matchType.includes('exact')) return -1;
-      if (!a.matchType.includes('exact') && b.matchType.includes('exact')) return 1;
+      const ra = typeRank(a);
+      const rb = typeRank(b);
+      if (ra !== rb) return ra - rb;
+      if (isPureLatin) {
+        const aCjk = hasCjkChar(a.traditional);
+        const bCjk = hasCjkChar(b.traditional);
+        if (aCjk !== bCjk) return aCjk ? -1 : 1;
+      }
       return a.traditional.length - b.traditional.length;
     });
 
-    return results;
+    return results.slice(0, MAX_RESULTS);
+  }
+
+  function buildDictDropdownHeaderHtml(query, count) {
+    const cleanDisp = (query || '').replace(/^\*|\*$/g, '').trim();
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    const startsLabel = t('dictMatchStartsWith') || '開頭';
+    const endsLabel = t('dictMatchEndsWith') || '結尾';
+    const isEn = currentLang === 'en';
+    const chipsHtml = cleanDisp
+      ? `<div class="dict-filter-chips">
+          <button type="button" class="dict-filter-chip${dictMatchMode === 'startsWith' ? ' active' : ''}" data-match-mode="startsWith">${isEn ? `${esc(startsLabel)} <span class="chip-q">${esc(cleanDisp)}</span>` : `<span class="chip-q">${esc(cleanDisp)}</span>${esc(startsLabel)}`}</button>
+          <button type="button" class="dict-filter-chip${dictMatchMode === 'endsWith' ? ' active' : ''}" data-match-mode="endsWith">${isEn ? `${esc(endsLabel)} <span class="chip-q">${esc(cleanDisp)}</span>` : `<span class="chip-q">${esc(cleanDisp)}</span>${esc(endsLabel)}`}</button>
+        </div>`
+      : '';
+    return `<div class="dict-dropdown-header">
+      <div class="dict-dropdown-header-left">
+        <span>${t('dictSearchFallback') || '詞典搜索'}</span>
+        ${chipsHtml}
+      </div>
+      <span class="dict-count">${count} 個結果</span>
+    </div>`;
   }
 
   function renderDictDropdown(results, query) {
     if (!results || results.length === 0) {
       if (query && query.length >= 1) {
         const emptyMsg = t('dictSearchEmpty') || '未在詞典中找到匹配結果';
-        dictSearchDropdown.innerHTML = `<div class="dict-dropdown-empty">${emptyMsg}</div>`;
+        dictSearchDropdown.innerHTML = `${buildDictDropdownHeaderHtml(query, 0)}<div class="dict-dropdown-empty">${emptyMsg}</div>`;
         dictSearchDropdown.classList.add('show');
-    dictPopover.opened();
+        dictPopover.opened();
       } else {
         dictSearchDropdown.classList.remove('show');
       }
@@ -3064,10 +3181,7 @@ function registerWordbookPopover(opts) {
     dictResults = results;
     dictActiveIndex = -1;
 
-    let html = `<div class="dict-dropdown-header">
-      <span>${t('dictSearchFallback') || '📖 詞典搜索'}</span>
-      <span class="dict-count">${results.length} 個結果</span>
-    </div>`;
+    let html = buildDictDropdownHeaderHtml(query, results.length);
 
     results.forEach((item, idx) => {
       const defs = (localizeDictEntry(item.entry).english || []).filter(Boolean);
@@ -3142,6 +3256,7 @@ function registerWordbookPopover(opts) {
       renderList();
       clearTimeout(dictSearchTimer);
       if (!query || query.length < 1) {
+        dictMatchMode = 'all';
         hideDictDropdown();
         return;
       }
@@ -3183,8 +3298,21 @@ function registerWordbookPopover(opts) {
     });
   }
 
-  // Click handler for dropdown items
+  // Click handler for dropdown filter chips & items
   dictSearchDropdown.addEventListener('click', (e) => {
+    const chip = e.target.closest('.dict-filter-chip');
+    if (chip) {
+      e.stopPropagation();
+      const mode = chip.dataset.matchMode;
+      dictMatchMode = dictMatchMode === mode ? 'all' : mode;
+      const query = searchInput.value.trim();
+      if (query) {
+        buildDictSearchIndex();
+        const results = searchDictionary(query);
+        renderDictDropdown(results, query);
+      }
+      return;
+    }
     const item = e.target.closest('.dict-dropdown-item');
     if (item) {
       const idx = parseInt(item.dataset.idx);
@@ -4489,9 +4617,18 @@ function registerWordbookPopover(opts) {
       const { aiBaseUrl, aiApiKey, aiModel } = settings;
       if (!aiBaseUrl || !aiApiKey || !aiModel) {
         aiChatSection.querySelector('.ai-input-row').style.display = 'none';
-        aiResponseArea.innerHTML = `<div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">尚未配置 AI API，<a id="aiGoToSettings" style="color: var(--primary); cursor: pointer; text-decoration: none;">前往設定</a></div>`;
-        const goBtn = document.getElementById('aiGoToSettings');
-        if (goBtn) goBtn.addEventListener('click', () => chrome.runtime.sendMessage({ action: 'openOptionsPage' }));
+        aiResponseArea.innerHTML = '';
+        const existingHint = aiChatSection.querySelector('.ai-not-configured-hint');
+        if (existingHint) existingHint.remove();
+        const notConfiguredText = t('wordbookAiNotConfigured') || '尚未配置 AI API，';
+        const goToSettingsText = t('wordbookAiGoToSettings') || '前往設定';
+        const hint = document.createElement('div');
+        hint.className = 'ai-not-configured-hint';
+        hint.style.cssText = 'font-size: 12px; color: var(--text-muted); margin-top: 6px; line-height: 1.5;';
+        hint.innerHTML = `${notConfiguredText}<a id="aiGoToSettings" style="color: var(--primary); cursor: pointer; text-decoration: none; font-weight: 500;">${goToSettingsText}</a>`;
+        aiChatSection.appendChild(hint);
+        const goBtn = hint.querySelector('#aiGoToSettings');
+        if (goBtn) goBtn.addEventListener('click', () => chrome.runtime.sendMessage({ action: 'openOptionsPage', hash: 'sec-ai' }));
         return;
       }
     });
@@ -5599,13 +5736,20 @@ function registerWordbookPopover(opts) {
       chrome.storage.local.get(['aiBaseUrl', 'aiApiKey', 'aiModel'], (settings) => {
         const { aiBaseUrl, aiApiKey, aiModel } = settings;
         if (!aiBaseUrl || !aiApiKey || !aiModel) {
-          // Show subtle hint at bottom
+          // 放在最底部的 AI 問答欄內，不插在詞典釋義下方干擾閱讀
           aiChatSection.querySelector('.ai-quick-questions').style.display = 'none';
           aiChatSection.querySelector('.ai-input-row').style.display = 'none';
+          aiResponseArea.innerHTML = '';
+          const existingHint = aiChatSection.querySelector('.ai-not-configured-hint');
+          if (existingHint) existingHint.remove();
           const notConfiguredText = t('wordbookAiNotConfigured') || '尚未配置 AI API，';
           const goToSettingsText = t('wordbookAiGoToSettings') || '前往設定';
-          aiResponseArea.innerHTML = `<div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">${notConfiguredText}<a id="aiGoToSettings" style="color: var(--primary); cursor: pointer; text-decoration: none;">${goToSettingsText}</a></div>`;
-          const goBtn = document.getElementById('aiGoToSettings');
+          const hint = document.createElement('div');
+          hint.className = 'ai-not-configured-hint';
+          hint.style.cssText = 'font-size: 12px; color: var(--text-muted); margin-top: 6px; line-height: 1.5;';
+          hint.innerHTML = `${notConfiguredText}<a id="aiGoToSettings" style="color: var(--primary); cursor: pointer; text-decoration: none; font-weight: 500;">${goToSettingsText}</a>`;
+          aiChatSection.appendChild(hint);
+          const goBtn = hint.querySelector('#aiGoToSettings');
           if (goBtn) {
             goBtn.addEventListener('click', () => {
               chrome.runtime.sendMessage({ action: 'openOptionsPage', hash: 'sec-ai' });
@@ -8189,6 +8333,10 @@ if (detailPaneElement) {
   let _loginModalApi = null;
 
   function renderAuthBadge() {
+    // 「僅保存在本機，不會上傳雲端」只在未登入時成立；登入後生詞本已同步，這句提示就不再顯示
+    const localOnlyBanner = document.querySelector('.warning-banner');
+    if (localOnlyBanner) localOnlyBanner.style.display = isSupabaseLoggedIn() ? 'none' : '';
+
     const badgeEl = document.getElementById('headerAuthBadge');
     if (!badgeEl) return;
 
@@ -8223,21 +8371,10 @@ if (detailPaneElement) {
           } catch {}
         }
 
-        // No login at all — show login button
-        badgeEl.style.display = 'inline-flex';
-        badgeEl.innerHTML = `
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="color: var(--primary);">
-            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path>
-            <circle cx="12" cy="7" r="4"></circle>
-          </svg>
-          <span>登入同步</span>
-        `;
-        badgeEl.title = '登入帳號以在插件與 APP 之間同步生詞本';
-        badgeEl.style.border = '';
-        badgeEl.style.background = '';
-        badgeEl.onclick = () => {
-          if (_loginModalApi) _loginModalApi.show();
-        };
+        // 未登入：登入入口統一留在設定頁，生詞本右側不重複顯示「登入同步」按鈕
+        badgeEl.style.display = 'none';
+        badgeEl.innerHTML = '';
+        badgeEl.onclick = null;
       });
     } else {
       // 已登入：徽章顯示同步狀態（成功、離線、出錯都看得到）

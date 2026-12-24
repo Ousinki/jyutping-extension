@@ -12,6 +12,30 @@
     return div.innerHTML;
   }
 
+  /** 固定種子生成雙版疊印徽章的斑駁網點 <pattern> */
+  (function initEmblemGrainPattern() {
+    const pattern = document.getElementById('jy-emblem-grain');
+    if (!pattern || pattern.childNodes.length) return;
+    const NS = 'http://www.w3.org/2000/svg';
+    const makePass = (seed, fillVar, opacity, count) => {
+      const g = document.createElementNS(NS, 'g');
+      g.setAttribute('fill', `var(${fillVar})`);
+      g.setAttribute('fill-opacity', String(opacity));
+      let s = seed;
+      const rnd = () => { s = (Math.imul(s, 1664525) + 1013904223) & 0x7fffffff; return s / 0x7fffffff; };
+      for (let i = 0; i < count; i++) {
+        const c = document.createElementNS(NS, 'circle');
+        c.setAttribute('cx', (rnd() * 100).toFixed(1));
+        c.setAttribute('cy', (rnd() * 100).toFixed(1));
+        c.setAttribute('r', '0.62');
+        g.appendChild(c);
+      }
+      return g;
+    };
+    pattern.appendChild(makePass(0x2f6e2b1, '--emblem-speck-light', 0.28, 520));
+    pattern.appendChild(makePass(0x51a79e13, '--emblem-speck-dark', 0.20, 520));
+  })();
+
   // ==================== Multi-Engine TTS ====================
   const EDGE_TTS_DEFAULT_URL = globalThis.JyutEdgeTts.DEFAULT_URL;
   let speakingBtn = null;
@@ -1925,9 +1949,27 @@
         </div>
       </div>
       <div class="sq-empty">
-        <svg width="56" height="56" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
-          <path d="M12 20h9"></path>
-          <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"></path>
+        <svg class="sq-empty-emblem" viewBox="0 0 100 100" width="60" height="60" aria-hidden="true">
+          <defs>
+            <clipPath id="p-sq-page">
+              <rect x="14" y="12" width="56" height="74" rx="12" transform="rotate(-6 42 49)"/>
+            </clipPath>
+            <clipPath id="p-sq-pen">
+              <path d="M38 56 L53 47.5 H90 A8.5 8.5 0 0 1 90 64.5 H53 Z" transform="rotate(-45 68 56)"/>
+            </clipPath>
+            <mask id="k-sq-page">
+              <rect width="100" height="100" fill="#fff"/>
+              <path d="M38 56 L53 47.5 H90 A8.5 8.5 0 0 1 90 64.5 H53 Z" transform="rotate(-45 68 56)" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>
+            </mask>
+          </defs>
+          <g mask="url(#k-sq-page)">
+            <rect x="14" y="12" width="56" height="74" rx="12" transform="rotate(-6 42 49)" fill="var(--emblem-plate1)" fill-opacity=".92"/>
+            <rect width="100" height="100" fill="url(#jy-emblem-grain)" clip-path="url(#p-sq-page)"/>
+          </g>
+          <g>
+            <path d="M38 56 L53 47.5 H90 A8.5 8.5 0 0 1 90 64.5 H53 Z" transform="rotate(-45 68 56)" fill="var(--emblem-plate2)" fill-opacity=".68"/>
+            <rect width="100" height="100" fill="url(#jy-emblem-grain)" clip-path="url(#p-sq-pen)"/>
+          </g>
         </svg>
         <div class="sq-empty-title">${t('spellingQuizNoWords')}</div>
         <div class="sq-empty-desc">${customDesc || t('spellingQuizNoWordsDetail')}</div>
