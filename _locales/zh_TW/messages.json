@@ -19,7 +19,7 @@
     "message": "<b>全新 iOS App「JHK粵語詞典」登場</b>：離線查詞、地道粵語發音、生詞字卡複習，隨時隨地學粵語。<a class=\"changelog-link\" href=\"https://jyut.hk/#ios\" target=\"_blank\" rel=\"noopener noreferrer\">前往 jyut.hk 預覽及下載 →</a>"
   },
   "clItem21": {
-    "message": "<b>生詞本雲端同步</b>：以電郵驗證碼或 Google 登入（可選），生詞本會在擴展、iOS App 及你其他已登入的瀏覽器之間自動同步；不登入亦照常在本機使用。"
+    "message": "<b>生詞本存入帳號</b>：以電郵驗證碼或 Google 登入（可選）。在 iPhone 收藏的詞會同步到瀏覽器，你其他已登入的瀏覽器之間也會互相同步；在瀏覽器收藏的詞會備份到帳號，在 iPhone 登入時還原。不登入亦照常在本機使用。"
   },
   "clItem22": {
     "message": "<b>官方社群開放關注</b>：歡迎加入 Discord 社群或關注小紅書（jyut_hk），交流粵語學習心得、獲取更新動態與反饋建議。<span class=\"changelog-links\"><a class=\"changelog-link\" href=\"https://discord.gg/EgJjRK6heX\" target=\"_blank\" rel=\"noopener noreferrer\">加入 Discord →</a><a class=\"changelog-link\" href=\"https://jyut.hk/support#xiaohongshu\" target=\"_blank\" rel=\"noopener noreferrer\">關注小紅書 →</a></span>"
@@ -1774,11 +1774,11 @@
     "description": "wnSyncEyebrow"
   },
   "wnSyncTitle": {
-    "message": "生詞本，與 iPhone 同步",
+    "message": "生詞本，與 iPhone 相通",
     "description": "wnSyncTitle"
   },
   "wnSyncBody": {
-    "message": "以電郵驗證碼或 Google 登入後，瀏覽器裡的生詞本會自動與 iPhone 上的 JHK粵語詞典，以及你其他已登入的瀏覽器同步。登入完全可選——不登入，一切照常在本機運作。",
+    "message": "以電郵驗證碼或 Google 登入後，在 iPhone 的 JHK粵語詞典收藏的詞會同步到瀏覽器；在瀏覽器收藏的詞會備份到你的帳號，在 iPhone 登入時還原。你其他已登入的瀏覽器也會互相同步。登入完全可選：不登入，一切照常在本機運作。",
     "description": "wnSyncBody"
   },
   "wnSyncCta": {
@@ -2024,5 +2024,9 @@
   },
   "optLightboxClose": {
     "message": "關閉 (Esc)"
+  },
+  "loginAppleEmailHint": {
+    "message": "在 iPhone 以 Apple 登入？請在這裡用同一個電郵地址登入（如使用了「隱藏我的電郵」，請用那個轉寄地址）。",
+    "description": "loginAppleEmailHint"
   }
 }

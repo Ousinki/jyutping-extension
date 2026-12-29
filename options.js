@@ -238,83 +238,59 @@ async function applyI18n(lang) {
   // 永不上傳雲端、也不從雲端讀回。其餘四項翻譯設定照常同步。
   const LOCAL_ONLY_SETTING_KEYS = ['translate_ai_api_key'];
 
+  /** 上傳前請 background 續期 access token（過期的 token 會被伺服器拒絕）；失敗就用現有的 */
+  function ensureFreshSession() {
+    return new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage({ type: 'JYUT_AUTH_ENSURE_FRESH' }, () => {
+          void chrome.runtime.lastError;
+          resolve();
+        });
+      } catch {
+        resolve();
+      }
+    });
+  }
+
+  /** 把設定上傳到帳號（settings-sync.js：帳號 id 來自 supabase_user；API Key 永不上傳）。未登入時不做任何事 */
+  async function uploadSettingsToCloud(settings, label) {
+    try {
+      if (!(await globalThis.JyutSettingsSync.readAuth(chrome.storage.local))) return;
+      await ensureFreshSession();
+      const result = await globalThis.JyutSettingsSync.uploadSettings({
+        fetch: (...args) => fetch(...args),
+        storage: chrome.storage.local,
+        supabaseUrl: SYNC_SUPABASE_URL,
+        anonKey: SYNC_SUPABASE_ANON,
+        settings,
+      });
+      if (result.ok) console.debug('[sync]', label, 'uploaded', result.sent, 'setting(s)');
+      else if (result.reason !== 'not_signed_in') console.warn('[sync]', label, 'failed:', result.reason, result.status || '');
+    } catch (e) {
+      console.debug('[sync]', label, 'error:', e);
+    }
+  }
+
   async function syncSettingToCloud(key, value) {
     if (LOCAL_ONLY_SETTING_KEYS.includes(key)) return;
-    try {
-      const stored = await new Promise(r =>
-        chrome.storage.local.get(['supabase_auth_session'], res => r(res))
-      );
-      if (!stored.supabase_auth_session) return;
-      const session = JSON.parse(stored.supabase_auth_session);
-      const accessToken = session.access_token;
-      const userId = session.user?.id;
-      if (!accessToken || !userId) return;
-
-      const resp = await fetch(`${SYNC_SUPABASE_URL}/rest/v1/user_settings?on_conflict=owner_id,key`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'apikey': SYNC_SUPABASE_ANON,
-          'Authorization': `Bearer ${accessToken}`,
-          'Prefer': 'resolution=merge-duplicates',
-        },
-        body: JSON.stringify({ owner_id: userId, key, value }),
-      });
-      if (resp.ok) {
-        console.debug('[sync] Synced', key, 'to cloud');
-      } else {
-        console.warn('[sync] syncSettingToCloud failed:', resp.status, await resp.text());
-      }
-    } catch (e) {
-      console.debug('[sync] syncSettingToCloud error:', e);
-    }
+    await uploadSettingsToCloud({ [key]: value }, 'syncSettingToCloud');
   }
 
   /**
    * Push all locally configured translation/AI settings to Supabase cloud.
    */
   async function syncAllTranslationSettingsToCloud() {
-    try {
-      const stored = await new Promise(r =>
-        chrome.storage.local.get(['supabase_auth_session', 'aiEnabled', 'aiBaseUrl', 'aiModel', 'aiPrompt'], res => r(res))
-      );
-      if (!stored.supabase_auth_session) return;
-      const session = JSON.parse(stored.supabase_auth_session);
-      const accessToken = session.access_token;
-      const userId = session.user?.id;
-      if (!accessToken || !userId) return;
-
-      const items = [];
-      const baseUrl = stored.aiBaseUrl || (aiBaseUrlInput ? aiBaseUrlInput.value.trim() : '');
-      const model = stored.aiModel || (aiModelInput ? aiModelInput.value.trim() : '');
-      const prompt = stored.aiPrompt || (aiPromptInput ? aiPromptInput.value.trim() : '');
-      const isAi = stored.aiEnabled !== undefined ? stored.aiEnabled : (aiEnabledToggle ? aiEnabledToggle.checked : false);
-
-      if (isAi) items.push({ owner_id: userId, key: 'translate_engine', value: 'ai' });
-      if (baseUrl) items.push({ owner_id: userId, key: 'translate_ai_base_url', value: baseUrl });
-      if (model) items.push({ owner_id: userId, key: 'translate_ai_model', value: model });
-      if (prompt) items.push({ owner_id: userId, key: 'translate_ai_prompt', value: prompt });
-
-      if (items.length === 0) return;
-
-      const resp = await fetch(`${SYNC_SUPABASE_URL}/rest/v1/user_settings?on_conflict=owner_id,key`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'apikey': SYNC_SUPABASE_ANON,
-          'Authorization': `Bearer ${accessToken}`,
-          'Prefer': 'resolution=merge-duplicates',
-        },
-        body: JSON.stringify(items),
-      });
-      if (resp.ok) {
-        console.debug('[sync] Pushed', items.length, 'local settings to cloud');
-      } else {
-        console.warn('[sync] syncAllTranslationSettingsToCloud failed:', resp.status, await resp.text());
-      }
-    } catch (e) {
-      console.debug('[sync] syncAllTranslationSettingsToCloud error:', e);
-    }
+    const stored = await new Promise(r =>
+      chrome.storage.local.get(['aiEnabled', 'aiBaseUrl', 'aiModel', 'aiPrompt'], res => r(res))
+    );
+    const isAi = stored.aiEnabled !== undefined ? stored.aiEnabled : (aiEnabledToggle ? aiEnabledToggle.checked : false);
+    const settings = {
+      translate_ai_base_url: stored.aiBaseUrl || (aiBaseUrlInput ? aiBaseUrlInput.value.trim() : ''),
+      translate_ai_model: stored.aiModel || (aiModelInput ? aiModelInput.value.trim() : ''),
+      translate_ai_prompt: stored.aiPrompt || (aiPromptInput ? aiPromptInput.value.trim() : ''),
+    };
+    if (isAi) settings.translate_engine = 'ai';
+    await uploadSettingsToCloud(settings, 'syncAllTranslationSettingsToCloud');
   }
 
   /**
@@ -3702,7 +3678,7 @@ async function applyI18n(lang) {
       connected: '● 已連接',
       disconnected: '未連接',
       signedOutTitle: '尚未登入帳號',
-      signedOutDesc: '登入後可享受生詞本多端自動雲備份，並與 iPhone 上的 JHK粵語詞典 App 同步。',
+      signedOutDesc: '登入後生詞本會自動備份到帳號：在 iPhone 收藏的詞同步到瀏覽器，在瀏覽器收藏的詞在 iPhone 登入時還原。',
       loginBtn: '立即登入',
       logoutBtn: '退出登入',
       defaultLearner: '粵語學習者',
@@ -3720,7 +3696,7 @@ async function applyI18n(lang) {
       syncNowBtn: '立即同步',
       syncingBtn: '同步中…',
       modalTitle: '登入帳號',
-      modalDesc: '使用與 JHK粵語詞典 App 相同的帳號登入，即可在擴展與手機之間自動同步生詞本。',
+      modalDesc: '使用與 JHK粵語詞典 App 相同的帳號登入：在 iPhone 收藏的詞同步到瀏覽器，在瀏覽器收藏的詞備份到帳號。',
       googleBtn: '使用 Google 帳號一鍵登入',
       googleLoggingIn: '登入中…',
       googleError: 'Google 登入出錯',
@@ -3742,7 +3718,7 @@ async function applyI18n(lang) {
       connected: '● 已經連上',
       disconnected: '仲未登入',
       signedOutTitle: '仲未登入帳號',
-      signedOutDesc: '登入咗之後，生詞本會自動上雲端備份，仲可以同 iPhone 上面嘅 JHK粵語詞典 App 即時同步。',
+      signedOutDesc: '登入咗之後，生詞本會自動備份去帳號：喺 iPhone 收藏嘅詞同步去瀏覽器，喺瀏覽器收藏嘅詞喺 iPhone 登入嗰陣還原。',
       loginBtn: '即刻登入',
       logoutBtn: '登出帳號',
       defaultLearner: '廣東話學習者',
@@ -3760,7 +3736,7 @@ async function applyI18n(lang) {
       syncNowBtn: '即刻同步',
       syncingBtn: '同步緊…',
       modalTitle: '登入 JYUT.HK 帳號',
-      modalDesc: '用返同 JHK粵語詞典 App 一樣嘅帳號登入，擴展同手機生詞本就會自動同步。',
+      modalDesc: '用返同 JHK粵語詞典 App 一樣嘅帳號登入：喺 iPhone 收藏嘅詞同步去瀏覽器，喺瀏覽器收藏嘅詞備份去帳號。',
       googleBtn: '用 Google 帳號一鍵登入',
       googleLoggingIn: '登入緊…',
       googleError: 'Google 登入出咗問題',
@@ -3782,7 +3758,7 @@ async function applyI18n(lang) {
       connected: '● 已连接',
       disconnected: '未连接',
       signedOutTitle: '尚未登录账号',
-      signedOutDesc: '登录后可享受生词本多端自动云备份，并与 iPhone 上的 JHK粤语词典 App 同步。',
+      signedOutDesc: '登录后生词本会自动备份到账号：在 iPhone 收藏的词同步到浏览器，在浏览器收藏的词在 iPhone 登录时恢复。',
       loginBtn: '立即登录',
       logoutBtn: '退出登录',
       defaultLearner: '粤语学习者',
@@ -3800,7 +3776,7 @@ async function applyI18n(lang) {
       syncNowBtn: '立即同步',
       syncingBtn: '同步中…',
       modalTitle: '登录账号',
-      modalDesc: '使用与 JHK粤语词典 App 相同的账号登录，即可在扩展与手机之间自动同步生词本。',
+      modalDesc: '使用与 JHK粤语词典 App 相同的账号登录：在 iPhone 收藏的词同步到浏览器，在浏览器收藏的词备份到账号。',
       googleBtn: '使用 Google 账号一键登录',
       googleLoggingIn: '登录中…',
       googleError: 'Google 登录出错',
@@ -3822,7 +3798,7 @@ async function applyI18n(lang) {
       connected: '● Connected',
       disconnected: 'Not signed in',
       signedOutTitle: 'Not Signed In',
-      signedOutDesc: 'Sign in to back up your Wordbook to the cloud and sync with the JHK Cantonese Dictionary app on iPhone.',
+      signedOutDesc: 'Sign in to back up your Wordbook to your account: words saved on iPhone sync to the browser, and words saved in the browser are restored on iPhone when you sign in there.',
       loginBtn: 'Sign In',
       logoutBtn: 'Sign Out',
       defaultLearner: 'Cantonese Learner',
@@ -3840,7 +3816,7 @@ async function applyI18n(lang) {
       syncNowBtn: 'Sync Now',
       syncingBtn: 'Syncing…',
       modalTitle: 'Sign In',
-      modalDesc: 'Sign in with the same account as the JHK Cantonese Dictionary app to sync your Wordbook across devices.',
+      modalDesc: 'Sign in with the same account as the JHK Cantonese Dictionary app: words saved on iPhone sync to the browser, and words saved in the browser are backed up to your account.',
       googleBtn: 'Continue with Google',
       googleLoggingIn: 'Signing in…',
       googleError: 'Google sign-in failed',
@@ -3862,7 +3838,7 @@ async function applyI18n(lang) {
       connected: '● 接続済み',
       disconnected: '未ログイン',
       signedOutTitle: '未ログイン',
-      signedOutDesc: 'ログインすると単語帳がクラウドに自動バックアップされ、iPhone の「JHK粵語詞典」アプリと同期できます。',
+      signedOutDesc: 'ログインすると単語帳がアカウントに自動バックアップされます。iPhone で保存した単語はブラウザに同期され、ブラウザで保存した単語は iPhone でログインしたときに復元されます。',
       loginBtn: 'ログイン',
       logoutBtn: 'ログアウト',
       defaultLearner: '広東語学習者',
@@ -3880,7 +3856,7 @@ async function applyI18n(lang) {
       syncNowBtn: '今すぐ同期',
       syncingBtn: '同期中…',
       modalTitle: 'アカウントにログイン',
-      modalDesc: '「JHK粵語詞典」アプリと同じアカウントでログインすると、拡張機能とアプリ間で単語帳を同期できます。',
+      modalDesc: '「JHK粵語詞典」アプリと同じアカウントでログインしてください。iPhone で保存した単語はブラウザに同期され、ブラウザで保存した単語はアカウントにバックアップされます。',
       googleBtn: 'Google アカウントでログイン',
       googleLoggingIn: 'ログイン中…',
       googleError: 'Google ログインエラー',
@@ -3902,7 +3878,7 @@ async function applyI18n(lang) {
       connected: '● 연결됨',
       disconnected: '로그인 안 됨',
       signedOutTitle: '아직 로그인하지 않았습니다',
-      signedOutDesc: '로그인하면 단어장이 클라우드에 자동 백업되고 iPhone의 「JHK粵語詞典」 앱과 동기화됩니다.',
+      signedOutDesc: '로그인하면 단어장이 계정에 자동 백업됩니다. iPhone에서 저장한 단어는 브라우저로 동기화되고, 브라우저에서 저장한 단어는 iPhone에서 로그인할 때 복원됩니다.',
       loginBtn: '로그인',
       logoutBtn: '로그아웃',
       defaultLearner: '광둥어 학습자',
@@ -3920,7 +3896,7 @@ async function applyI18n(lang) {
       syncNowBtn: '지금 동기화',
       syncingBtn: '동기화 중…',
       modalTitle: '계정 로그인',
-      modalDesc: '「JHK粵語詞典」 앱과 동일한 계정으로 로그인하면 확장 프로그램과 앱 간에 단어장이 동기화됩니다.',
+      modalDesc: '「JHK粵語詞典」 앱과 동일한 계정으로 로그인하세요. iPhone에서 저장한 단어는 브라우저로 동기화되고, 브라우저에서 저장한 단어는 계정에 백업됩니다.',
       googleBtn: 'Google 계정으로 로그인',
       googleLoggingIn: '로그인 중…',
       googleError: 'Google 로그인 오류',
@@ -4037,7 +4013,7 @@ async function applyI18n(lang) {
       document.getElementById('optSyncNowBtn')?.addEventListener('click', async function () {
         this.disabled = true;
         this.textContent = ac('syncingBtn');
-        const res = await authMessage('JYUT_WORDBOOK_SYNC', { manual: true });
+        const res = await authMessage('JYUT_WORDBOOK_SYNC', { manual: true, full: true });
         renderSyncStatus(res.status);
       });
     }

@@ -607,13 +607,28 @@ export function createWordbookSync({
     report.pulledRows = rows.length;
     report.full = useFull;
 
+    // 伺服器的列 id → 本機上次同步時它在哪個字之下。同一列換了字（App 把簡體寫法改回繁體詞頭）時用來認出改名
+    const baseCharsById = new Map();
+    for (const [ch, b] of Object.entries(meta.base)) {
+      if (!b || !b.id) continue;
+      if (!baseCharsById.has(b.id)) baseCharsById.set(b.id, []);
+      baseCharsById.get(b.id).push(ch);
+    }
+
     const remoteChanged = new Map();
     const remoteIds = new Set();
+    const renames = []; // { r, former: [舊的字…] }
     let cursor = meta.cursor;
     for (const r of rows) {
       if (!r || !r.character) continue;
       remoteIds.add(r.id);
       if (!cursor || ms(r.updated_at) > ms(cursor) || (ms(r.updated_at) === ms(cursor) && r.updated_at > cursor)) cursor = r.updated_at;
+      const former = (baseCharsById.get(r.id) || []).filter((ch) => ch !== r.character);
+      if (former.length) {
+        renames.push({ r, former });
+        remoteChanged.set(r.character, r);
+        continue;
+      }
       const b = meta.base[r.character];
       if (b && b.id === r.id && b.u === r.updated_at && !isLegacyEncoded(r)) continue;
       remoteChanged.set(r.character, r);
@@ -656,6 +671,47 @@ export function createWordbookSync({
       else delete item.deletedAt;
       return item;
     };
+
+    // ---- 改名：伺服器同一列（同一個 id）現在在另一個字之下 ----
+    // 本機那個詞跟着改名（筆記、標籤、本機的 id 與收藏時間都留着），同步記錄也搬到新的字之下，
+    // 之後照一般規則與伺服器那一列合併。不這樣做的話本機會同時有新舊兩個寫法，而舊的那個
+    // 永遠對不上伺服器的列（每一輪都衝突）。
+    for (const { r, former } of renames) {
+      const to = r.character;
+      for (const from of former) {
+        const old = local.get(from);
+        const oldBase = meta.base[from];
+        const target = local.get(to);
+        if (old && !target) {
+          const moved = { ...old, character: to };
+          local.set(to, moved);
+          applyLocal.set(to, moved);
+          if (meta.dirty[from]) meta.dirty[to] = meta.dirty[from];
+        } else if (old && target) {
+          // 兩個寫法本機都有（以前的版本留下的重複）：留新的那個，舊的筆記與標籤併進去
+          const notes = target.notes || old.notes || '';
+          const tags = [...new Set([...toStringList(target.tags), ...toStringList(old.tags)])];
+          if (notes !== (target.notes || '') || tags.length !== toStringList(target.tags).length) {
+            const merged = { ...target, notes, tags };
+            local.set(to, merged);
+            applyLocal.set(to, merged);
+            meta.dirty[to] = now();
+          }
+        } else if (!old && !target && meta.purged[from]) {
+          meta.purged[to] = meta.purged[from]; // 本機已永久刪除：刪除記錄跟着那一列
+        }
+        if (!meta.base[to] && oldBase) meta.base[to] = oldBase;
+        if (old) {
+          local.delete(from);
+          applyLocal.set(from, null);
+        }
+        delete meta.base[from];
+        delete meta.dirty[from];
+        delete meta.purged[from];
+        delete meta.rejected[from];
+        report.pulled++;
+      }
+    }
 
     const chars = new Set([...local.keys(), ...remoteChanged.keys(), ...remoteGone, ...Object.keys(meta.purged)]);
     for (const ch of chars) {
@@ -936,7 +992,8 @@ export function createWordbookSync({
       const meta = normalizeMeta((await storage.get([META_KEY]))[META_KEY], auth.userId);
       try {
         const folders = await syncFolders(auth, meta, report);
-        await syncItems(auth, meta, folders, report, { full: !!opts.full });
+        // 手動同步一律全量：增量只拉 updated_at 在游標之後的列，別的裝置遲上傳的詞要全量才拉得到
+        await syncItems(auth, meta, folders, report, { full: !!(opts.full || opts.manual) });
       } finally {
         await storage.set({ [META_KEY]: meta }); // 已完成的部分保留，下次從這裡繼續
       }

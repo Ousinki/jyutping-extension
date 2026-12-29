@@ -25,7 +25,7 @@ Learn
 
 - Wordbook: save from the popup or press S; folders, notes and search; export as JSON, CSV, Markdown or TXT
 - Spelling practice: Jyutping spelling and listening drills built from your saved words
-- Cloud sync (optional): sign in with an email code or Google, and your wordbook syncs with the JHK Cantonese Dictionary app on iPhone and with your other signed-in browsers
+- Wordbook in your account (optional): sign in with an email code or Google. Words saved in the JHK Cantonese Dictionary app on iPhone sync to the browser, your signed-in browsers sync with each other, and words saved in the browser are backed up to your account and restored on iPhone when you sign in there
 
 Interface languages: Traditional Chinese, Simplified Chinese, English, Japanese, Korean
 

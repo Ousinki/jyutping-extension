@@ -5303,6 +5303,14 @@ ${rubyLyricsText}` : rubyLyricsText;
     });
   }
 
+  // src/shared/wordbook-key.js
+  function wordbookCharacter(word, entry) {
+    if (!word || !entry) return word;
+    const traditional = typeof entry.traditional === "string" ? entry.traditional.trim() : "";
+    if (traditional && traditional !== word && entry.simplified === word) return traditional;
+    return word;
+  }
+
   // src/content/popup-hide-lifecycle.js
   function createPopupHideLifecycle({
     hide,
@@ -8468,17 +8476,17 @@ ${rubyLyricsText}` : rubyLyricsText;
           return localizeEntryForDisplay(entryObj);
         },
         getCurrentLang: () => currentLang,
-        isWordSavedFn: (w) => isWordSaved(w),
+        isWordSavedFn: (w) => isWordInWordbook(w),
         toggleSaveWordFn: async (w, entry, contextLine) => {
-          const saved = await isWordSaved(w);
+          const saved = await isWordInWordbook(w, entry);
           if (saved) {
-            await removeWordByCharacter(w);
+            await removeWordFromWordbook(w, entry);
             trackContentEvent("wordbook_action", { action: "remove", source: "feitsui" });
             showToast(pt("wordbookRemoved"), 1500, "success");
             return false;
           }
           await addWord({
-            character: w,
+            character: wordbookKeyOf(w, entry),
             simplified: entry?.simplified || w,
             jyutping: entry?.jyutping || "",
             yale: entry?.jyutping ? jyutpingToYale(entry.jyutping) : "",
@@ -9154,6 +9162,20 @@ ${rubyLyricsText}` : rubyLyricsText;
         positionTranslatePopup(posRect);
       }
     }
+    function wordbookKeyOf(word, entry) {
+      return wordbookCharacter(word, entry || dictionary && dictionary[word]);
+    }
+    async function isWordInWordbook(word, entry) {
+      const key = wordbookKeyOf(word, entry);
+      if (await isWordSaved(key)) return true;
+      return key !== word && isWordSaved(word);
+    }
+    async function removeWordFromWordbook(word, entry) {
+      const key = wordbookKeyOf(word, entry);
+      const removed = await removeWordByCharacter(key);
+      if (key === word) return removed;
+      return await removeWordByCharacter(word) || removed;
+    }
     async function saveCurrentWordToWordbook(overrideEntry) {
       const word = currentWord;
       if (!word) return;
@@ -9161,7 +9183,7 @@ ${rubyLyricsText}` : rubyLyricsText;
       try {
         const reading = !overrideEntry && currentActiveReading && currentActiveReading.word === word ? currentActiveReading : null;
         const result = await addWord({
-          character: word,
+          character: wordbookKeyOf(word, entry),
           simplified: entry ? entry.simplified : word,
           jyutping: reading ? reading.jyutping : entry ? entry.jyutping : "",
           yale: reading ? reading.yale || jyutpingToYale(reading.jyutping) : entry ? jyutpingToYale(entry.jyutping) : "",
@@ -9346,9 +9368,9 @@ ${rubyLyricsText}` : rubyLyricsText;
         setTimeout(() => {
           bookmarkBtn.style.transform = "scale(1)";
         }, 200);
-        const saved = await isWordSaved(currentWord);
+        const saved = await isWordInWordbook(currentWord);
         if (saved) {
-          await removeWordByCharacter(currentWord);
+          await removeWordFromWordbook(currentWord);
           trackContentEvent("wordbook_action", { action: "remove", source: "popup" });
           updateBookmarkBtnState(false);
           showToast(pt("wordbookRemoved"), 1500, "success");
@@ -12642,7 +12664,7 @@ ${userDesc}`;
       if (posTabsBar) {
         bindPosTabsEvents(posTabsBar);
       }
-      isWordSaved(result.word).then((saved) => {
+      isWordInWordbook(result.word).then((saved) => {
         updateBookmarkBtnState(saved);
       });
       const wordSection = popupMain.querySelector(".word-section");
@@ -13905,7 +13927,7 @@ ${userDesc}`;
           const reading = currentActiveReading && currentActiveReading.word === text ? currentActiveReading : null;
           const fallbackJp = entry ? getEffectiveEntryJyutping(text, entry) : "";
           addWord({
-            character: text,
+            character: wordbookKeyOf(text, entry),
             simplified: entry ? entry.simplified : text,
             jyutping: reading ? reading.jyutping : fallbackJp,
             yale: reading ? reading.yale || jyutpingToYale(reading.jyutping) : jyutpingToYale(fallbackJp),

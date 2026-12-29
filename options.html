@@ -2039,7 +2039,7 @@
               <p data-i18n="clDesc">這次更新有三大亮點：</p>
               <ul class="changelog-list">
                 <li data-i18n="clItem20"><b>全新 iOS App「JHK粵語詞典」登場</b>：離線查詞、地道粵語發音、生詞字卡複習，隨時隨地學粵語。<a class="changelog-link" href="https://jyut.hk/#ios" target="_blank" rel="noopener noreferrer">前往 jyut.hk 預覽及下載 →</a></li>
-                <li data-i18n="clItem21"><b>生詞本雲端同步</b>：以電郵驗證碼或 Google 登入（可選），生詞本會在擴展、iOS App 及你其他已登入的瀏覽器之間自動同步；不登入亦照常在本機使用。</li>
+                <li data-i18n="clItem21"><b>生詞本存入帳號</b>：以電郵驗證碼或 Google 登入（可選）。在 iPhone 收藏的詞會同步到瀏覽器，你其他已登入的瀏覽器之間也會互相同步；在瀏覽器收藏的詞會備份到帳號，在 iPhone 登入時還原。不登入亦照常在本機使用。</li>
                 <li data-i18n="clItem22"><b>官方社群開放關注</b>：歡迎加入 Discord 社群或關注小紅書（jyut_hk），交流粵語學習心得、獲取更新動態與反饋建議。<span class="changelog-links"><a class="changelog-link" href="https://discord.gg/EgJjRK6heX" target="_blank" rel="noopener noreferrer">加入 Discord →</a><a class="changelog-link" href="https://jyut.hk/support#xiaohongshu" target="_blank" rel="noopener noreferrer">關注小紅書 →</a></span></li>
               </ul>
             </div>
@@ -2124,7 +2124,7 @@
           <button id="optLoginCloseBtn" style="position:absolute; top:12px; right:14px; background:none; border:none; font-size:20px; cursor:pointer; color:var(--text-muted); line-height:1;">&times;</button>
           <h3 id="optLoginModalTitle" style="margin:0 0 8px 0; font-size:18px; text-align:center; color:var(--text-primary);">登入帳號</h3>
           <p id="optLoginModalDesc" style="color:var(--text-secondary); font-size:13px; margin-bottom:20px; text-align:center; line-height:1.5;">
-            使用與 JYUT.HK APP 相同的帳號登入，即可在插件與 APP 之間同步生詞本。
+            使用與 JHK粵語詞典 App 相同的帳號登入：在 iPhone 收藏的詞同步到瀏覽器，在瀏覽器收藏的詞備份到帳號。
           </p>
 
           <!-- Step 1: Google OAuth + Email -->
@@ -2159,6 +2159,7 @@
                      background:var(--primary-solid, var(--primary)); color:var(--on-primary-solid, #FFF7F3); border:none; border-radius:8px; cursor:pointer;">
               發送驗證碼
             </button>
+            <p id="optLoginAppleHint" data-i18n="loginAppleEmailHint" style="color:var(--text-muted); font-size:12px; line-height:1.5; margin:12px 0 0 0; text-align:center;">在 iPhone 以 Apple 登入？請在這裡用同一個電郵地址登入（如使用了「隱藏我的電郵」，請用那個轉寄地址）。</p>
           </div>
 
           <!-- Step 2: OTP -->
@@ -4960,6 +4961,7 @@
 
     <script src="otp-input.js"></script>
     <script src="oauth-login.js"></script>
+    <script src="settings-sync.js"></script>
     <script src="popover-dismiss.js"></script>
     <script type="module" src="options.js"></script>
   </body>

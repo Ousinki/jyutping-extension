@@ -18,7 +18,7 @@
     "message": "<b>새 iOS 앱 「JHK粵語詞典」 출시</b>: 오프라인 사전, 정통 광둥어 발음, 단어 카드로 언제 어디서나 광둥어를 배워 보세요. <a class=\"changelog-link\" href=\"https://jyut.hk/#ios\" target=\"_blank\" rel=\"noopener noreferrer\">jyut.hk에서 미리 보기 및 다운로드 →</a>"
   },
   "clItem21": {
-    "message": "<b>단어장 클라우드 동기화</b>: 이메일 인증 코드나 Google로 로그인(선택)하면 단어장이 이 확장 프로그램, iOS 앱, 로그인한 다른 브라우저 간에 자동 동기화됩니다. 로그인하지 않아도 이 기기에서 그대로 사용할 수 있습니다."
+    "message": "<b>단어장을 계정에 보관</b>: 이메일 인증 코드나 Google로 로그인(선택)하면 iPhone에서 저장한 단어가 이 브라우저로 동기화되고, 로그인한 다른 브라우저와도 동기화됩니다. 브라우저에서 저장한 단어는 계정에 백업되며 iPhone에서 로그인할 때 복원됩니다. 로그인하지 않아도 이 기기에서 그대로 사용할 수 있습니다."
   },
   "clItem22": {
     "message": "<b>공식 커뮤니티 오픈</b>: Discord 커뮤니티에 참여하거나 샤오홍슈(jyut_hk)를 팔로우해 광둥어 학습 팁, 업데이트 소식 및 피드백을 나눠 보세요.<span class=\"changelog-links\"><a class=\"changelog-link\" href=\"https://discord.gg/EgJjRK6heX\" target=\"_blank\" rel=\"noopener noreferrer\">Discord 참여 →</a><a class=\"changelog-link\" href=\"https://jyut.hk/support#xiaohongshu\" target=\"_blank\" rel=\"noopener noreferrer\">샤오홍슈 팔로우 →</a></span>"
@@ -1714,11 +1714,11 @@
     "description": "wnSyncEyebrow"
   },
   "wnSyncTitle": {
-    "message": "단어장을 iPhone과 동기화",
+    "message": "단어장을 iPhone과 연결",
     "description": "wnSyncTitle"
   },
   "wnSyncBody": {
-    "message": "이메일 인증 코드나 Google로 로그인하면 브라우저의 단어장이 iPhone의 JHK粵語詞典 및 로그인한 다른 브라우저와 자동으로 동기화됩니다. 로그인은 전적으로 선택 사항이며, 하지 않아도 이 기기에서 그대로 사용할 수 있습니다.",
+    "message": "이메일 인증 코드나 Google로 로그인하면 iPhone의 JHK粵語詞典에서 저장한 단어가 브라우저로 동기화됩니다. 브라우저에서 저장한 단어는 계정에 백업되며 iPhone에서 로그인할 때 복원됩니다. 로그인한 다른 브라우저와도 동기화됩니다. 로그인은 전적으로 선택 사항이며, 하지 않아도 이 기기에서 그대로 사용할 수 있습니다.",
     "description": "wnSyncBody"
   },
   "wnSyncCta": {
@@ -1964,5 +1964,9 @@
   },
   "optLightboxClose": {
     "message": "닫기 (Esc)"
+  },
+  "loginAppleEmailHint": {
+    "message": "iPhone에서 Apple로 로그인하셨나요? 여기에서도 같은 이메일 주소로 로그인하세요(‘나의 이메일 가리기’를 사용했다면 그 릴레이 주소).",
+    "description": "loginAppleEmailHint"
   }
 }

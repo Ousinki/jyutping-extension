@@ -294,6 +294,7 @@ function registerWordbookPopover(opts) {
       wordbookSelectAll: '全選',
       wordbookDeleteSelected: '刪除選中',
       wordbookCancel: '取消',
+      loginAppleEmailHint: '在 iPhone 以 Apple 登入？請在這裡用同一個電郵地址登入（如使用了「隱藏我的電郵」，請用那個轉寄地址）。',
       wordbookConfirmImport: '確認導入',
       wordbookImportTitle: '導入生詞',
       wordbookImportDropText: '拖拽文件到此處，或',
@@ -541,6 +542,7 @@ function registerWordbookPopover(opts) {
       wordbookSelectAll: '全選',
       wordbookDeleteSelected: '刪走揀中項',
       wordbookCancel: '取消',
+      loginAppleEmailHint: '喺 iPhone 用 Apple 登入？請喺呢度用同一個電郵地址登入（如果用咗「隱藏我的電郵」，就用嗰個轉寄地址）。',
       wordbookConfirmImport: '確認匯入',
       wordbookImportTitle: '匯入生詞',
       wordbookImportDropText: '拖個檔案過嚟呢度，或者',
@@ -789,6 +791,7 @@ function registerWordbookPopover(opts) {
       wordbookSelectAll: '全选',
       wordbookDeleteSelected: '删除选中',
       wordbookCancel: '取消',
+      loginAppleEmailHint: '在 iPhone 用 Apple 登录？请在这里用同一个邮箱地址登录（如使用了“隐藏邮件地址”，请用那个转发地址）。',
       wordbookConfirmImport: '确认导入',
       wordbookImportTitle: '导入生词',
       wordbookImportDropText: '拖拽文件到此处，或',
@@ -1038,6 +1041,7 @@ function registerWordbookPopover(opts) {
       wordbookSelectAll: 'Select All',
       wordbookDeleteSelected: 'Delete selected',
       wordbookCancel: 'Cancel',
+      loginAppleEmailHint: 'Use Sign in with Apple on iPhone? Sign in here with the same email address (your Hide My Email relay address, if you used one).',
       wordbookConfirmImport: 'Confirm Import',
       wordbookImportTitle: 'Import Words',
       wordbookImportDropText: 'Drag & drop file here, or',
@@ -1287,6 +1291,7 @@ function registerWordbookPopover(opts) {
       wordbookSelectAll: '全選択',
       wordbookDeleteSelected: '選択を削除',
       wordbookCancel: 'キャンセル',
+      loginAppleEmailHint: 'iPhone で「Apple でサインイン」を使っていますか？ここでも同じメールアドレスでログインしてください（「メールを非公開」を使った場合はその転送用アドレス）。',
       wordbookConfirmImport: 'インポート確認',
       wordbookImportTitle: '単語のインポート',
       wordbookImportDropText: 'ファイルをここにドラッグ＆ドロップ、または',
@@ -1536,6 +1541,7 @@ function registerWordbookPopover(opts) {
       wordbookSelectAll: '전체 선택',
       wordbookDeleteSelected: '선택 삭제',
       wordbookCancel: '취소',
+      loginAppleEmailHint: 'iPhone에서 Apple로 로그인하셨나요? 여기에서도 같은 이메일 주소로 로그인하세요(‘나의 이메일 가리기’를 사용했다면 그 릴레이 주소).',
       wordbookConfirmImport: '가져오기 확인',
       wordbookImportTitle: '단어 가져오기',
       wordbookImportDropText: '파일을 여기로 드래그하거나,',
@@ -8422,7 +8428,8 @@ if (detailPaneElement) {
   // 由 background 偵測並同步，不需要這個頁面開著。這裡只負責請求同步與顯示狀態。
   async function syncAll({ manual = false } = {}) {
     if (!isSupabaseLoggedIn()) return null;
-    const res = await authMessage('JYUT_WORDBOOK_SYNC', { manual });
+    // 使用者按「立即同步」：全量拉取，遲上傳的詞（時間戳比游標早）也馬上拉得到
+    const res = await authMessage('JYUT_WORDBOOK_SYNC', { manual, full: manual });
     if (res.status) renderSyncBadge(res.status);
     return res;
   }

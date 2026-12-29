@@ -19,7 +19,7 @@
     "message": "<b>新しい iOS アプリ「JHK粵語詞典」登場</b>：オフライン辞書、本格的な広東語の発音、単語カードで、いつでもどこでも広東語を学べます。<a class=\"changelog-link\" href=\"https://jyut.hk/#ios\" target=\"_blank\" rel=\"noopener noreferrer\">jyut.hk でプレビュー・ダウンロード →</a>"
   },
   "clItem21": {
-    "message": "<b>単語帳をクラウド同期</b>：メール確認コードまたは Google でログイン（任意）すると、単語帳がこの拡張機能・iOS アプリ・ログイン済みの他のブラウザ間で自動同期されます。ログインしなくても端末内でそのまま使えます。"
+    "message": "<b>単語帳をアカウントに保存</b>：メール確認コードまたは Google でログイン（任意）すると、iPhone で保存した単語がこのブラウザに同期され、ログイン済みの他のブラウザとも同期されます。ブラウザで保存した単語はアカウントにバックアップされ、iPhone でログインしたときに復元されます。ログインしなくても端末内でそのまま使えます。"
   },
   "clItem22": {
     "message": "<b>公式コミュニティをフォロー</b>：Discord コミュニティへの参加や小紅書（jyut_hk）のフォローで、広東語学習の交流や最新アップデート情報、フィードバックの共有ができます。<span class=\"changelog-links\"><a class=\"changelog-link\" href=\"https://discord.gg/EgJjRK6heX\" target=\"_blank\" rel=\"noopener noreferrer\">Discord に参加 →</a><a class=\"changelog-link\" href=\"https://jyut.hk/support#xiaohongshu\" target=\"_blank\" rel=\"noopener noreferrer\">小紅書をフォロー →</a></span>"
@@ -1771,11 +1771,11 @@
     "description": "wnSyncEyebrow"
   },
   "wnSyncTitle": {
-    "message": "単語帳を iPhone と同期",
+    "message": "単語帳を iPhone とつなぐ",
     "description": "wnSyncTitle"
   },
   "wnSyncBody": {
-    "message": "メール確認コードまたは Google でログインすると、ブラウザの単語帳が iPhone の JHK粵語詞典や、ログイン済みの他のブラウザと自動で同期されます。ログインは完全に任意で、しなくても端末内でそのまま使えます。",
+    "message": "メール確認コードまたは Google でログインすると、iPhone の JHK粵語詞典で保存した単語がブラウザに同期されます。ブラウザで保存した単語はアカウントにバックアップされ、iPhone でログインしたときに復元されます。ログイン済みの他のブラウザとも同期されます。ログインは完全に任意で、しなくても端末内でそのまま使えます。",
     "description": "wnSyncBody"
   },
   "wnSyncCta": {
@@ -2021,5 +2021,9 @@
   },
   "optLightboxClose": {
     "message": "閉じる (Esc)"
+  },
+  "loginAppleEmailHint": {
+    "message": "iPhone で「Apple でサインイン」を使っていますか？ここでも同じメールアドレスでログインしてください（「メールを非公開」を使った場合はその転送用アドレス）。",
+    "description": "loginAppleEmailHint"
   }
 }

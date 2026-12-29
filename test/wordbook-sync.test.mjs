@@ -1,6 +1,7 @@
 // node --test test/
 import assert from 'node:assert/strict';
 import { test, describe } from 'node:test';
+import { readFileSync } from 'node:fs';
 import { createWordbookSync, toStringList, isUuid, META_KEY, STATUS_KEY, WORDBOOK_KEY, FOLDERS_KEY, DEFAULT_FOLDER_KEY } from '../wordbook-sync.js';
 import { createServer, memoryStorage, localWord, newUuid, words, word, folders, SUPA } from './helpers/fake-supabase.mjs';
 
@@ -51,6 +52,9 @@ function client(server, { initial = {}, user = 'u1', token = 'A1' } = {}) {
   };
   return c;
 }
+
+/** 讓 storage 的改動記錄（recordLocalChange）先跑完 */
+const tick = () => new Promise((r) => setTimeout(r, 5));
 
 const active = (storage) => words(storage).filter((w) => !w.deletedAt).map((w) => w.character).sort();
 
@@ -706,5 +710,134 @@ describe('帳號切換與資料安全', () => {
     server.advance(1000);
     await b.sync();
     assert.equal(b.storage.data[DEFAULT_FOLDER_KEY], 'default');
+  });
+});
+
+describe('App 把同一列改了字（簡體寫法 → 繁體詞頭）', () => {
+  const rename = (server, from, to) => Object.assign(server.item(from), { character: to, updated_at: server.stamp() });
+
+  test('本機那個詞跟着改名：只有一個，筆記、標籤與收藏時間都在，沒有衝突', async () => {
+    const server = createServer();
+    const c = client(server);
+    await c.sync();
+    await c.save('学习', { simplified: '学习', notes: '我的筆記', tags: ['hsk'], entry_id: 75664 });
+    await tick();
+    await c.sync();
+    const savedAt = word(c.storage, '学习').timestamp;
+    const rowId = server.item('学习').id;
+
+    server.advance(60_000);
+    rename(server, '学习', '學習');
+    const r = await c.sync();
+    assert.equal(r.ok, true);
+    assert.equal(r.report.conflicts, 0);
+    assert.equal(r.report.pending, 0);
+    assert.deepEqual(words(c.storage).map((w) => w.character), ['學習']);
+    const w = word(c.storage, '學習');
+    assert.equal(w.notes, '我的筆記');
+    assert.deepEqual(w.tags, ['hsk']);
+    assert.equal(w.simplified, '学习');
+    assert.equal(w.timestamp, savedAt);
+    assert.equal(c.meta().base['學習'].id, rowId);
+    assert.equal(c.meta().base['学习'], undefined);
+    assert.equal(server.items.length, 1);
+
+    // 之後沒有東西要寫；再刪除也照常傳到伺服器（以前：每一輪 conflicts=1、pending=1）
+    await tick();
+    const mark = server.calls.length;
+    server.advance(60_000);
+    const again = await c.sync({ full: true });
+    assert.equal(again.report.pending, 0);
+    assert.deepEqual(server.calls.slice(mark).filter((x) => x.method !== 'GET'), []);
+    await c.trash('學習');
+    await tick();
+    const del = await c.sync();
+    assert.equal(del.report.conflicts, 0);
+    assert.equal(del.report.pending, 0);
+    assert.ok(server.item('學習').deleted_at);
+  });
+
+  test('改名的同時本機改過筆記：改名與筆記都保留，並推上伺服器', async () => {
+    const server = createServer();
+    const c = client(server);
+    await c.sync();
+    await c.save('说', { simplified: '说' });
+    await tick();
+    await c.sync();
+    server.advance(60_000);
+    rename(server, '说', '說');
+    server.advance(60_000);
+    await c.edit('说', { notes: '改名之後才寫的' });
+    await tick();
+    const r = await c.sync();
+    assert.equal(r.report.conflicts, 0);
+    assert.deepEqual(words(c.storage).map((w) => w.character), ['說']);
+    assert.equal(word(c.storage, '說').notes, '改名之後才寫的');
+    assert.equal(server.item('說').notes, '改名之後才寫的');
+    assert.equal(server.items.length, 1);
+  });
+
+  test('以前的版本留下的新舊兩個寫法：合成一個，舊的那個的筆記不丟', async () => {
+    const server = createServer();
+    const c = client(server);
+    await c.sync();
+    await c.save('学习', { simplified: '学习' });
+    await tick();
+    await c.sync();
+    server.advance(60_000);
+    rename(server, '学习', '學習');
+    // 模擬舊版同步之後的狀態：兩個寫法都在本機，同步記錄指向同一列
+    const meta = structuredClone(c.meta());
+    const old = word(c.storage, '学习');
+    meta.base['學習'] = { ...meta.base['学习'], u: server.item('學習').updated_at };
+    c.storage.data[META_KEY] = meta;
+    c.storage.data[WORDBOOK_KEY] = [{ ...old, id: 'w_new', character: '學習' }, { ...old, notes: '寫在舊的那個上' }];
+
+    server.advance(60_000);
+    const r = await c.sync({ full: true });
+    assert.equal(r.report.conflicts, 0);
+    assert.deepEqual(words(c.storage).map((w) => w.character), ['學習']);
+    assert.equal(word(c.storage, '學習').notes, '寫在舊的那個上');
+    await tick();
+    const next = await c.sync();
+    assert.equal(next.report.pending, 0);
+    assert.equal(server.item('學習').notes, '寫在舊的那個上');
+  });
+});
+
+describe('手動「立即同步」', () => {
+  /** App 上傳的詞帶着手機上收藏的時間（伺服器只在 UPDATE 時改 updated_at） */
+  const lateInsert = (server, character, atMs) => {
+    const at = new Date(atMs).toISOString().replace('Z', '000+00:00');
+    server.items.push({ id: newUuid(), owner_id: 'u1', folder_id: null, entry_id: 1, character, simplified: character, jyutping: '', yale: '', english: [], notes: '', tags: [], source_url: '', source_title: '', deleted_at: null, created_at: at, updated_at: at });
+  };
+
+  test('全量拉取：時間戳比游標早的詞（遲上傳）也馬上拉得到', async () => {
+    const server = createServer();
+    const c = client(server);
+    await c.sync();
+    server.advance(5 * 60_000);
+    const savedOnPhoneAt = server.nowMs - 3 * 60_000;
+    await c.save('擴展詞');
+    await tick();
+    await c.sync();
+    await c.sync(); // 游標到了「擴展詞」
+    server.advance(60_000);
+    lateInsert(server, '手機詞', savedOnPhoneAt);
+
+    const auto = await c.sync();
+    assert.equal(auto.report.full, false);
+    assert.equal(word(c.storage, '手機詞'), undefined, '增量同步看不到比游標早的列');
+
+    const manual = await c.sync({ manual: true });
+    assert.equal(manual.report.full, true);
+    assert.ok(word(c.storage, '手機詞'));
+  });
+
+  test('設定頁與生詞本頁的「立即同步」都要求全量', () => {
+    const read = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
+    assert.match(read('options.js'), /authMessage\('JYUT_WORDBOOK_SYNC', \{ manual: true, full: true \}\)/);
+    assert.match(read('wordbook.js'), /authMessage\('JYUT_WORDBOOK_SYNC', \{ manual, full: manual \}\)/);
+    assert.match(read('background.js'), /wordbookSync\.sync\(\{ manual: !!request\.manual, full: !!request\.full \}\)/);
   });
 });

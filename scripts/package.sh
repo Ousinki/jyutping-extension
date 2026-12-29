@@ -82,6 +82,7 @@ zip -r "$OUTPUT" \
     otp-input.js \
     otp-input.css \
     oauth-login.js \
+    settings-sync.js \
     content.js \
     dictionary.json \
     dictionary-zh.json \

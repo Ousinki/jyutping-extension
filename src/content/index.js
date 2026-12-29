@@ -22,6 +22,7 @@ import {
   collectFullPageTranslatableBlocks,
 } from './paragraph-translate.js';
 import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.js';
+import { wordbookCharacter } from '../shared/wordbook-key.js';
 import { createPopupHideLifecycle } from './popup-hide-lifecycle.js';
 import { resolvePopupRenderMode, resolveCompactExpandKeyAction } from './popup-render-mode.js';
 import { applyQaWidth, setExamplesExpanded, shouldOpenQaOnDblclick } from './popup-qa-layout.js';
@@ -1591,17 +1592,17 @@ import {
         return localizeEntryForDisplay(entryObj);
       },
       getCurrentLang: () => currentLang,
-      isWordSavedFn: (w) => isWordSaved(w),
+      isWordSavedFn: (w) => isWordInWordbook(w),
       toggleSaveWordFn: async (w, entry, contextLine) => {
-        const saved = await isWordSaved(w);
+        const saved = await isWordInWordbook(w, entry);
         if (saved) {
-          await removeWordByCharacter(w);
+          await removeWordFromWordbook(w, entry);
           trackContentEvent('wordbook_action', { action: 'remove', source: 'feitsui' });
           showToast(pt('wordbookRemoved'), 1500, 'success');
           return false;
         }
         await addWord({
-          character: w,
+          character: wordbookKeyOf(w, entry),
           simplified: entry?.simplified || w,
           jyutping: entry?.jyutping || '',
           yale: entry?.jyutping ? jyutpingToYale(entry.jyutping) : '',
@@ -2386,6 +2387,26 @@ import {
 
   // ==================== 生詞本功能 ====================
 
+  /** 這個詞在生詞本裡用的字：簡體網頁上的寫法換成詞典的繁體詞頭（與 App 相同，見 wordbook-key.js） */
+  function wordbookKeyOf(word, entry) {
+    return wordbookCharacter(word, entry || (dictionary && dictionary[word]));
+  }
+
+  /** 已收藏？繁體詞頭或（舊版照原樣存的）網頁寫法其中一個在生詞本裡就算 */
+  async function isWordInWordbook(word, entry) {
+    const key = wordbookKeyOf(word, entry);
+    if (await isWordSaved(key)) return true;
+    return key !== word && isWordSaved(word);
+  }
+
+  /** 移出生詞本（兩種寫法都移除） */
+  async function removeWordFromWordbook(word, entry) {
+    const key = wordbookKeyOf(word, entry);
+    const removed = await removeWordByCharacter(key);
+    if (key === word) return removed;
+    return (await removeWordByCharacter(word)) || removed;
+  }
+
   /**
    * 將當前懸浮窗顯示的詞語存入生詞本
    * @param {Object} [overrideEntry] - 可選覆蓋的字典條目
@@ -2404,7 +2425,7 @@ import {
         : null;
 
       const result = await addWord({
-        character: word,
+        character: wordbookKeyOf(word, entry),
         simplified: entry ? entry.simplified : word,
         jyutping: reading ? reading.jyutping : (entry ? entry.jyutping : ''),
         yale: reading ? (reading.yale || jyutpingToYale(reading.jyutping)) : (entry ? jyutpingToYale(entry.jyutping) : ''),
@@ -2628,9 +2649,9 @@ import {
       }, 200);
 
       // 檢查是否已收藏，如已收藏則移除
-      const saved = await isWordSaved(currentWord);
+      const saved = await isWordInWordbook(currentWord);
       if (saved) {
-        await removeWordByCharacter(currentWord);
+        await removeWordFromWordbook(currentWord);
         trackContentEvent('wordbook_action', { action: 'remove', source: 'popup' });
         updateBookmarkBtnState(false);
         showToast(pt('wordbookRemoved'), 1500, 'success');
@@ -6611,7 +6632,7 @@ import {
     }
 
     // 異步檢查當前詞是否已收藏，更新書籤按鈕狀態
-    isWordSaved(result.word).then(saved => {
+    isWordInWordbook(result.word).then(saved => {
       updateBookmarkBtnState(saved);
     });
 
@@ -8089,7 +8110,7 @@ import {
           : null;
         const fallbackJp = entry ? getEffectiveEntryJyutping(text, entry) : '';
         addWord({
-          character: text,
+          character: wordbookKeyOf(text, entry),
           simplified: entry ? entry.simplified : text,
           jyutping: reading ? reading.jyutping : fallbackJp,
           yale: reading ? (reading.yale || jyutpingToYale(reading.jyutping)) : jyutpingToYale(fallbackJp),

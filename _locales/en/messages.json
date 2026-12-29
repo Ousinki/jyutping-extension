@@ -19,7 +19,7 @@
     "message": "<b>Meet JHK Cantonese Dictionary, our new iOS app</b>: an offline dictionary, authentic Cantonese pronunciation and flashcards, so you can keep learning on the go. <a class=\"changelog-link\" href=\"https://jyut.hk/#ios\" target=\"_blank\" rel=\"noopener noreferrer\">Preview and download at jyut.hk →</a>"
   },
   "clItem21": {
-    "message": "<b>Your wordbook, synced</b>: Sign in (optional) with an email code or Google and your wordbook syncs automatically between this extension, the iOS app and your other signed-in browsers. Prefer not to sign in? Everything keeps working locally."
+    "message": "<b>Your wordbook, in your account</b>: Sign in (optional) with an email code or Google. Words you save on iPhone sync to this browser, and your signed-in browsers stay in sync with each other. Words you save in the browser are backed up to your account and restored on iPhone when you sign in there. Prefer not to sign in? Everything keeps working locally."
   },
   "clItem22": {
     "message": "<b>Follow our official community</b>: Join our Discord server or follow us on Xiaohongshu / RedNote (jyut_hk) for Cantonese tips, release updates, and feedback.<span class=\"changelog-links\"><a class=\"changelog-link\" href=\"https://discord.gg/EgJjRK6heX\" target=\"_blank\" rel=\"noopener noreferrer\">Join Discord →</a><a class=\"changelog-link\" href=\"https://jyut.hk/support#xiaohongshu\" target=\"_blank\" rel=\"noopener noreferrer\">Follow on RedNote →</a></span>"
@@ -1778,7 +1778,7 @@
     "description": "wnSyncTitle"
   },
   "wnSyncBody": {
-    "message": "Sign in with an email code or Google and the wordbook in your browser syncs automatically with JHK Cantonese Dictionary on iPhone and your other signed-in browsers. Signing in is entirely optional: without it, everything keeps working on this device.",
+    "message": "Sign in with an email code or Google: words you save in JHK Cantonese Dictionary on iPhone sync to your browser, and words you save in the browser are backed up to your account and restored on iPhone when you sign in there. Your other signed-in browsers stay in sync too. Signing in is entirely optional: without it, everything keeps working on this device.",
     "description": "wnSyncBody"
   },
   "wnSyncCta": {
@@ -2024,5 +2024,9 @@
   },
   "optLightboxClose": {
     "message": "Close (Esc)"
+  },
+  "loginAppleEmailHint": {
+    "message": "Use Sign in with Apple on iPhone? Sign in here with the same email address (your Hide My Email relay address, if you used one).",
+    "description": "loginAppleEmailHint"
   }
 }
