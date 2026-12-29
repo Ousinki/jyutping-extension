@@ -5,6 +5,18 @@
 (function () {
   'use strict';
 
+  function trackSpellingEvent(name, params) {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.sendMessage === 'function') {
+        chrome.runtime.sendMessage({ action: 'trackEvent', name, params: params || {} }, () => {
+          if (chrome.runtime.lastError) { /* ignore */ }
+        });
+      }
+    } catch (e) {}
+  }
+
+  trackSpellingEvent('page_view', { page_title: 'Spelling Practice Page', page_location: '/spelling.html' });
+
   function escapeHtml(text) {
     if (!text) return '';
     const div = document.createElement('div');
@@ -99,7 +111,7 @@
     }
 
     chrome.storage.sync.get([
-      'ttsEngine', 'edgeTtsMode', 'edgeTtsUrl', 'azureTtsKey', 'azureTtsRegion', 'azureTtsVoice', 'ttsRate'
+      'ttsEngine', 'edgeTtsMode', 'edgeTtsUrl', 'azureTtsRegion', 'azureTtsVoice', 'ttsRate'
     ], async (result) => {
       if (reqId !== currentTtsRequestId) return;
       const engine = result.ttsEngine || 'edgeTts';
@@ -142,6 +154,7 @@
 
         try {
           const baseUrl = result.edgeTtsMode === 'custom' ? result.edgeTtsUrl : EDGE_TTS_DEFAULT_URL;
+          trackSpellingEvent('tts_play', { engine: result.edgeTtsMode === 'custom' ? 'customTts' : 'edgeTts', source: 'spelling' });
           const blob = await globalThis.JyutEdgeTts.fetchAudio({ text, baseUrl, rate });
           if (reqId !== currentTtsRequestId) return;
           const blobUrl = URL.createObjectURL(blob);
@@ -208,9 +221,11 @@
       } else if (engine === 'azureTts') {
         const msg = {
           action: 'azureTtsSpeak',
+          source: 'spelling',
           text,
           rate,
-          azureKey: result.azureTtsKey,
+          // Azure 金鑰只存在本機（chrome.storage.local），不經瀏覽器同步
+          azureKey: (await chrome.storage.local.get(['azureTtsKey'])).azureTtsKey || '',
           azureRegion: result.azureTtsRegion,
           azureVoice: result.azureTtsVoice || 'zh-HK-HiuMaanNeural'
         };
@@ -295,6 +310,69 @@
       quizFolderScope: '練習生詞範圍',
       quizFolderAll: '全部生詞',
       quizFolderInsufficient: '該資料夾內可用生詞不足（至少需要 3 詞）',
+      folderDefault: '生詞本'
+    },
+    'yue': {
+      spellingQuizTitle: '練習模式',
+      spellingQuizBack: '返去生詞本',
+      spellingQuizSkip: '跳過',
+      spellingQuizConfirm: '確認',
+      spellingQuizHint: '貼士',
+      spellingQuizShowHint: '睇貼士',
+      spellingQuizCorrect: '啱晒！',
+      spellingQuizWrong: '啱嘅答案係',
+      spellingQuizNext: '下一題',
+      spellingQuizComplete: '練完喇！',
+      spellingQuizAccuracy: '命中率',
+      spellingQuizTime: '用咗時間',
+      spellingQuizRetry: '玩多轉',
+      spellingQuizRetryWrong: '淨係練錯題',
+      spellingQuizNoWords: '唔夠題目練習',
+      spellingQuizNoWordsDetail: '喺生詞本入面儲低起碼 3 個生詞先可以開始練習',
+      spellingQuizInputPlaceholder: '喺度打答案…',
+      spellingQuizProgress: '$1 / $2',
+      spellingQuizResultCorrect: '答啱',
+      spellingQuizResultWrong: '答錯',
+      spellingQuizResultSkipped: '跳過',
+      spellingQuizYourAnswer: '你嘅答案：',
+      spellingQuizCorrectAnswer: '啱嘅答案：',
+      spellingQuizSeconds: '秒',
+      spellingQuizReviewTitle: '題目重溫',
+      spellingQuizLoading: '載入緊詞典…',
+      quizSettingsTitle: '練習設定',
+      quizSaveSettings: '儲低並開始',
+      quizCancel: '取消',
+      quizReplayAudio: '撳一下播讀音',
+      quizMode: '題型模式（可以揀多項）',
+      quizQuestionCount: '練習題數',
+      quizClozeTts: '例句填充自動讀出嚟',
+      quizClozeTtsSentence: '讀例句',
+      quizClozeTtsWord: '讀單詞',
+      quizClozeTtsOff: '停用',
+      quizModeSentenceCloze: '例句填充',
+      quizModeWordSpelling: '單詞拼寫',
+      quizModeDefinitionChoice: '揀啱解釋',
+      quizModeListeningChoice: '聽音揀字',
+      quizCount10: '10 題',
+      quizCount20: '20 題',
+      quizCountAll: '全部生詞',
+      quizSelectCorrectDef: '唔該揀出啱嘅解釋：',
+      quizListenSelectWord: '聽吓讀音，揀返對應嘅詞語：',
+      quizWordLengthHint: '$1 個字',
+      imeModeEnabled: '網頁版粵拼輸入法',
+      imeModeDisabled: '網頁版粵拼輸入法 (已停用)',
+      imeModeToggleTitle: '開關網頁版粵拼輸入法',
+      toneCheatsheetTitle: '聲調掣位：',
+      toneCheatsheetTooltip: '打對應字母可以直接指定聲調（支援數字 1-6 或者字母 v/x/q/vv/xx/qq）',
+      tone1: '1聲',
+      tone2: '2聲',
+      tone3: '3聲',
+      tone4: '4聲',
+      tone5: '5聲',
+      tone6: '6聲',
+      quizFolderScope: '練習生詞範圍',
+      quizFolderAll: '全部生詞',
+      quizFolderInsufficient: '呢個資料夾入面唔夠生詞練習（起碼要 3 個詞）',
       folderDefault: '生詞本'
     },
     'zh-CN': {
@@ -555,9 +633,15 @@
 
   function normalizeLang(lang) {
     if (!lang) return 'zh-HK';
-    if (lang === 'zh_TW' || lang === 'zh-TW') return 'zh-HK';
-    if (lang === 'zh_CN') return 'zh-CN';
-    return lang;
+    const zht = typeof window !== 'undefined' && window.JyutZhTranslations;
+    if (zht && typeof zht.normalizeUiLang === 'function') {
+      return zht.normalizeUiLang(lang);
+    }
+    const s = String(lang).trim();
+    if (s === 'yue' || /^yue[-_]/i.test(s)) return 'yue';
+    if (s === 'zh_TW' || s === 'zh-TW' || s === 'zh_HK' || s === 'zh-HK') return 'zh-HK';
+    if (s === 'zh_CN' || s === 'zh-CN') return 'zh-CN';
+    return s;
   }
 
   function t(key, ...args) {
@@ -701,6 +785,8 @@
   let ime = null;
 
   function updateBottomBarI18n() {
+    const langKey = normalizeLang(currentLang);
+    document.documentElement.lang = langKey === 'yue' ? 'yue-Hant-HK' : (langKey || 'zh-HK');
     const toneCheatsheet = document.getElementById('sqToneCheatsheet');
     if (toneCheatsheet) {
       toneCheatsheet.title = t('toneCheatsheetTooltip');
@@ -784,9 +870,9 @@
     loadSettings();
 
     const extName = currentLang === 'zh-CN' ? '粤语悬浮词典' :
-                    currentLang === 'en' ? 'Cantonese Hover Dictionary' :
-                    currentLang === 'ja' ? '広東語ポップアップ辞書' :
-                    currentLang === 'ko' ? '광둥어 팝업 사전' :
+                    currentLang === 'en' ? 'Jyutping Hover Dictionary' :
+                    currentLang === 'ja' ? '広東語ホバー辞書' :
+                    currentLang === 'ko' ? '광둥어 호버 사전' :
                     '粵語懸浮詞典';
     let quizPageTitle = t('spellingQuizTitle');
     if (quizSettings.folderId && quizSettings.folderId !== 'all') {
@@ -1161,6 +1247,7 @@
       renderEmpty(targetFolder !== 'all' ? (t('quizFolderInsufficient') || `該資料夾「${fName}」內可用生詞不足（至少需要 3 詞）`) : null);
       return;
     }
+    trackSpellingEvent('spelling_practice', { action: 'start' });
 
     const questions = questionsOverride || generateQuizQuestions(wordbook, dictionary);
     if (questions.length === 0) {
@@ -1663,6 +1750,7 @@
   // ==================== Results & Review ====================
 
   function renderQuizResults() {
+    trackSpellingEvent('spelling_practice', { action: 'complete' });
     const answers = quizState.answers;
     const total = answers.length;
     const correct = answers.filter(a => a.correct).length;
@@ -2232,5 +2320,12 @@
       }
     }
   });
+
+  if (typeof window !== 'undefined') {
+    window.JyutSpellingI18n = {
+      i18nStrings,
+      normalizeLang,
+    };
+  }
 
 })();

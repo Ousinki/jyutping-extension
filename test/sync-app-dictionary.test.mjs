@@ -6,7 +6,7 @@ import {
   syllableText, readingText, jyutpingToYale, clauseText, exampleLineText, convertDefs, convertWordshkEntry,
   mergeDefs, syncWordshk, fixMisfiledHeadwords, fixYueInEnglish, mandarinGlosses, addKaifangcidian,
   isThinEntry, stripRemovedIds, dropEmptied, refreshOldSpellings, dedupeEntryIds, flagMandarinNotes,
-  KAIFANGCIDIAN_SOURCE,
+  KAIFANGCIDIAN_SOURCE, VARIANT_PAIRS, toWebVariant, applyVariantAliases, fixMandarinBridgeReadings,
 } from '../scripts/sync-app-dictionary.js';
 
 const syl = (i, n, c, t) => ({ S: { i, n, c, t: `T${t}` } });
@@ -245,5 +245,121 @@ describe('普粵對照的中文說明', () => {
     assert.equal(dict.溺水.entries.some((e) => e.defs.some((d) => d.zh)), false);
     assert.equal('zh' in dict.遇溺.entries[0].defs[0], false);
     assert.deepEqual(flagMandarinNotes(dict), { defsFlagged: 0, keys: [] });
+  });
+});
+
+describe('異體字別名（Words.hk 字形 → 網頁字形）', () => {
+  const wh = (id, jyutping, yue) => ({ id, pos: '動詞', pronunciations: [{ jyutping, yale: '' }], defs: [{ yue, eng: '', egs: [] }] });
+  const cc = (jyutping, eng) => ({ id: 0, pos: '', pronunciations: [{ jyutping, yale: '' }], defs: [{ yue: '', eng, egs: [] }] });
+
+  test('逐字換字形；字對都是單字，而且兩邊不同', () => {
+    assert.equal(toWebVariant('小説'), '小說');
+    assert.equal(toWebVariant('温暖'), '溫暖');
+    assert.equal(toWebVariant('車仔麪'), '車仔麵');
+    assert.equal(toWebVariant('講嘢'), '講嘢');
+    for (const [a, b] of VARIANT_PAIRS) {
+      assert.equal(Array.from(a).length, 1);
+      assert.equal(Array.from(b).length, 1);
+      assert.notEqual(a, b);
+    }
+  });
+
+  test('說：Words.hk 的 syut3 / seoi3 義項排在 CC-Canto 之前，原有義項保留；簡體鍵一併補上；重跑不再改', () => {
+    const dict = {
+      // 實際數據：Words.hk 詞條的 simplified 就是字頭本身，簡體鍵要從網頁字形鍵的 simplified 找
+      説: { traditional: '説', simplified: '説', jyutping: 'seoi3', entries: [wh(60006, 'seoi3', '說服'), wh(61772, 'syut3', '講；話')] },
+      說: { traditional: '說', simplified: '说', jyutping: 'seoi3', english: ['to persuade'], entries: [cc('seoi3', 'to persuade')] },
+      说: { traditional: '說', simplified: '说', jyutping: 'seoi3', entries: [cc('seoi3', '')], cantonese: ['講'] },
+    };
+    const result = applyVariantAliases(dict);
+    assert.deepEqual(result, { keysAdded: 0, keysMerged: ['說', '说'] });
+    assert.deepEqual(dict.說.entries.map((e) => e.id), [60006, 61772, 0]);
+    assert.deepEqual(dict.說.entries.flatMap((e) => e.pronunciations.map((p) => p.jyutping)), ['seoi3', 'syut3', 'seoi3']);
+    assert.equal(dict.說.traditional, '說');
+    assert.deepEqual(dict.说.entries.map((e) => e.id), [60006, 61772, 0]);
+    assert.deepEqual(dict.说.cantonese, ['講']);
+    // Words.hk 原鍵不動
+    assert.deepEqual(dict.説.entries.map((e) => e.id), [60006, 61772]);
+    const before = JSON.stringify(dict);
+    assert.deepEqual(applyVariantAliases(dict), { keysAdded: 0, keysMerged: [] });
+    assert.equal(JSON.stringify(dict), before);
+  });
+
+  test('網頁字形的鍵不存在：整條複製，traditional 改成網頁字形', () => {
+    const dict = { 温書: { traditional: '温書', simplified: '温书', jyutping: 'wan1 syu1', entries: [wh(123, 'wan1 syu1', '溫習')] } };
+    assert.deepEqual(applyVariantAliases(dict), { keysAdded: 1, keysMerged: [] });
+    assert.equal(dict.溫書.traditional, '溫書');
+    assert.equal(dict.溫書.simplified, '温书');
+    assert.deepEqual(dict.溫書.entries.map((e) => e.id), [123]);
+  });
+
+  test('簡體別名鍵（traditional 不是鍵本身）與沒有 Words.hk 義項的詞不處理；已有 Words.hk 義項的網頁鍵只補缺少的', () => {
+    const dict = {
+      内线: { traditional: '內綫', simplified: '内线', entries: [wh(5, 'noi6 sin3', 'x')] },
+      説明書: { traditional: '説明書', entries: [cc('syut3 ming4 syu1', 'manual')] },
+      脱: { traditional: '脱', entries: [wh(2921, 'tyut3', '甩'), wh(103965, 'tyut3', '除')] },
+      脫: { traditional: '脫', entries: [wh(2921, 'tyut3', '甩'), cc('tyut3', 'to shed')] },
+    };
+    const result = applyVariantAliases(dict);
+    assert.deepEqual(result.keysMerged, ['脫']);
+    assert.equal(dict.内線, undefined);
+    assert.equal(dict.說明書, undefined);
+    assert.deepEqual(dict.脫.entries.map((e) => e.id), [2921, 103965, 0]);
+  });
+});
+
+describe('普粵對照橋接詞條的字面粵拼修正（fixMandarinBridgeReadings）', () => {
+  test('把橋接詞條誤填的首個粵語對應詞讀音（如「怎麼會」的 bin1 dou6）修正為字頭本身的粵語字面讀音（zam2 mo1 wui5）', () => {
+    const note = '普通話詞彙，對應地道粵語說法：邊度、點解、冇理由、邊會';
+    const dict = {
+      怎麼會: {
+        traditional: '怎麼會',
+        simplified: '怎么会',
+        jyutping: 'bin1 dou6',
+        yale: 'bīn dou',
+        cantonese: ['邊度', '點解'],
+        english: [note],
+        entries: [{ id: 0, pos: '', pronunciations: [{ jyutping: 'bin1 dou6', yale: 'bīn dou' }], defs: [{ yue: '', eng: note, zh: true, egs: [] }] }],
+      },
+      怎么会: {
+        traditional: '怎麼會',
+        simplified: '怎么会',
+        jyutping: 'bin1 dou6',
+        yale: 'bīn dou',
+        cantonese: ['邊度', '點解'],
+        english: [note],
+        entries: [{ id: 0, pos: '', pronunciations: [{ jyutping: 'bin1 dou6', yale: 'bīn dou' }], defs: [{ yue: '', eng: note, zh: true, egs: [] }] }],
+      },
+      怎麼: {
+        traditional: '怎麼',
+        jyutping: 'zam2 mo1',
+        entries: [{ id: 87421, pos: '代詞', pronunciations: [{ jyutping: 'zam2 mo1', yale: 'zám mō' }], defs: [{ yue: '即係點樣', eng: 'how', egs: [] }] }],
+      },
+      會: {
+        traditional: '會',
+        jyutping: 'wui5',
+        entries: [{ id: 60001, pos: '動詞', pronunciations: [{ jyutping: 'wui5', yale: 'wúih' }], defs: [{ yue: '可能', eng: 'will', egs: [] }] }],
+      },
+      'Wi-Fi': {
+        traditional: 'Wi-Fi',
+        simplified: 'Wi-Fi',
+        jyutping: 'mou4 sin3 soeng5 mong5',
+        yale: 'mòuh sin séung móhng',
+        english: ['普通話詞彙，對應地道粵語說法：無線上網'],
+        entries: [{ id: 0, pos: '', pronunciations: [{ jyutping: 'mou4 sin3 soeng5 mong5', yale: 'mòuh sin séung móhng' }], defs: [{ yue: '', eng: '普通話詞彙，對應地道粵語說法：無線上網', zh: true, egs: [] }] }],
+      },
+    };
+    const res = fixMandarinBridgeReadings(dict);
+    assert.equal(res.updated, 3);
+    assert.equal(dict.怎麼會.jyutping, 'zam2 mo1 wui5');
+    assert.equal(dict.怎麼會.entries[0].pronunciations[0].jyutping, 'zam2 mo1 wui5');
+    assert.equal(dict.怎麼會.yale, jyutpingToYale('zam2 mo1 wui5'));
+    assert.equal(dict.怎么会.jyutping, 'zam2 mo1 wui5');
+    // 純西文／省略號模板清空誤填的對應詞讀音
+    assert.equal(dict['Wi-Fi'].jyutping, '');
+    assert.deepEqual(dict['Wi-Fi'].entries[0].pronunciations, []);
+    // 非橋接詞不動，且重跑冪等
+    assert.equal(dict.怎麼.jyutping, 'zam2 mo1');
+    assert.equal(fixMandarinBridgeReadings(dict).updated, 0);
   });
 });

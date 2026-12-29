@@ -5,7 +5,7 @@ import { test, describe, mock } from 'node:test';
 import { readFileSync } from 'node:fs';
 import {
   decideHoverDismiss, pointInTriangle, facingEdge, isGhostLeave, inCorridor, isMovingToPopupCorridor, HOVER_INTENT_DEFAULTS,
-  decideShrinkHold, distanceToRect,
+  decideShrinkHold, distanceToRect, isCaretInsideWordRange,
 } from '../src/content/hover-intent.js';
 import { createPopupHideLifecycle } from '../src/content/popup-hide-lifecycle.js';
 
@@ -27,10 +27,23 @@ describe('decideHoverDismiss', () => {
     assert.deepEqual([d.action, d.delay], ['hide', 0]);
   });
 
-  test('橫向移離詞語（沿文字行）→ 立即隱藏', () => {
-    const d = decideHoverDismiss({ pointer: { x: 470, y: 311 }, prevPointer: { x: 430, y: 311 }, anchorRect: WORD, popupRect: BELOW });
-    assert.equal(d.action, 'hide');
-    assert.equal(d.delay, 0);
+  test('非對稱水平分流：向右正常閱讀掃詞永遠 0ms 零延遲；完整彈窗左翼突出時僅對向左移往詞頭方向提供手腕緩衝；左對齊彈窗左右皆 0ms', () => {
+    // 1. 向右水平掃詞（dx > 0，順向閱讀）：即使仍在居中大彈窗翼展內也一律 0ms 立即放行！
+    const moveRight = decideHoverDismiss({ pointer: { x: 470, y: 311 }, prevPointer: { x: 430, y: 311 }, anchorRect: WORD, popupRect: BELOW });
+    assert.equal(moveRight.action, 'hide');
+    assert.equal(moveRight.delay, 0);
+
+    // 2. 向左水平起手（dx < 0）：當完整彈窗居中或近右緣左推、左翼突出於單詞左側時，給予短暫 aimGraceMs 保護移往左側詞頭/喇叭的手腕弧線
+    const moveLeftCentered = decideHoverDismiss({ pointer: { x: 380, y: 311 }, prevPointer: { x: 408, y: 311 }, anchorRect: WORD, popupRect: BELOW });
+    assert.equal(moveLeftCentered.action, 'grace');
+    assert.equal(moveLeftCentered.reason, 'toward-popup');
+    assert.equal(moveLeftCentered.delay, HOVER_INTENT_DEFAULTS.aimGraceMs);
+
+    // 3. 左對齊完整彈窗（詞頭就在單詞正下方，左翼未突出）：向左與向右水平掃詞皆 0ms 零延遲！
+    const leftAlignedBelow = rect(396, 332, 320, 300);
+    const moveLeftOnLeftAligned = decideHoverDismiss({ pointer: { x: 375, y: 311 }, prevPointer: { x: 408, y: 311 }, anchorRect: WORD, popupRect: leftAlignedBelow });
+    assert.equal(moveLeftOnLeftAligned.action, 'hide');
+    assert.equal(moveLeftOnLeftAligned.delay, 0);
   });
 
   test('向上移離（彈窗在下方）→ 立即隱藏', () => {
@@ -403,9 +416,9 @@ describe('穿越走廊時不掃描縫隙下露出的相鄰行文字', () => {
       isMovingToPopupCorridor({ pointer: { x: 420, y: 298 }, prevPointer: { x: 420, y: 292 }, anchorRect: WORD, popupRect: ABOVE }),
       false,
     );
-    // 橫向移向同行下一個詞 / 往下移向遠離彈窗的行 → 不攔截
+    // 橫向大幅移出彈窗翼展之外 / 往下移向遠離彈窗的行 → 不攔截（0ms 放行）
     assert.equal(
-      isMovingToPopupCorridor({ pointer: { x: 470, y: 310 }, prevPointer: { x: 430, y: 310 }, anchorRect: WORD, popupRect: ABOVE }),
+      isMovingToPopupCorridor({ pointer: { x: 620, y: 310 }, prevPointer: { x: 430, y: 310 }, anchorRect: WORD, popupRect: ABOVE }),
       false,
     );
     assert.equal(
@@ -423,12 +436,223 @@ describe('穿越走廊時不掃描縫隙下露出的相鄰行文字', () => {
     const src = readFileSync(new URL('../src/content/index.js', import.meta.url), 'utf8');
     const fnStart = src.indexOf('  function handleMouseOver(e) {');
     const fnBody = src.slice(fnStart, src.indexOf('  // 查詞函數', fnStart));
-    const corridorGuardIdx = fnBody.indexOf('isMovingToPopupCorridor(');
+    const corridorGuardIdx = fnBody.indexOf('decideHoverDismiss(');
     const caretScanIdx = fnBody.indexOf('getCaretRangeFromPointInShadow(');
-    assert.ok(corridorGuardIdx > 0, 'handleMouseOver 應呼叫 isMovingToPopupCorridor');
-    assert.ok(corridorGuardIdx < caretScanIdx, '走廊保護必須在頁面文字掃描之前執行');
+    assert.ok(corridorGuardIdx > 0, 'handleMouseOver 應以 decideHoverDismiss 攔截走廊與斜向安全多邊形');
+    assert.ok(corridorGuardIdx < caretScanIdx, '走廊與安全多邊形保護必須在頁面文字掃描之前執行');
     assert.match(fnBody, /targetNode\.id === 'jyutping-shadow-host'/);
     assert.match(fnBody, /targetElement\.id === 'jyutping-shadow-host'/);
+  });
+
+  test('圖一真實場景（精簡音標）：游標從「適應」直線斜右上移向紫荊花按鈕、途經同行鄰字「環境」時，全程凍結掃描且不消失', () => {
+    // 「適應」400..440 × 300..322；右側緊鄰「環境」440..480 × 300..322
+    // 上方精簡小籤 350..490 × 260..290，紫荊花位於右上 (474, 275)
+    const compactSlip = rect(350, 260, 140, 30);
+    const exitPt = { x: 436, y: 306 };
+    // 直線路徑在 y=301 時已從右側穿出「適應」落在同行鄰字「環境」(x=445, y=301) 上
+    const overNeighborWord = { x: 445, y: 301 };
+    const inGapRight = { x: 458, y: 292 };
+
+    assert.equal(
+      isMovingToPopupCorridor({
+        pointer: overNeighborWord,
+        prevPointer: exitPt,
+        exitPointer: exitPt,
+        anchorRect: WORD,
+        popupRect: compactSlip,
+      }),
+      true,
+      '斜移掠過同行鄰字「環境」時必須攔截掃描，避免精簡小籤被鄰字頂掉',
+    );
+    assert.equal(
+      isMovingToPopupCorridor({
+        pointer: inGapRight,
+        prevPointer: overNeighborWord,
+        exitPointer: exitPt,
+        anchorRect: WORD,
+        popupRect: compactSlip,
+      }),
+      true,
+    );
+
+    // 對照：在精簡音標模式下，沿文字行向右水平橫移查「環境」(dy=0)，保持 0ms 即時切換新詞！
+    assert.equal(
+      isMovingToPopupCorridor({
+        pointer: { x: 448, y: 311 },
+        prevPointer: { x: 428, y: 311 },
+        exitPointer: { x: 438, y: 311 },
+        anchorRect: WORD,
+        popupRect: compactSlip,
+        options: { allowLeftHorizontalAim: false },
+      }),
+      false,
+      '向右純水平橫移查下一個詞必須 0ms 放行',
+    );
+
+    // 斜右上移向紫荊花（帶明確上揚角度 ≥ 10°）全程保護不跳詞
+    const diagonalToFlower = [
+      { x: 442.0, y: 309.5 }, // 剛出詞右緣（Δx=+4, Δy=-1.5，斜率 0.375 ≈ 20°）
+      { x: 452.0, y: 302.0 }, // 斜越「環境」上半部
+      { x: 465.0, y: 293.0 }, // 切入小籤右翼底緣
+    ];
+    let prevPt = { x: 438, y: 311 };
+    for (const pt of diagonalToFlower) {
+      assert.equal(
+        isMovingToPopupCorridor({
+          pointer: pt,
+          prevPointer: prevPt,
+          exitPointer: { x: 438, y: 311 },
+          anchorRect: WORD,
+          popupRect: compactSlip,
+          options: { allowLeftHorizontalAim: false },
+        }),
+        true,
+        `斜向紫荊花路徑點 (${pt.x}, ${pt.y}) 必須攔截鄰字「環境」搶焦點`,
+      );
+      prevPt = pt;
+    }
+  });
+
+  test('圖二真實場景（完整詞典）：游標從「生命」慢速斜左下跨越 280px 移向左上角詞頭（耗時 > 800ms），全程不收起且不誤掃同行「對於」；中途停下則按時收起並通知重掃', () => {
+    const wordLife = rect(470, 150, 40, 22);
+    const fullPopup = rect(130, 182, 695, 338);
+    const exitPt = { x: 470, y: 164 };
+    const targetHeadword = { x: 210, y: 215 };
+
+    let now = 0;
+    const timers = [];
+    const hideReasons = [];
+    const lc = createPopupHideLifecycle({
+      hide: (info) => hideReasons.push(info),
+      isMouseOverPopup: () => false,
+      setTimer: (fn, ms) => { timers.push({ fn, at: now + ms, cleared: false }); return timers.length - 1; },
+      clearTimer: (id) => { if (timers[id]) timers[id].cleared = true; },
+    });
+    const advance = (ms) => {
+      now += ms;
+      for (const t of timers) if (!t.cleared && t.at <= now) { t.cleared = true; t.fn(); }
+    };
+
+    // 12 步慢速直線斜移（每步 80ms，離開詞語後耗時 > 700ms > 300ms graceMs）
+    let prev = exitPt;
+    for (let i = 1; i <= 12; i++) {
+      advance(80);
+      const s = i / 12;
+      const pt = {
+        x: exitPt.x + (targetHeadword.x - exitPt.x) * s,
+        y: exitPt.y + (targetHeadword.y - exitPt.y) * s,
+      };
+      const d = decideHoverDismiss({
+        pointer: pt,
+        prevPointer: prev,
+        exitPointer: exitPt,
+        anchorRect: wordLife,
+        popupRect: fullPopup,
+      });
+      assert.ok(
+        d.reason === 'toward-popup' || d.reason === 'in-corridor' || d.reason === 'on-popup',
+        `step ${i} (${pt.x.toFixed(1)}, ${pt.y.toFixed(1)}) unexpected reason: ${d.reason}`,
+      );
+      assert.equal(
+        isMovingToPopupCorridor({ pointer: pt, prevPointer: prev, exitPointer: exitPt, anchorRect: wordLife, popupRect: fullPopup }),
+        true,
+        `step ${i} 應凍結底部文字掃描`,
+      );
+      lc.applyDismissDecision(d);
+      if (d.reason === 'on-popup') {
+        lc.notePointerInsidePopup();
+        break;
+      }
+      prev = pt;
+    }
+    assert.equal(hideReasons.length, 0, '持續靠近彈窗的慢速斜移途中絕不可超時關閉');
+
+    // 第二段驗證：若游標斜移到同行鄰字「對」(x=434, y=171) 後停住不動，寬限期滿應觸發 hide({ fromGraceTimer: true })
+    const dStop = decideHoverDismiss({
+      pointer: { x: 434, y: 171 },
+      prevPointer: exitPt,
+      exitPointer: exitPt,
+      anchorRect: wordLife,
+      popupRect: fullPopup,
+    });
+    assert.equal(dStop.reason, 'toward-popup');
+    lc.applyDismissDecision(dStop);
+    advance(HOVER_INTENT_DEFAULTS.graceMs + 20);
+    assert.equal(hideReasons.length, 1);
+    assert.equal(hideReasons[0]?.fromGraceTimer, true, '寬限超時關閉應標記 fromGraceTimer 以便重掃停留處新詞');
+  });
+
+  test('圖二、圖三真實場景（精簡音標點擊紫荊花）：游標從「共識」首字「共」移向右上紫荊花、途經同詞次字「識」與右翼下方時，絕不退化成單字「識」且支援手腕水平起手', () => {
+    // 1. 詞內原子保護：模拟 DOM Range [5, 7) 覆蓋「學術界還無共識，較流行」中的「共識」
+    const textNode = { id: 'n1', textContent: '學術界還無共識，較流行' };
+    const makeSingleNodeRange = (start, end) => ({
+      collapsed: start === end,
+      startContainer: textNode,
+      startOffset: start,
+      endContainer: textNode,
+      endOffset: end,
+      isPointInRange(node, offset) {
+        return node === textNode && offset >= start && offset <= end;
+      },
+    });
+    const consensusRange = makeSingleNodeRange(5, 7); // [5='共', 6='識')
+    assert.equal(isCaretInsideWordRange(consensusRange, textNode, 4), false, '前字「無」不在詞內');
+    assert.equal(isCaretInsideWordRange(consensusRange, textNode, 5), true, '首字「共」在詞內');
+    assert.equal(isCaretInsideWordRange(consensusRange, textNode, 6), true, '次字「識」仍在同一已高亮詞「共識」內，不得重切為單字「識」');
+    assert.equal(isCaretInsideWordRange(consensusRange, textNode, 7), false, '半開區間右端點「，」(endOffset=7) 不屬於「共識」');
+    assert.equal(isCaretInsideWordRange(makeSingleNodeRange(5, 5), textNode, 5), false, 'collapsed range 不攔截');
+
+    // 跨兩個行內碎片節點（<span>共</span><span>識</span>）
+    const nA = { id: 'a' }, nB = { id: 'b' };
+    const crossNodeRange = {
+      collapsed: false,
+      startContainer: nA,
+      startOffset: 0,
+      endContainer: nB,
+      endOffset: 1,
+      isPointInRange(node, offset) {
+        if (node === nA) return offset >= 0 && offset <= 1;
+        if (node === nB) return offset >= 0 && offset <= 1;
+        return false;
+      },
+    };
+    assert.equal(isCaretInsideWordRange(crossNodeRange, nA, 0), true);
+    assert.equal(isCaretInsideWordRange(crossNodeRange, nB, 0), true);
+    assert.equal(isCaretInsideWordRange(crossNodeRange, nB, 1), false, '跨節點 endOffset 邊界外放行');
+
+    // 2. 精簡小籤右翼紫荊花瞄準（allowRightFlowerAim: true）：手腕先水平向右滑出「識」進入紫荊花正下方時給予短暫緩衝，向左或超出右翼則 0ms
+    const compactSlip = rect(350, 260, 140, 30); // WORD 為 400..440，小籤右翼 440..490 承載 🌺
+    const wristRightUnderFlower = decideHoverDismiss({
+      pointer: { x: 452, y: 311 },
+      prevPointer: { x: 432, y: 311 },
+      exitPointer: { x: 438, y: 311 },
+      anchorRect: WORD,
+      popupRect: compactSlip,
+      options: { allowLeftHorizontalAim: false, allowRightFlowerAim: true },
+    });
+    assert.equal(wristRightUnderFlower.action, 'grace');
+    assert.equal(wristRightUnderFlower.reason, 'toward-popup');
+    assert.equal(wristRightUnderFlower.delay, HOVER_INTENT_DEFAULTS.compactAimGraceMs);
+
+    // 精簡小籤向左水平移動（左側無按鈕）：0ms 立即切換
+    const moveLeftCompact = decideHoverDismiss({
+      pointer: { x: 385, y: 311 },
+      prevPointer: { x: 408, y: 311 },
+      anchorRect: WORD,
+      popupRect: compactSlip,
+      options: { allowLeftHorizontalAim: false, allowRightFlowerAim: true },
+    });
+    assert.equal(moveLeftCompact.action, 'hide');
+    assert.equal(moveLeftCompact.delay, 0);
+
+    // 3. content 腳本接線：lookupWord 之前先以 isCaretInsideWordRange 保護當前高亮多字詞，並傳入 allowRightFlowerAim
+    const src = readFileSync(new URL('../src/content/index.js', import.meta.url), 'utf8');
+    const fnStart = src.indexOf('  function handleMouseOver(e) {');
+    const fnBody = src.slice(fnStart, src.indexOf('  // 查詞函數', fnStart));
+    const intraWordIdx = fnBody.indexOf('isCaretInsideWordRange(');
+    const lookupIdx = fnBody.indexOf('lookupWord(');
+    assert.ok(intraWordIdx > 0 && intraWordIdx < lookupIdx, '必須在 lookupWord 重切詞之前攔截同詞內部字符移動');
+    assert.match(src, /allowRightFlowerAim:\s*!popupShowingFull\s*&&\s*compactExpandBtn/);
   });
 });
 

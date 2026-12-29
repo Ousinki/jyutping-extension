@@ -48,6 +48,9 @@
   "cmdInspectRuby": {
     "message": "Toggle Jyutping Block Annotation"
   },
+  "cmdToggleFullTranslate": {
+    "message": "Toggle Full-Page Auto Translation"
+  },
   "ctxMenuDisable": {
     "message": "Disable Jyutping Dictionary",
     "description": "Context menu to disable extension"
@@ -64,6 +67,10 @@
     "message": "Full-page Cantonese Ruby",
     "description": "Context menu to toggle full page ruby annotations"
   },
+  "ctxMenuToggleFullTrans": {
+    "message": "Full-page Auto Translate",
+    "description": "Context menu to toggle full page bidirectional translation"
+  },
   "ctxAddWord": {
     "message": "Add to Wordbook",
     "description": "Context menu to add word to wordbook"
@@ -77,7 +84,7 @@
     "description": "extActionTitle"
   },
   "extDescription": {
-    "message": "Hover over Chinese text for Cantonese Jyutping, meanings and audio. Save words and sync them with the JHK iPhone app.",
+    "message": "Cantonese Jyutping, audio, translation, and your wordbook — right as you browse.",
     "description": "extDescription"
   },
   "extName": {
@@ -96,7 +103,7 @@
     "message": "You are a Cantonese language expert. The user selected a word while reading a Cantonese article. Please briefly explain the specific meaning of this word in the sentence (1-2 sentences) in {targetLang} based on the context. Only reply with the explanation itself, without any formatting markup.\n\n[Word] {word}\n[Sentence] {sentence}"
   },
   "optAIEnable": {
-    "message": "Enable AI Translation",
+    "message": "Enable Long-Press AI Explanation",
     "description": "optAIEnable"
   },
   "optAIEnableDesc": {
@@ -392,6 +399,14 @@
     "message": "Dictionary & translation data licences (notices and full text)",
     "description": "optFooterDataLicense"
   },
+  "optAnalyticsTitle": {
+    "message": "Anonymous Usage Statistics",
+    "description": "optAnalyticsTitle"
+  },
+  "optAnalyticsDesc": {
+    "message": "Send anonymous feature usage counts and extension version to help improve the product (never includes browsed URLs, looked-up text, wordbook, or account data)",
+    "description": "optAnalyticsDesc"
+  },
   "optFormat": {
     "message": "Pronunciation System",
     "description": "optFormat"
@@ -422,6 +437,12 @@
     "message": "Hover Trigger Key",
     "description": "optHoverModifier"
   },
+  "optCompactExpandKey": {
+    "message": "Expand Full Dictionary Key"
+  },
+  "optCompactExpandKeyNone": {
+    "message": "None"
+  },
   "optHoverModifierDesc": {
     "message": "Require holding a key to show popup",
     "description": "optHoverModifierDesc"
@@ -433,7 +454,7 @@
     "message": "Default Translation Engine"
   },
   "optInspectDemoText": {
-    "message": "Full-text Ruby Demo"
+    "message": "Full-Page Jyutping Demo"
   },
   "optInspectDictColorDesc": {
     "message": "Adjust the phonetic symbol color depth in dictionary style."
@@ -448,13 +469,31 @@
     "message": "Superscript Font"
   },
   "optInspectModeTitle": {
-    "message": "Full-text Ruby"
+    "message": "Full-Page Jyutping"
+  },
+  "optInspectEngineTitle": {
+    "message": "Annotation Engine"
+  },
+  "optInspectEngineDesc": {
+    "message": "Choose how full-page Jyutping annotations are rendered."
+  },
+  "optInspectEngineRuby": {
+    "message": "Dictionary Segmentation"
+  },
+  "optInspectEngineJyutfont": {
+    "message": "Jyutping Font Mode"
+  },
+  "optInspectEngineHintRuby": {
+    "message": "Dictionary segmentation with hover lookup and customizable ruby styling."
+  },
+  "optInspectEngineHintJyutfont": {
+    "message": "Renders via bundled OpenType Jyutping Sans (97.7% blind-test accuracy) without altering page DOM; copied text stays pure Chinese."
   },
   "optInspectOpacityDesc": {
     "message": "Adjust the opacity of the superscript text."
   },
   "optInspectOpacityTitle": {
-    "message": "Ruby Text Opacity"
+    "message": "Jyutping Text Opacity"
   },
   "optInspectShortcutBtn": {
     "message": "Change Shortcut"
@@ -473,16 +512,16 @@
     "message": "No shortcut set."
   },
   "optInspectShortcutTitle": {
-    "message": "Full-text Ruby Shortcut"
+    "message": "Full-Page Jyutping Shortcut"
   },
   "optInspectStyleDesc": {
     "message": "Visual style for superscript text (italics, colors, etc.)."
   },
   "optInspectStyleTitle": {
-    "message": "Ruby Text Style"
+    "message": "Jyutping Text Style"
   },
   "optInspectToneStyleDesc": {
-    "message": "Choose how tone numbers are displayed in Full-text Ruby mode."
+    "message": "Choose whether tone numbers in Full-Page Jyutping are trailing, superscript, or hidden."
   },
   "optInspectToneStyleTitle": {
     "message": "Tone Number Display"
@@ -570,7 +609,7 @@
     "message": "85% (Slightly transparent)"
   },
   "optOpenWordbook": {
-    "message": "Open Wordbook"
+    "message": "Wordbook"
   },
   "optOptional": {
     "message": "(Optional)",
@@ -592,7 +631,7 @@
     "message": "Click the arrow to toggle between translating to Target Language or Cantonese"
   },
   "optParaTransEngine": {
-    "message": "Paragraph Translation Engine"
+    "message": "Translation Engine"
   },
   "optParaTransEngineAI": {
     "message": "AI"
@@ -610,6 +649,21 @@
   "optParaTransKeyDesc": {
     "message": "Hover over a paragraph and press this key to translate below the original; press again to remove",
     "description": "optParaTransKeyDesc"
+  },
+  "optFullPageTransKey": {
+    "message": "Full-Page Translation Shortcut"
+  },
+  "optFullPageTransKeyDesc": {
+    "message": "Toggle automatic bidirectional translation for the whole page (lazy-loads visible paragraphs on scroll; press again to restore)"
+  },
+  "optFullPageTransRecording": {
+    "message": "Press shortcut…"
+  },
+  "optFullPageTransDisable": {
+    "message": "Disable"
+  },
+  "optFullPageTransReset": {
+    "message": "Reset"
   },
   "optParaTransLangYue": {
     "message": "Cantonese (廣東話)"
@@ -638,7 +692,7 @@
     "description": "optParaTransModeReplace"
   },
   "optParaTransTitle": {
-    "message": "Paragraph Translation"
+    "message": "Paragraph & Page Translation"
   },
   "optPlaying": {
     "message": "Playing..."
@@ -648,7 +702,7 @@
     "description": "optPopupStyle"
   },
   "optPopupStyleDesc": {
-    "message": "Full mode shows definitions; Compact mode shows pronunciation symbols only",
+    "message": "Full mode shows definitions & examples; Compact mode shows a phonetic slip; Inline Annotation embeds Jyutping above text",
     "description": "optPopupStyleDesc"
   },
   "optPopupStyleHanaMin": {
@@ -681,16 +735,19 @@
   "optRubyBgSolid": {
     "message": "Solid"
   },
+  "optRubyBgTab": {
+    "message": "Bookmark Tab"
+  },
   "optRubyHoverStyle": {
     "message": "Hover Font Style",
     "description": "optRubyHoverStyle"
   },
   "optRubyHoverStyleDesc": {
-    "message": "Choose the text color effect when hovering in Ruby mode",
+    "message": "Choose the word color and decoration style when hovering in Inline Annotation mode",
     "description": "optRubyHoverStyleDesc"
   },
   "optRubyRtBgToggle": {
-    "message": "Ruby Annotation Background"
+    "message": "Annotation Background"
   },
   "optSend": {
     "message": "Send Feedback",
@@ -735,7 +792,7 @@
     "description": "optStyleFull"
   },
   "optStyleRuby": {
-    "message": "Inline Ruby",
+    "message": "Inline Annotation",
     "description": "optStyleRuby"
   },
   "optSubtitle": {
@@ -757,7 +814,7 @@
     "description": "optTTSEngineDesc"
   },
   "optTTSSettings": {
-    "message": "TTS Settings",
+    "message": "Speech Settings (TTS)",
     "description": "optTTSSettings"
   },
   "optTestAI": {
@@ -787,6 +844,9 @@
   },
   "optThemeModeDesc": {
     "message": "Pick a bookcloth edition; keep the paper light or dark, or follow the system or page brightness"
+  },
+  "optThemeCompactDesc": {
+    "message": "Choose the bookcloth colour for the compact phonetic slip"
   },
   "optThemeModeAutoTime": {
     "message": "Scheduled Auto-switch (Day / Night)",
@@ -870,11 +930,11 @@
     "message": "Superscript (e.g. jyut⁶)"
   },
   "optTransDesc1": {
-    "message": "Double-click selected text to show Mandarin and English translation",
+    "message": "Double-click (or single-click) selected Cantonese text to view translations in your chosen languages",
     "description": "optTransDesc1"
   },
   "optTransDesc2": {
-    "message": "Powered by Bing Translator (Native Cantonese support, no config)",
+    "message": "Uses Bing Translator by default (native Cantonese support, zero config), or switch to custom AI",
     "description": "optTransDesc2"
   },
   "optTransEnglish": {
@@ -902,7 +962,7 @@
     "description": "optTransMandarin"
   },
   "optTransSettings": {
-    "message": "Double-Click Translation",
+    "message": "Translation Settings",
     "description": "optTransSettings"
   },
   "optTransTrigger": {
@@ -918,7 +978,7 @@
     "description": "optTransTriggerDblclick"
   },
   "optTransTriggerDesc": {
-    "message": "Select how to trigger Bing translation",
+    "message": "Select how to trigger selection translation",
     "description": "optTransTriggerDesc"
   },
   "optVoice": {
@@ -1184,7 +1244,7 @@
     "message": "AI Settings"
   },
   "optTargetLangFollowsUiLangNote": {
-    "message": "💡 Target language automatically follows your \"Interface Language\" (Current: $LANG$). Change it via the top-right language switcher.",
+    "message": "💡 Effective target language: $LANG$ (follows Interface Language by default, or can be overridden independently on this page).",
     "placeholders": {
       "lang": {
         "content": "$1"
@@ -1237,7 +1297,7 @@
     "message": "Select translation engine for colloquial definitions"
   },
   "optOpenWebsite": {
-    "message": "Open Website"
+    "message": "Website"
   },
   "optRoadmapTitle": {
     "message": "Learning Roadmap"
@@ -1527,7 +1587,7 @@
     "message": "Cancel"
   },
   "dictReportSend": {
-    "message": "Send Report"
+    "message": "Send"
   },
   "dictReportSent": {
     "message": "Report Sent"
@@ -1823,5 +1883,146 @@
   "optFooterPrivacy": {
     "message": "Privacy Policy",
     "description": "optFooterPrivacy"
+  },
+  "optToggleExtShortcutTitle": {
+    "message": "Extension Toggle Shortcut"
+  },
+  "optPopupAlign": {
+    "message": "Popup Alignment"
+  },
+  "optPopupAlignLeft": {
+    "message": "Left-align to word"
+  },
+  "optPopupAlignCenter": {
+    "message": "Center on word"
+  },
+  "optAccountSettings": {
+    "message": "Account & Sync"
+  },
+  "optContrastTargetLang": {
+    "message": "Contrast Translation Language"
+  },
+  "optContrastTargetLangDesc": {
+    "message": "Target language when translating Cantonese paragraphs, Telegram messages, or [粵] dictionary senses"
+  },
+  "optContrastLangAuto": {
+    "message": "Follow UI language (Written Traditional Chinese when UI is Cantonese)"
+  },
+  "optContrastLangZhHant": {
+    "message": "Traditional Chinese (Written)"
+  },
+  "optContrastLangZhHans": {
+    "message": "Simplified Chinese"
+  },
+  "optContrastLangEn": {
+    "message": "English"
+  },
+  "optContrastLangJa": {
+    "message": "Japanese (日本語)"
+  },
+  "optContrastLangKo": {
+    "message": "Korean (한국어)"
+  },
+  "optAiExplainLang": {
+    "message": "AI Explanation Language"
+  },
+  "optAiExplainLangDesc": {
+    "message": "Language used by AI context explanations and follow-up Q&A"
+  },
+  "optAiExplainLangAuto": {
+    "message": "Follow UI language"
+  },
+  "optAiExplainLangYue": {
+    "message": "Cantonese (粵文)"
+  },
+  "optAiExplainLangZhHK": {
+    "message": "Traditional Chinese (Written)"
+  },
+  "optAiExplainLangZhCN": {
+    "message": "Simplified Chinese"
+  },
+  "optAiExplainLangEn": {
+    "message": "English"
+  },
+  "optAiExplainLangJa": {
+    "message": "Japanese (日本語)"
+  },
+  "optAiExplainLangKo": {
+    "message": "Korean (한국어)"
+  },
+  "optSettings": {
+    "message": "Settings"
+  },
+  "optAzureRegionPlaceholder": {
+    "message": "Region (e.g. eastasia, koreacentral, southeastasia)"
+  },
+  "optUiThemeLight": {
+    "message": "Light theme"
+  },
+  "optUiThemeDark": {
+    "message": "Dark theme"
+  },
+  "optUiThemeAuto": {
+    "message": "Follow system"
+  },
+  "optSwatchYellow": {
+    "message": "Warm Gold"
+  },
+  "optSwatchBlue": {
+    "message": "Sky Blue"
+  },
+  "optSwatchRed": {
+    "message": "Coral Red"
+  },
+  "optSwatchGreen": {
+    "message": "Pine Green"
+  },
+  "optSwatchGray": {
+    "message": "Warm Stone"
+  },
+  "optSwatchUnderline": {
+    "message": "Dashed Underline"
+  },
+  "optSwatchBorder": {
+    "message": "Dashed Outline"
+  },
+  "optClothWine": {
+    "message": "Wine"
+  },
+  "optClothHarbour": {
+    "message": "Harbour Indigo"
+  },
+  "optClothPine": {
+    "message": "Pine"
+  },
+  "optClothPuerh": {
+    "message": "Pu'erh Amber"
+  },
+  "optClothAubergine": {
+    "message": "Aubergine"
+  },
+  "optPreviewSpeakWord": {
+    "message": "Click to speak word (TTS)"
+  },
+  "optPreviewSpeakChars": {
+    "message": "Click to play syllable recordings"
+  },
+  "optPreviewToggleExamples": {
+    "message": "Click to toggle examples"
+  },
+  "optPreviewTranslateDef": {
+    "message": "Click to translate this definition"
+  },
+  "optPreviewPlayExample": {
+    "message": "Play example (TTS)"
+  },
+  "optPreviewPlayYueTrans": {
+    "message": "Speak Cantonese translation"
+  },
+  "optPreviewPlayAudio": {
+    "message": "Play pronunciation"
+  },
+  "optLightboxClose": {
+    "message": "Close (Esc)"
   }
 }

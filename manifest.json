@@ -3,6 +3,7 @@
   "name": "__MSG_extName__",
   "version": "1.6.0",
   "description": "__MSG_extDescription__",
+  "homepage_url": "https://jyut.hk",
   "default_locale": "zh_TW",
   "permissions": [
     "storage",
@@ -44,9 +45,14 @@
         "dictionary.json",
         "dictionary-zh.json",
         "zh-hant-to-hans.json",
+        "char-readings.json",
+        "word-costs.json",
+        "vendor/to-jyutping/trie.txt",
         "fonts/HanaMinB.ttf",
+        "fonts/jyutfont/JHKJyutpingSans.woff2",
         "icon16.png",
         "icon_favicon.svg",
+        "locales/yue/messages.json",
         "assets/logo-flower-badge.svg",
         "popup.css",
         "audio/jyutping_female/*",
@@ -75,11 +81,10 @@
   "options_page": "options.html",
   "commands": {
     "inspect-ruby": {
-      "suggested_key": {
-        "default": "Ctrl+Shift+X",
-        "mac": "Command+Shift+X"
-      },
       "description": "__MSG_cmdInspectRuby__"
+    },
+    "toggle-full-translate": {
+      "description": "__MSG_cmdToggleFullTranslate__"
     }
   }
 }

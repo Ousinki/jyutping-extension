@@ -7,7 +7,9 @@ import {
   resolveZhSimplified,
   normalizeZhScript,
   resolveDefTranslationLang,
+  isChineseUiLang,
   wantsSimplified,
+  noDefinitionText,
   createCharConverter,
   getZhRow,
   localizeEntryDefs,
@@ -21,14 +23,19 @@ describe('resolveDefTranslationLang', () => {
     assert.equal(resolveDefTranslationLang('en', 'zh-HK'), 'en');
     assert.equal(resolveDefTranslationLang('zh', 'en'), 'zh');
   });
-  test('未設定時跟隨 UI 語言：中文介面 → 普通話，其他 → 英文', () => {
-    for (const ui of ['zh-HK', 'zh-CN', 'zh-TW', 'zh_CN']) assert.equal(resolveDefTranslationLang(undefined, ui), 'zh', ui);
+  test('未設定時跟隨 UI 語言：中文及粵文介面 → 普通話（繁體字形），其他 → 英文', () => {
+    for (const ui of ['zh-HK', 'yue', 'yue-Hant-HK', 'zh-CN', 'zh-TW', 'zh_CN']) {
+      assert.equal(isChineseUiLang(ui), true, ui);
+      assert.equal(resolveDefTranslationLang(undefined, ui), 'zh', ui);
+    }
     for (const ui of ['en', 'ja', 'ko']) assert.equal(resolveDefTranslationLang(undefined, ui), 'en', ui);
     assert.equal(resolveDefTranslationLang('bogus', 'ja'), 'en');
+    assert.equal(noDefinitionText('yue'), '暫時未有解釋，可以查讀音');
   });
-  test('只有簡體介面需要轉簡體', () => {
+  test('只有簡體介面需要轉簡體（粵文介面保持繁體）', () => {
     assert.equal(wantsSimplified('zh-CN'), true);
     assert.equal(wantsSimplified('zh-HK'), false);
+    assert.equal(wantsSimplified('yue'), false);
     assert.equal(wantsSimplified('en'), false);
   });
 });

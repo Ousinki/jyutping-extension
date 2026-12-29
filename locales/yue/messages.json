@@ -1,0 +1,1839 @@
+{
+  "clDesc": {
+    "message": "今次更新有三大重點："
+  },
+  "clItem10": {
+    "message": "<b>右鍵選單即刻收藏</b>：揀中任何中文字，撳右鍵就可以直接加落生詞本，唔使開懸浮窗。"
+  },
+  "clItem11": {
+    "message": "<b>生詞本、拼寫練習同學習導航</b>：新增生詞本、粵拼填空練習同埋粵語學習導航。"
+  },
+  "clItem12": {
+    "message": "<b>查詞懸浮窗重構同 Google 語音</b>：重新設計查詞懸浮窗排版，仲加埋 Google 官方粵語 TTS 發音。"
+  },
+  "clItem13": {
+    "message": "<b>問題修復</b>：執返好其他細節 Bug。"
+  },
+  "clItem20": {
+    "message": "<b>全新 iOS App「JHK粵語詞典」登場</b>：離線查詞、地道廣東話發音、生詞字卡溫書，隨時隨地學粵語。<a class=\"changelog-link\" href=\"https://jyut.hk/#ios\" target=\"_blank\" rel=\"noopener noreferrer\">去 jyut.hk 睇預覽同下載 →</a>"
+  },
+  "clItem21": {
+    "message": "<b>生詞本雲端同步</b>：用電郵驗證碼或者 Google 登入（自由選擇），生詞本就會喺擴展、iOS App 同你其他登入咗嘅瀏覽器之間自動同步；唔登入亦照常喺本機用。"
+  },
+  "clItem22": {
+    "message": "<b>官方社群開放關注</b>：歡迎入嚟 Discord 傾偈或者關注小紅書（jyut_hk），一齊交流學粵語心得、睇最新動態同埋畀意見。<span class=\"changelog-links\"><a class=\"changelog-link\" href=\"https://discord.gg/EgJjRK6heX\" target=\"_blank\" rel=\"noopener noreferrer\">加入 Discord →</a><a class=\"changelog-link\" href=\"https://jyut.hk/support#xiaohongshu\" target=\"_blank\" rel=\"noopener noreferrer\">關注小紅書 →</a></span>"
+  },
+  "clItem5": {
+    "message": "🎨 <b>新增注音底色樣式</b>：內嵌注音模式而家支援「實色底」同「漸變底」，喺咩顏色嘅網頁底色上面都睇得清清楚楚。"
+  },
+  "clItem6": {
+    "message": "🐛 <b>執好懸浮窗排版</b>：修好咗喺部分網頁上面懸浮窗走位同遮罩高度唔準嘅問題。"
+  },
+  "clItem7": {
+    "message": "✨ <b>全新「段落翻譯」功能</b>：滑鼠指住一段字再撳快捷鍵（預設 Shift ⇧），即刻幫你做地道粵語雙向翻譯！"
+  },
+  "clItem8": {
+    "message": "<b>全新「生詞本」功能</b>：懸浮窗加咗 ⭐ 收藏掣，或者撳一下 <kbd>S</kbd> 鍵就可以即刻儲低查緊嘅粵語詞彙。"
+  },
+  "clItem9": {
+    "message": "<b>生詞本管理頁</b>：支援搜尋、排序、批量管理，仲可以匯出做 JSON / CSV / Markdown / TXT 四種格式，或者匯入備份。"
+  },
+  "clTitle": {
+    "message": "🚀 最新改動"
+  },
+  "cmdInspectRuby": {
+    "message": "區塊粵語注音開關"
+  },
+  "cmdToggleFullTranslate": {
+    "message": "成頁自動翻譯開關"
+  },
+  "ctxMenuDisable": {
+    "message": "暫停查詞"
+  },
+  "ctxMenuEnable": {
+    "message": "開返查詞"
+  },
+  "ctxMenuSettings": {
+    "message": "打開設定..."
+  },
+  "ctxMenuToggleRuby": {
+    "message": "成頁粵語注音"
+  },
+  "ctxMenuToggleFullTrans": {
+    "message": "成頁自動翻譯"
+  },
+  "ctxAddWord": {
+    "message": "加落生詞本"
+  },
+  "ctxOpenWordbook": {
+    "message": "開生詞本"
+  },
+  "extActionTitle": {
+    "message": "粵語拼音懸浮詞典"
+  },
+  "extDescription": {
+    "message": "睇網頁嗰陣隨時查粵拼、聽讀音、翻譯同儲低生詞。"
+  },
+  "extName": {
+    "message": "粵語懸浮詞典"
+  },
+  "optAIBaseUrlDesc": {
+    "message": "兼容 OpenAI 格式嘅接口網址（各大廠商都用得）"
+  },
+  "optAIDblClickHint": {
+    "message": "連撳兩下 AI 解釋框或者 API 翻譯框，就可以繼續追問 AI"
+  },
+  "optAIDefaultPrompt": {
+    "message": "你係一位熟悉香港廣東話嘅粵語專家。用戶睇緊粵語文章嗰陣揀咗一個詞，唔該根據上文下理，用{targetLang}簡潔講解呢個詞喺句入面嘅意思（1-2 句就夠）。淨係回覆解釋內容就得，唔使加任何格式標記。\n\n【詞語】{word}\n【句子】{sentence}"
+  },
+  "optAIEnable": {
+    "message": "開啟 AI 上文下理解說"
+  },
+  "optAIEnableDesc": {
+    "message": "拉選詞語之後長撳唔放，等 AI 結合前後文幫你拆解呢個詞喺句入面點解"
+  },
+  "optAILangCN": {
+    "message": "簡體中文"
+  },
+  "optAILangEN": {
+    "message": "英文 (English)"
+  },
+  "optAILangJA": {
+    "message": "日文 (日本語)"
+  },
+  "optAILangKO": {
+    "message": "韓文 (한국어)"
+  },
+  "optAILangTW": {
+    "message": "繁體中文"
+  },
+  "optAILanguage": {
+    "message": "解說語言"
+  },
+  "optAIModelLabel": {
+    "message": "自訂 AI"
+  },
+  "optAIPrompt": {
+    "message": "自訂 AI 提示詞 (System Prompt)"
+  },
+  "optAIPromptDesc": {
+    "message": "設定傳畀 AI 嘅提示詞範本，可以用 {word}（揀中嘅詞）同 {sentence}（成句上文下理）變數；留空就會用預設範本。"
+  },
+  "optAIPromptLabel": {
+    "message": "AI 解說 Prompt"
+  },
+  "optAISettings": {
+    "message": "AI 上文下理解說"
+  },
+  "optAITip1": {
+    "message": "常用服務：OpenAI"
+  },
+  "optAITip2": {
+    "message": "DeepSeek"
+  },
+  "optAITip3": {
+    "message": "Ollama"
+  },
+  "optAzureSettings": {
+    "message": "Azure 語音金鑰設定"
+  },
+  "optAzureSettingsDesc": {
+    "message": "填你嘅 Azure 語音服務金鑰同地區（直連微軟官方）"
+  },
+  "optClickToSpeak": {
+    "message": "撳字即讀"
+  },
+  "optClickToSpeakDesc": {
+    "message": "撳一下標亮咗嘅字詞，即刻讀出地道廣東話"
+  },
+  "optColorDarkGray": {
+    "message": "深灰字 (#777)"
+  },
+  "optColorLightGray": {
+    "message": "淺灰字 (#999)"
+  },
+  "optCompactExpandBtn": {
+    "message": "喺音標隔籬顯示 <img src=\"assets/logo-flower-badge.svg\" alt=\"\" style=\"width: 16px; height: 16px; vertical-align: middle; margin: 0 4px;\" /> 展開完整詞典掣"
+  },
+  "optEnableSubwordsFlyout": {
+    "message": "指住詞頭展開相關詞側欄"
+  },
+  "optEnableSubwordsFlyoutDesc": {
+    "message": "滑鼠指住彈窗詞頭嗰陣，喺側邊列出拆細咗嘅子詞同單字，一撳就跳過去查。"
+  },
+  "optCustomInput": {
+    "message": "自己打入..."
+  },
+  "optCustomKey": {
+    "message": "自訂金鑰（直連 Azure）"
+  },
+  "optCustomUrl": {
+    "message": "自己填伺服器網址"
+  },
+  "optDefaultAPI": {
+    "message": "預設 API（免設定）"
+  },
+  "optDefaultServer": {
+    "message": "官方預設伺服器（免設定即用）"
+  },
+  "optDemoReportBtn": {
+    "message": "報錯"
+  },
+  "optDemoTranslation": {
+    "message": "靚，好睇。"
+  },
+  "optPopupDemoSentence": {
+    "message": "<span class=\"preview-hl-word\" style=\"padding: 1px 2px; border-radius: 2px; font-weight: 500;\">你好</span>！有咩可以幫到你？"
+  },
+  "optDemoPronLabel": {
+    "message": "粵拼:"
+  },
+  "optDemoDefYue": {
+    "message": "打招呼嘅問候語或者一般對話嘅開場白"
+  },
+  "optDemoDefTrans": {
+    "message": "hello; a common greeting; literally \"you be well\""
+  },
+  "optDemoSeeAlsoLabel": {
+    "message": "粵語講法："
+  },
+  "optDemoExampleTitle": {
+    "message": "生活例句"
+  },
+  "optDemoExampleYue": {
+    "message": "你好，我叫陳大文。"
+  },
+  "optDemoExampleTrans": {
+    "message": "Hi, my name is Diamond Chan."
+  },
+  "optDemoBadgeClickTitle": {
+    "message": "撳一下翻譯呢條解釋"
+  },
+  "optDemoPlayExampleTitle": {
+    "message": "播例句讀音 (TTS)"
+  },
+  "optDemoPinyinBtnTitle": {
+    "message": "撳一下逐隻字讀 (單字真人音檔)"
+  },
+  "optDemoWordSecTitle": {
+    "message": "撳一下讀出成個詞 (TTS 朗讀)"
+  },
+  "optDemoSubwordsHint": {
+    "message": "指住睇相關詞同單字"
+  },
+  "optDev": {
+    "message": "開發者"
+  },
+  "optEdgeSettings": {
+    "message": "Edge 語音伺服器"
+  },
+  "optEdgeSettingsDesc": {
+    "message": "揀用預設伺服器定係自訂網址"
+  },
+  "optEmail": {
+    "message": "電郵地址（選填）"
+  },
+  "optEmailLabel": {
+    "message": "聯絡電郵"
+  },
+  "optEmailPlaceholder": {
+    "message": "your@email.com (方便覆返你)"
+  },
+  "optEnFont": {
+    "message": "拼音字款"
+  },
+  "optEnFontCourier": {
+    "message": "打字機等闊字 (Courier)"
+  },
+  "optEnFontModern": {
+    "message": "現代等闊字"
+  },
+  "optEnFontSystem": {
+    "message": "系統黑體 (System UI)"
+  },
+  "optEnable": {
+    "message": "開啟查詞功能"
+  },
+  "optEnableDesc": {
+    "message": "喺網頁指住中文字就彈出廣東話讀音同解釋"
+  },
+  "optEngineGoogle": {
+    "message": "Google TTS"
+  },
+  "optEngineAzure": {
+    "message": "Azure Speech (自訂金鑰)"
+  },
+  "optFail": {
+    "message": "❌ 連線失敗："
+  },
+  "optFeedback": {
+    "message": "關於同意見"
+  },
+  "optFeedbackDesc": {
+    "message": "如果你有咩新功能諗法或者撞到 Bug，隨時喺度話我知！"
+  },
+  "optFeedbackForm": {
+    "message": "提交意見或者報錯"
+  },
+  "optFeedbackHint": {
+    "message": "小貼士：而家睇網頁查詞嗰陣，可以直接喺懸浮窗入面快速報錯！"
+  },
+  "optFeedbackLabel": {
+    "message": "意見或者問題內容"
+  },
+  "optFeedbackPlaceholder": {
+    "message": "寫低你嘅建議或者遇到嘅問題... (支援 Cmd/Ctrl+V 直接貼截圖)"
+  },
+  "optAddScreenshot": {
+    "message": "附上截圖"
+  },
+  "optMaxImagesLimit": {
+    "message": "最多只可以加 3 張截圖"
+  },
+  "optSingleImageTooLarge": {
+    "message": "單張相唔可以超過 3MB"
+  },
+  "optTotalImagesTooLarge": {
+    "message": "全部相夾埋唔可以超過 4.5MB"
+  },
+  "optOnlyImageAllowed": {
+    "message": "只支援上傳 PNG、JPG、WEBP 格式嘅圖片"
+  },
+  "optRemoveAttachment": {
+    "message": "刪走截圖"
+  },
+  "optZoomPreview": {
+    "message": "撳一下放大睇"
+  },
+  "optFeedbackSuccess": {
+    "message": "傳送成功！多謝晒你嘅寶貴意見！"
+  },
+  "optFeedbackFailed": {
+    "message": "傳送失敗："
+  },
+  "optFeedbackNetworkError": {
+    "message": "網絡連線有問題，唔該遲啲再試。"
+  },
+  "optFeedbackTitle": {
+    "message": "報錯同意見"
+  },
+  "optFontCustom": {
+    "message": "自己打字體名..."
+  },
+  "optFontHei": {
+    "message": "字典黑體字"
+  },
+  "optFontMono": {
+    "message": "現代等闊字"
+  },
+  "optFontSans": {
+    "message": "系統黑體字"
+  },
+  "optFontSerif": {
+    "message": "傳統明體字"
+  },
+  "optFooterData": {
+    "message": "詞庫來源："
+  },
+  "optFooterLicense": {
+    "message": "開源授權："
+  },
+  "optFooterWordsHkLicense": {
+    "message": "Words.hk 開放資料協議"
+  },
+  "optFooterDataLicense": {
+    "message": "詞典同譯文資料授權（版權告示同全文）"
+  },
+  "optAnalyticsTitle": {
+    "message": "匿名使用統計"
+  },
+  "optAnalyticsDesc": {
+    "message": "傳送匿名嘅功能使用次數同擴展版本去幫手改進產品（絕對唔包括瀏覽網址、查詞文字、生詞本或者帳號資料）"
+  },
+  "optFormat": {
+    "message": "粵語拼音方案"
+  },
+  "optFormatDesc": {
+    "message": "揀用邊套廣東話拼音方案"
+  },
+  "optFormatJyutping": {
+    "message": "粵拼 (Jyutping)"
+  },
+  "optFormatYale": {
+    "message": "耶魯拼音 (Yale)"
+  },
+  "optGenSettings": {
+    "message": "基本設定"
+  },
+  "optHighlightStyle": {
+    "message": "標亮詞語樣式"
+  },
+  "optHighlightStyleDesc": {
+    "message": "揀滑鼠指住字詞嗰陣點樣標亮佢"
+  },
+  "optHoverModifier": {
+    "message": "按住觸發查詞鍵"
+  },
+  "optCompactExpandKey": {
+    "message": "展開完整詞典按鍵"
+  },
+  "optCompactExpandKeyNone": {
+    "message": "唔用按鍵"
+  },
+  "optHoverModifierDesc": {
+    "message": "撳住指定按鍵先彈出詞典，平時睇文唔會彈嚟彈去阻住晒"
+  },
+  "optHoverTransEngineDesc": {
+    "message": "揀拉選文字嗰陣預設用 Bing 定係自訂 AI 幫你譯"
+  },
+  "optHoverTransEngineTitle": {
+    "message": "劃字翻譯引擎"
+  },
+  "optInspectDemoText": {
+    "message": "成頁注音示範"
+  },
+  "optInspectDictColorDesc": {
+    "message": "調校字典風格底下嘅音標深淺色。"
+  },
+  "optInspectDictColorTitle": {
+    "message": "字典斜體深淺色"
+  },
+  "optInspectFontDesc": {
+    "message": "自己指定字頂標音用咩字體；留空就用預設等闊字。"
+  },
+  "optInspectFontTitle": {
+    "message": "字頂拼音字款"
+  },
+  "optInspectModeTitle": {
+    "message": "成頁粵拼標音"
+  },
+  "optInspectEngineTitle": {
+    "message": "成頁標音方式"
+  },
+  "optInspectEngineDesc": {
+    "message": "揀用詞典拆詞定係粵拼字體嚟幫成版字標音。"
+  },
+  "optInspectEngineRuby": {
+    "message": "詞典拆詞標音"
+  },
+  "optInspectEngineJyutfont": {
+    "message": "粵拼字體模式"
+  },
+  "optInspectEngineHintRuby": {
+    "message": "用詞典拆詞同上文下理揀音，仲可以逐隻詞指住查解、自訂拼音字款。"
+  },
+  "optInspectEngineHintJyutfont": {
+    "message": "直接換上內置 OpenType 粵拼黑體（實測準確率 97.7%），完全唔郁網頁結構，拉選 Copy 出嚟依然係純漢字。"
+  },
+  "optInspectOpacityDesc": {
+    "message": "調校字頂注音嘅不透明度。"
+  },
+  "optInspectOpacityTitle": {
+    "message": "字頂拼音深淺度"
+  },
+  "optInspectShortcutBtn": {
+    "message": "設快捷鍵"
+  },
+  "optInspectShortcutCurrent": {
+    "message": "目前快捷鍵："
+  },
+  "optInspectShortcutDesc": {
+    "message": "預設快捷鍵係 <kbd>Ctrl+Shift+X</kbd>（Mac：<kbd>⌘+Shift+X</kbd>），可以去瀏覽器擴展快捷鍵設定度自己改。"
+  },
+  "optInspectShortcutModifyHint": {
+    "message": "撳右邊粒掣就可以修改或者綁定。"
+  },
+  "optInspectShortcutNone": {
+    "message": "仲未設快捷鍵。"
+  },
+  "optInspectShortcutTitle": {
+    "message": "成頁標音快捷鍵"
+  },
+  "optInspectStyleDesc": {
+    "message": "揀字頂拼音跟漢字正體色，定係用字典斜體灰字。"
+  },
+  "optInspectStyleTitle": {
+    "message": "字頂拼音風格"
+  },
+  "optInspectToneStyleDesc": {
+    "message": "成頁標音嗰陣，揀將 1-6 聲調數字擺後面、擺右上角細字，定係收埋佢。"
+  },
+  "optInspectToneStyleTitle": {
+    "message": "聲調數字擺位"
+  },
+  "optKeyAlt": {
+    "message": "Alt / Option (⌥)"
+  },
+  "optKeyCtrl": {
+    "message": "Ctrl (⌃)"
+  },
+  "optKeyMeta": {
+    "message": "Command (⌘)"
+  },
+  "optKeyNone": {
+    "message": "唔使按鍵 (指住即開)"
+  },
+  "optKeyOff": {
+    "message": "停用"
+  },
+  "optKeyShift": {
+    "message": "Shift 掣"
+  },
+  "optKeyDoubleShift": {
+    "message": "連撳兩下 Shift 鍵"
+  },
+  "optKeyShiftSingle": {
+    "message": "撳一下 Shift 鍵"
+  },
+  "optKeyDoubleAlt": {
+    "message": "連撳兩下 Alt / Option 鍵"
+  },
+  "optKeyAltSingle": {
+    "message": "撳一下 Alt / Option 鍵"
+  },
+  "optKeyDoubleCtrl": {
+    "message": "連撳兩下 Ctrl 鍵"
+  },
+  "optKeyCtrlSingle": {
+    "message": "撳一下 Ctrl 鍵"
+  },
+  "optKeyMetaSingle": {
+    "message": "撳一下 Command / Win 鍵"
+  },
+  "optModelName": {
+    "message": "AI 模型名稱"
+  },
+  "optMsg": {
+    "message": "寫低你嘅建議或者遇到嘅問題..."
+  },
+  "optNameLabel": {
+    "message": "點樣稱呼你"
+  },
+  "optNamePlaceholder": {
+    "message": "點樣稱呼你？"
+  },
+  "optNoReply": {
+    "message": "（冇回覆內容）"
+  },
+  "optOpacity100": {
+    "message": "100% (實色最清)"
+  },
+  "optOpacity40": {
+    "message": "40% (淡色唔搶眼)"
+  },
+  "optOpacity60": {
+    "message": "60% (半透明)"
+  },
+  "optOpacity85": {
+    "message": "85% (預設微透，最順眼)"
+  },
+  "optOpenWordbook": {
+    "message": "開生詞本"
+  },
+  "optOptional": {
+    "message": "（選填）"
+  },
+  "optParaTransDemoText": {
+    "message": "這是一段用來示範段落翻譯功能的書面語文字。"
+  },
+  "optParaTransDemoTranslated": {
+    "message": "呢段係用嚟示範成段字點樣互譯嘅地道廣東話。"
+  },
+  "optParaTransDirection": {
+    "message": "雙向互譯方向"
+  },
+  "optParaTransDirectionColon": {
+    "message": "互譯方向："
+  },
+  "optParaTransDirectionDesc": {
+    "message": "撳中間個箭嘴可以調轉「粵語譯做對照語言」或者「外文／書面語譯做廣東話」"
+  },
+  "optParaTransEngine": {
+    "message": "段落翻譯引擎"
+  },
+  "optParaTransEngineAI": {
+    "message": "自訂 AI"
+  },
+  "optParaTransEngineBing": {
+    "message": "Bing 翻譯"
+  },
+  "optParaTransEngineDesc": {
+    "message": "Bing 翻譯一撳即出；自訂 AI 譯得更貼地傳神，不過要等幾秒"
+  },
+  "optParaTransKey": {
+    "message": "段落翻譯觸發掣"
+  },
+  "optParaTransKeyDesc": {
+    "message": "滑鼠指住一段字再撳呢粒掣，即刻幫你成段雙向互譯；再撳多次就變返原文"
+  },
+  "optFullPageTransKey": {
+    "message": "成頁自動翻譯快捷鍵"
+  },
+  "optFullPageTransKeyDesc": {
+    "message": "一鍵開熄成頁自動雙向翻譯（淨係譯畫面睇到嗰幾段，碌落去先再譯；再撳多次還原成頁）"
+  },
+  "optFullPageTransRecording": {
+    "message": "唔該撳一組快捷鍵…"
+  },
+  "optFullPageTransDisable": {
+    "message": "停用"
+  },
+  "optFullPageTransReset": {
+    "message": "還原預設"
+  },
+  "optParaTransLangYue": {
+    "message": "粵語 (廣東話)"
+  },
+  "optParaTransLangTarget": {
+    "message": "對照語言"
+  },
+  "optParaTransKeyLongPress": {
+    "message": "長撳滑鼠左鍵"
+  },
+  "optParaTransMode": {
+    "message": "譯文擺放位置"
+  },
+  "optParaTransModeBelow": {
+    "message": "擺喺原文下面"
+  },
+  "optParaTransModeDesc": {
+    "message": "揀將譯文擺喺原文下低雙語對照，定係直接冚過原文"
+  },
+  "optParaTransModeReplace": {
+    "message": "直接冚過原文"
+  },
+  "optParaTransTitle": {
+    "message": "成段同成頁翻譯"
+  },
+  "optPlaying": {
+    "message": "播緊..."
+  },
+  "optPopupStyle": {
+    "message": "查詞彈窗模式"
+  },
+  "optPopupStyleDesc": {
+    "message": "完整詞典睇晒解釋同例句；精簡版淨係出粒拼音籤；字頂標音直接嵌落字面"
+  },
+  "optPopupStyleHanaMin": {
+    "message": "花園明朝 (HanaMin)"
+  },
+  "optPopupStyleJhengHei": {
+    "message": "微軟正黑體 (Microsoft JhengHei)"
+  },
+  "optPopupStyleKaiti": {
+    "message": "楷體 (Kaiti)"
+  },
+  "optPopupStyleNoto": {
+    "message": "思源黑體 (Noto Sans TC)"
+  },
+  "optPopupStylePingFang": {
+    "message": "蘋方-港 (PingFang HK)"
+  },
+  "optPopupStyleSongti": {
+    "message": "明體 / 宋體 (Songti / SimSun)"
+  },
+  "optPopupStyleSystem": {
+    "message": "跟系統預設 (System UI)"
+  },
+  "optRubyBgFade": {
+    "message": "漸變柔底"
+  },
+  "optRubyBgNone": {
+    "message": "透明冇底"
+  },
+  "optRubyBgSolid": {
+    "message": "實色底牌"
+  },
+  "optRubyBgTab": {
+    "message": "書籤色籤"
+  },
+  "optRubyHoverStyle": {
+    "message": "懸停標示樣式"
+  },
+  "optRubyHoverStyleDesc": {
+    "message": "喺字頂嵌標音模式底下，滑鼠指住隻字嗰陣嘅上色同標記效果"
+  },
+  "optRubyRtBgToggle": {
+    "message": "行間拼音底色"
+  },
+  "optSend": {
+    "message": "送出意見"
+  },
+  "optCommunityTitle": {
+    "message": "官方社群同支援"
+  },
+  "optCommunityDiscord": {
+    "message": "加入 Discord 社群"
+  },
+  "optCommunityXiaohongshu": {
+    "message": "小紅書 · jyut_hk"
+  },
+  "optSending": {
+    "message": "傳送緊..."
+  },
+  "optSent": {
+    "message": "傳送咗！"
+  },
+  "optSpeed": {
+    "message": "朗讀語速"
+  },
+  "optStyleCompact": {
+    "message": "精簡拼音籤"
+  },
+  "optStyleDefault": {
+    "message": "預設 (正體字，顏色跟返漢字)"
+  },
+  "optStyleDict": {
+    "message": "字典風格 (斜體，自訂深淺灰)"
+  },
+  "optStyleFull": {
+    "message": "完整詞典"
+  },
+  "optStyleRuby": {
+    "message": "行間嵌標音"
+  },
+  "optSubtitle": {
+    "message": "Jyutping Hover Dictionary"
+  },
+  "optSuccess": {
+    "message": "✅ 連線成功！\n模型回覆："
+  },
+  "optTOC": {
+    "message": "欄目導覽"
+  },
+  "optTTSEngine": {
+    "message": "粵語發音引擎"
+  },
+  "optTTSEngineDesc": {
+    "message": "揀用邊套雲端或者本機粵語人聲服務"
+  },
+  "optTTSSettings": {
+    "message": "發音同人聲 (TTS)"
+  },
+  "optTestAI": {
+    "message": "測試 AI 連線"
+  },
+  "optTestTTS": {
+    "message": "試聽粵語發音"
+  },
+  "optTtsAccuracyTitle": {
+    "message": "發音準確度說明："
+  },
+  "optTtsAccuracyDesc": {
+    "message": "預設用嘅 <strong>Edge TTS</strong> 係微軟雲端 AI 語音合成。受限於微軟伺服器嘅多音字模型，極少數詞語可能會讀錯音（呢個係雲端引擎本身嘅限制，擴展無辦法直接改佢輸出）。唔同 TTS 引擎處理多音字各有長短，如果覺得某個詞讀得唔準，可以<strong>轉用其他 TTS 引擎</strong>（例如轉去 Google TTS）試下。<br />另外，懸浮詞典已經內置咗 <strong>Words.hk 官方真人單字錄音庫</strong>。對 TTS 讀音有懷疑嗰陣，直接喺懸浮窗度<strong>撳一下粵拼音標</strong>，就可以聽到 100% 準確嘅真人單字發音。"
+  },
+  "optTestingAI": {
+    "message": "測試緊..."
+  },
+  "optTheme": {
+    "message": "外觀同書布配色"
+  },
+  "optThemeMode": {
+    "message": "光暗切換模式"
+  },
+  "optThemeModeDesc": {
+    "message": "揀好書布封面之後，紙底可以固定淺色／深色，或者跟系統、網頁光暗自動轉"
+  },
+  "optThemeCompactDesc": {
+    "message": "揀精簡拼音籤嘅書布配色"
+  },
+  "optThemeModeAutoTime": {
+    "message": "按時間自動轉（日頭 / 夜晚）"
+  },
+  "optThemeModeFollowSystem": {
+    "message": "跟住系統外觀"
+  },
+  "optThemeModeFollowPage": {
+    "message": "跟住網頁光暗"
+  },
+  "optThemeDay": {
+    "message": "日頭"
+  },
+  "optThemeNight": {
+    "message": "夜晚"
+  },
+  "optThemeSchedule": {
+    "message": "時段"
+  },
+  "optThemeSingleSelect": {
+    "message": "配色主題"
+  },
+  "optThemeDayStart": {
+    "message": "日頭開始"
+  },
+  "optThemeNightStart": {
+    "message": "夜晚開始"
+  },
+  "optThemePreviewDay": {
+    "message": "☀️ 預覽日頭"
+  },
+  "optThemePreviewNight": {
+    "message": "🌙 預覽夜晚"
+  },
+  "optThemeActiveStatusDay": {
+    "message": "☀️ 而家用緊：日頭主題"
+  },
+  "optThemeActiveStatusNight": {
+    "message": "🌙 而家用緊：夜晚主題"
+  },
+  "optThemeAuto": {
+    "message": "跟住系統"
+  },
+  "optThemeDesc": {
+    "message": "揀查詞彈窗嘅封面書布同紙底風格"
+  },
+  "optThemeLight": {
+    "message": "淺色"
+  },
+  "optTitle": {
+    "message": "粵語懸浮詞典"
+  },
+  "optToneHidden": {
+    "message": "收埋聲調數字 (例如 jyut)"
+  },
+  "optToneNormal": {
+    "message": "擺拼音後面 (例如 jyut6)"
+  },
+  "optToneStyleToggle": {
+    "message": "聲調數字用右上角上標顯示"
+  },
+  "optToneSuperscript": {
+    "message": "擺右上角細字 (例如 jyut⁶)"
+  },
+  "optTransDesc1": {
+    "message": "連撳兩下（或者撳一下）揀中嘅廣東話，即刻喺彈窗睇到多語對照譯文"
+  },
+  "optTransDesc2": {
+    "message": "預設用 Bing 翻譯引擎（原生支援廣東話，免設定），亦可以轉用自訂 AI"
+  },
+  "optTransEnglish": {
+    "message": "英文"
+  },
+  "optTransJapanese": {
+    "message": "日文"
+  },
+  "optTransKorean": {
+    "message": "韓文"
+  },
+  "optTransLang": {
+    "message": "選用譯文語言"
+  },
+  "optTransLangDesc": {
+    "message": "剔選拉選翻譯嗰陣要一齊顯示邊幾種語言"
+  },
+  "optTransMandarin": {
+    "message": "普通話"
+  },
+  "optTransSettings": {
+    "message": "翻譯選項"
+  },
+  "optTransTrigger": {
+    "message": "劃字翻譯觸發方式"
+  },
+  "optTransTriggerClick": {
+    "message": "撳一下詞語或者選區"
+  },
+  "optTransTriggerDblclick": {
+    "message": "連撳兩下詞語或者選區 (預設)"
+  },
+  "optTransTriggerDesc": {
+    "message": "揀連撳兩下定係撳一下就彈出選區譯文"
+  },
+  "optVoice": {
+    "message": "粵語人聲聲線"
+  },
+  "optVoice1": {
+    "message": "曉曼 HiuMaan（女聲）⭐⭐⭐⭐⭐ · 約 1 秒回應"
+  },
+  "optVoice2": {
+    "message": "曉佳 HiuGaai（女聲）⭐⭐⭐⭐⭐ · 約 1 秒回應"
+  },
+  "optVoice3": {
+    "message": "雲龍 WanLung（男聲）⭐⭐⭐⭐⭐ · 約 1 秒回應"
+  },
+  "optZhFont": {
+    "message": "中文字款"
+  },
+  "titleClose": {
+    "message": "關閉"
+  },
+  "toastRubyDisabled": {
+    "message": "成頁粵語注音熄咗。<br>如果排版有古怪，重新整理網頁 (F5) 就得。"
+  },
+  "toastRubyEnabled": {
+    "message": "成頁粵語注音開咗。<br>如果字行疊埋一齊，重新整理網頁 (F5) 就會自動調好行高。"
+  },
+  "wordbookDetailMode": {
+    "message": "詞典模式"
+  },
+  "wordbookAutoPronounce": {
+    "message": "自動讀音"
+  },
+  "wordbookAiGenerateNote": {
+    "message": "AI 寫筆記"
+  },
+  "wordbookAiGenerating": {
+    "message": "寫緊..."
+  },
+  "wordbookAiEditingPlaceholder": {
+    "message": "用緊 AI 幫手整理..."
+  },
+  "wordbookAiGenerateSelected": {
+    "message": "AI 筆記"
+  },
+  "wordbookAiAddNotes": {
+    "message": "AI 加筆記"
+  },
+  "wordbookAiTooltipDesc": {
+    "message": "剔選想寫筆記嘅詞條先，再撳掣由 AI 一次過幫你寫好。"
+  },
+  "wordbookSelectUnannotated": {
+    "message": "一鍵揀晒未有筆記嘅詞條"
+  },
+  "wordbookAllHaveNotes": {
+    "message": "呢頁所有詞條都已經有筆記喇！"
+  },
+  "wordbookAiBulkConfirm": {
+    "message": "實要由 AI 幫揀中嘅 $COUNT$ 個詞條寫筆記解釋？",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "wordbookTabShortcuts": {
+    "message": "快捷鍵同讀音"
+  },
+  "wordbookShortcutsDesc": {
+    "message": "生詞本鍵盤快捷鍵一覽，同埋轉生詞嗰陣嘅自動發音設定。"
+  },
+  "shortcutNextWord": {
+    "message": "跳去下一個生詞"
+  },
+  "shortcutPrevWord": {
+    "message": "返去上一個生詞"
+  },
+  "shortcutPronounceActive": {
+    "message": "讀出而家揀緊嘅生詞"
+  },
+  "shortcutCloseModal": {
+    "message": "關閉目前彈窗或者右鍵選單"
+  },
+  "settingAutoPronounceTitle": {
+    "message": "轉生詞嗰陣自動讀音"
+  },
+  "settingAutoPronounceDesc": {
+    "message": "用 ↑ / ↓ 方向鍵轉生詞嗰陣，自動播嗰個詞嘅粵語讀音。"
+  },
+  "wordbookEmptyDetail": {
+    "message": "撳左邊嘅生詞<br>睇詳細詞典解釋"
+  },
+  "wordbookModeWord": {
+    "message": "生詞"
+  },
+  "wordbookModeDict": {
+    "message": "詞典"
+  },
+  "wordbookExportJson": {
+    "message": "JSON (完整備份)"
+  },
+  "wordbookExportCsv": {
+    "message": "CSV (Excel 適用)"
+  },
+  "wordbookExportMd": {
+    "message": "Markdown"
+  },
+  "wordbookExportTxt": {
+    "message": "純文字 TXT"
+  },
+  "wordbookExportImport": {
+    "message": "匯入..."
+  },
+  "wordbookImportTitle": {
+    "message": "匯入生詞"
+  },
+  "wordbookImportDropText": {
+    "message": "拖個檔案過嚟呢度，或者"
+  },
+  "wordbookImportChooseFile": {
+    "message": "揀檔案"
+  },
+  "wordbookImportFormatHint": {
+    "message": "支援 JSON、CSV 格式"
+  },
+  "wordbookConfirmImport": {
+    "message": "確認匯入"
+  },
+  "wordbookImportTotalWords": {
+    "message": "總詞數：$COUNT$",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "wordbookImportStats": {
+    "message": "新增：$NEW$ | 重複（跳過）：$SKIP$",
+    "placeholders": {
+      "new": {
+        "content": "$1"
+      },
+      "skip": {
+        "content": "$2"
+      }
+    }
+  },
+  "wordbookSpeak": {
+    "message": "讀音"
+  },
+  "aiActionCopy": {
+    "message": "複製"
+  },
+  "aiActionCopied": {
+    "message": "複製咗"
+  },
+  "aiActionRegenerate": {
+    "message": "重新生成"
+  },
+  "aiActionFeedback": {
+    "message": "意見反饋"
+  },
+  "aiActionThumbsUp": {
+    "message": "讚好"
+  },
+  "aiActionThumbsDown": {
+    "message": "唔啱心水"
+  },
+  "wordbookAiTabInteraction": {
+    "message": "互動設定"
+  },
+  "wordbookAiTabInteractionDesc": {
+    "message": "自訂 AI 回答區入面嘅浮動音標、詞語吸附同拖選朗讀功能。"
+  },
+  "aiHoverTtsSettingTitle": {
+    "message": "AI 回答指住顯示音標同拖選朗讀"
+  },
+  "aiHoverTtsSettingDesc": {
+    "message": "滑鼠指住 AI 回答入面嘅粵語詞會顯示音標發音籤，拖選文字就會彈出朗讀細窗。"
+  },
+  "aiFeedbackModalTitle": {
+    "message": "問題同反饋"
+  },
+  "optRequired": {
+    "message": "必填"
+  },
+  "aiFeedbackContextLabel": {
+    "message": "提問同 AI 回答內容"
+  },
+  "aiFeedbackMessageLabel": {
+    "message": "你嘅建議或者問題描述"
+  },
+  "aiFeedbackMessagePlaceholder": {
+    "message": "講下呢條 AI 回答有咩唔妥或者可以點樣改進..."
+  },
+  "aiFeedbackTagWord": {
+    "message": "詞"
+  },
+  "aiFeedbackTagQuestion": {
+    "message": "問"
+  },
+  "aiFeedbackTagAi": {
+    "message": "AI"
+  },
+  "aiFeedbackSending": {
+    "message": "傳送緊..."
+  },
+  "aiFeedbackSuccess": {
+    "message": "傳送成功！多謝你嘅意見"
+  },
+  "aiFeedbackFail": {
+    "message": "傳送失敗，唔該遲啲再試"
+  },
+  "aiFeedbackNetError": {
+    "message": "傳送失敗，唔該檢查下網絡連線"
+  },
+  "dictSearchFallback": {
+    "message": "📖 查詞典"
+  },
+  "dictSearchEmpty": {
+    "message": "喺詞典度搵唔到相符結果"
+  },
+  "dictSearchNoDetail": {
+    "message": "詞典入面未搵到 <strong>$1</strong> 嘅詳細解釋。"
+  },
+  "wordbookAiChat": {
+    "message": "❇️ AI 問答"
+  },
+  "wordbookAiAction1": {
+    "message": "造句"
+  },
+  "wordbookAiAction2": {
+    "message": "詞源"
+  },
+  "wordbookAiAction3": {
+    "message": "日常點用"
+  },
+  "wordbookAiAction4": {
+    "message": "近義反義"
+  },
+  "wordbookAiInputPlaceholder": {
+    "message": "問下關於「$1」嘅問題..."
+  },
+  "wordbookAiInputPlaceholderGeneric": {
+    "message": "問任何關於廣東話嘅問題..."
+  },
+  "wordbookEmptyDetail1": {
+    "message": "撳左邊個詞睇詳細解釋"
+  },
+  "wordbookEmptyDetail2": {
+    "message": "或者直接喺下面發問"
+  },
+  "wordbookAiSettingsTitle": {
+    "message": "AI 設定"
+  },
+  "optAutoTranslateYueDefs": {
+    "message": "自動幫 [粵] 解釋加譯文"
+  },
+  "optAutoTranslateYueDefsDesc": {
+    "message": "開查詞彈窗同生詞本嗰陣，自動將 [粵] 廣東話解釋譯埋做對照語言"
+  },
+  "optAutoTranslateYueDefsTarget": {
+    "message": "粵語解釋對照語言"
+  },
+  "optTargetLangFollowsUiLangNote": {
+    "message": "💡 而家生效緊嘅目標語言係：$LANG$（預設自動跟隨，亦可以喺本頁單獨改）。",
+    "placeholders": {
+      "lang": {
+        "content": "$1"
+      }
+    }
+  },
+  "optAutoTranslateYueDefsEngine": {
+    "message": "[粵] 解釋翻譯引擎"
+  },
+  "badgeClickToTranslate": {
+    "message": "撳一下翻譯呢條解釋"
+  },
+  "badgeTranslating": {
+    "message": "翻譯緊..."
+  },
+  "optYueDefDisplayMode": {
+    "message": "[粵] 譯文顯示方式"
+  },
+  "optYueDefDisplayModeDesc": {
+    "message": "揀喺原文下低展開多一行對照，定係直接原位換走原文"
+  },
+  "optYueDefDisplayModeExpand": {
+    "message": "喺下低展開對照"
+  },
+  "optYueDefDisplayModeReplace": {
+    "message": "直接換走原文"
+  },
+  "badgeClickToRestore": {
+    "message": "撳一下轉返做粵語原文"
+  },
+  "optYueDefSectionTitle": {
+    "message": "[粵] 原文解釋對照翻譯"
+  },
+  "optYueDefSectionDesc": {
+    "message": "詞典入面帶 [粵] 標籤嘅廣東話解釋，可以撳粒籤即刻翻譯，亦可以開自動加譯文"
+  },
+  "optAutoTranslateYueDefsTargetDesc": {
+    "message": "揀粵語解釋預設譯做邊種對照語言"
+  },
+  "optAutoTranslateYueDefsEngineDesc": {
+    "message": "揀用邊套引擎幫你翻譯詞典入面嘅 [粵] 解釋"
+  },
+  "optOpenWebsite": {
+    "message": "前往官網"
+  },
+  "optRoadmapTitle": {
+    "message": "學習導航"
+  },
+  "optRoadmapSectionTitle": {
+    "message": "粵語學習導航"
+  },
+  "optRoadmapSectionDesc": {
+    "message": "精選實用粵拼教程、權威辭書、輸入法同聽力語料，幫你一步步學好地道廣東話"
+  },
+  "optRoadmapFilterAll": {
+    "message": "全部"
+  },
+  "optRoadmapFilterPhonetics": {
+    "message": "拼音入門"
+  },
+  "optRoadmapFilterDict": {
+    "message": "權威辭書"
+  },
+  "optRoadmapFilterTool": {
+    "message": "實用工具"
+  },
+  "optRoadmapFilterInput": {
+    "message": "輸入法"
+  },
+  "optRoadmapFilterReading": {
+    "message": "聽讀進階"
+  },
+  "optRoadmapFilterMedia": {
+    "message": "影視文化"
+  },
+  "optRoadmapSearchPlaceholder": {
+    "message": "搵資源名、關鍵字、網站域名..."
+  },
+  "wordbookBackToSettings": {
+    "message": "返去設定"
+  },
+  "wordbookBackToWordbook": {
+    "message": "返去生詞本"
+  },
+  "optRoadmapCount": {
+    "message": "一共 $COUNT$ 個精選資源",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "optRoadmapEmptyTitle": {
+    "message": "搵唔到相符嘅學習資源"
+  },
+  "optRoadmapEmptyDesc": {
+    "message": "試下轉用其他關鍵字或者切換上面嘅分類標籤"
+  },
+  "optRoadmapRecommendBtn": {
+    "message": "推薦好資源"
+  },
+  "optRoadmapRecommendModalTitle": {
+    "message": "推薦粵語學習資源"
+  },
+  "optRoadmapRecommendModalDesc": {
+    "message": "貼條網址（URL）過嚟就得，我哋睇過合適就會收錄入導航庫！"
+  },
+  "optRoadmapRecSinglePlaceholder": {
+    "message": "喺度貼上網站網址（例如 https://example.com）~\n如果想補充網站名或者推薦原因都可以寫埋落嚟："
+  },
+  "optRoadmapRecSuccess": {
+    "message": "🎉 多謝推薦！已經收到你嘅投稿，審核後就會加落導航庫。"
+  },
+  "optRoadmapRecError": {
+    "message": "傳送失敗，唔該檢查網絡之後再試。"
+  },
+  "optRoadmapRecSubmitBtn": {
+    "message": "送出推薦"
+  },
+  "optRoadmapRecSubmitting": {
+    "message": "傳送緊..."
+  },
+  "optCancel": {
+    "message": "取消"
+  },
+  "optConfirm": {
+    "message": "確定"
+  },
+  "optAILangAuto": {
+    "message": "跟住介面語言 (Auto)"
+  },
+  "optAutoTranslateEngineGoogle": {
+    "message": "Google 翻譯 (免設定 / 夠快)"
+  },
+  "optAutoTranslateEngineBing": {
+    "message": "Bing 翻譯 (原生識廣東話)"
+  },
+  "optAutoTranslateEngineAI": {
+    "message": "自訂 AI (要填 API Key)"
+  },
+  "optYueDefLangZhHans": {
+    "message": "簡體中文 (Simplified Chinese)"
+  },
+  "optYueDefLangEn": {
+    "message": "英文 (English)"
+  },
+  "optYueDefLangJa": {
+    "message": "日文 (日本語)"
+  },
+  "optYueDefLangKo": {
+    "message": "韓文 (한국어)"
+  },
+  "optYueDefLangZhHant": {
+    "message": "繁體中文書面語 (Traditional Chinese)"
+  },
+  "wordbookTabAll": {
+    "message": "全部生詞"
+  },
+  "wordbookTabTrash": {
+    "message": "垃圾桶"
+  },
+  "wordbookTrashBannerNotice": {
+    "message": "刪走咗嘅生詞會喺垃圾桶留低 30 日，過期就會自動徹底清走。"
+  },
+  "wordbookEmptyTrash": {
+    "message": "清晒垃圾桶"
+  },
+  "wordbookEmptyTrashConfirm": {
+    "message": "實要清晒成個垃圾桶？入面所有生詞會永久刪走，救唔返㗎喎。"
+  },
+  "wordbookRestoreAll": {
+    "message": "全部救返"
+  },
+  "wordbookRestoreAllConfirm": {
+    "message": "確定要將垃圾桶入面所有生詞救返出嚟？"
+  },
+  "wordbookRestoreSelected": {
+    "message": "救返揀中項"
+  },
+  "wordbookDeletePermanentSelected": {
+    "message": "永久刪走"
+  },
+  "wordbookDeletePermanentConfirm": {
+    "message": "實要永久刪走揀中嘅生詞？刪咗就無得還原㗎喇。"
+  },
+  "wordbookRestoreSingle": {
+    "message": "救返"
+  },
+  "wordbookDeletePermanentSingle": {
+    "message": "永久刪走"
+  },
+  "wordbookColActions": {
+    "message": "操作"
+  },
+  "wordbookTrashEmptyTitle": {
+    "message": "垃圾桶係吉嘅"
+  },
+  "wordbookTrashEmptyDesc": {
+    "message": "無刪走過嘅生詞"
+  },
+  "wordbookMovedToTrash": {
+    "message": "掉咗入垃圾桶"
+  },
+  "wordbookRestored": {
+    "message": "救返出嚟喇"
+  },
+  "wordbookTabContextMenu": {
+    "message": "右鍵查網"
+  },
+  "wordbookContextMenuDesc": {
+    "message": "自訂喺生詞本右鍵撳單詞嗰陣彈出嚟嘅外部詞典同搜尋網，用 {word} 代表所揀嘅詞。"
+  },
+  "wordbookAddSearchEngine": {
+    "message": "加新搜尋網"
+  },
+  "wordbookRestoreSearchEngines": {
+    "message": "還原預設搜尋網"
+  },
+  "wordbookEngineNamePlaceholder": {
+    "message": "網站名 (例如: Wiki 粵語詞典)"
+  },
+  "wordbookEngineUrlPlaceholder": {
+    "message": "搜尋網址範本 (例如: https://.../{word})"
+  },
+  "wordbookSearchSettings": {
+    "message": "管理搜尋網..."
+  },
+  "wordbookSearchPrefix": {
+    "message": "搵"
+  },
+  "settingsCategoryWordbook": {
+    "message": "生詞本設定"
+  },
+  "settingsCategoryAi": {
+    "message": "AI 助手設定"
+  },
+  "wordbookSettingsModalTitle": {
+    "message": "設定"
+  },
+  "wordbookAiTabCustomPromptDesc": {
+    "message": "自訂 AI 隨身問答嘅系統提示詞（System Prompt），決定 AI 答問題嗰陣嘅語氣同講解風格。"
+  },
+  "wordbookAiCustomPromptPlaceholder": {
+    "message": "輸入自訂全域系統提示詞..."
+  },
+  "wordbookAiInsertVariable": {
+    "message": "插入變數："
+  },
+  "wordbookTagTargetLang": {
+    "message": "解說語言"
+  },
+  "wordbookTagWord": {
+    "message": "揀中嘅詞"
+  },
+  "wordbookClickToInsert": {
+    "message": "撳一下插入"
+  },
+  "wordbookRestoreDefaultPrompt": {
+    "message": "還原預設 Prompt"
+  },
+  "wordbookPromptSaved": {
+    "message": "✓ 儲低咗"
+  },
+  "wordbookAiTabNotePrompt": {
+    "message": "筆記 Prompt"
+  },
+  "wordbookAiTabNotePromptDesc": {
+    "message": "自訂生詞本入面 AI 寫筆記或者批量補筆記嗰陣用嘅提示詞（Prompt），等 AI 寫出最合你心水嘅溫書筆記。"
+  },
+  "wordbookAiNotePromptPlaceholder": {
+    "message": "輸入自訂 AI 筆記提示詞..."
+  },
+  "wordbookTagPronunciation": {
+    "message": "讀音"
+  },
+  "wordbookTagDefinitions": {
+    "message": "詞典解釋"
+  },
+  "wordbookRestoreDefaultActions": {
+    "message": "還原預設指令"
+  },
+  "wordbookRestoreDefaultEngines": {
+    "message": "還原預設搜尋網"
+  },
+  "engineWiki": {
+    "message": "Wiki 粵語詞典"
+  },
+  "engineWordsHk": {
+    "message": "Words.hk 粵典"
+  },
+  "engineSheik": {
+    "message": "羊羊粵語詞典"
+  },
+  "engineTwitter": {
+    "message": "X (Twitter) 搜尋"
+  },
+  "engineGoogle": {
+    "message": "Google 粵語搜尋"
+  },
+  "dictLabelJyutping": {
+    "message": "粵拼:"
+  },
+  "dictLabelYale": {
+    "message": "耶魯:"
+  },
+  "dictLabelSims": {
+    "message": "近義："
+  },
+  "dictLabelAnts": {
+    "message": "反義："
+  },
+  "dictLabelVariants": {
+    "message": "異體："
+  },
+  "dictBtnReport": {
+    "message": "報錯"
+  },
+  "dictReportTitle": {
+    "message": "報錯 / 提議"
+  },
+  "dictReportWord": {
+    "message": "詞語："
+  },
+  "optSentenceLabel": {
+    "message": "原句："
+  },
+  "dictReportPlaceholder": {
+    "message": "唔該講下邊度有問題（例如讀音唔啱、解釋有誤等）..."
+  },
+  "wordbookNoteCancel": {
+    "message": "取消"
+  },
+  "dictReportSend": {
+    "message": "送出"
+  },
+  "dictReportSent": {
+    "message": "報錯送出咗"
+  },
+  "dictBookmarkAdd": {
+    "message": "加落生詞本"
+  },
+  "dictBookmarkRemove": {
+    "message": "由生詞本刪走"
+  },
+  "wordbookSelectItem": {
+    "message": "撳一下揀中"
+  },
+  "wordbookDeselectItem": {
+    "message": "撳一下取消揀中"
+  },
+  "wordbookAiNotConfigured": {
+    "message": "仲未設定 AI API，"
+  },
+  "wordbookAiGoToSettings": {
+    "message": "去設定頁填返"
+  },
+  "aiFeedbackConfigureTip": {
+    "message": "唔該先去設定頁填好 AI 服務 (API Key)"
+  },
+  "folderAll": {
+    "message": "全部生詞"
+  },
+  "folderDefault": {
+    "message": "生詞本"
+  },
+  "folderNew": {
+    "message": "開新資料夾"
+  },
+  "folderEdit": {
+    "message": "改資料夾"
+  },
+  "folderDelete": {
+    "message": "刪走資料夾"
+  },
+  "folderSetDefault": {
+    "message": "設做預設生詞本"
+  },
+  "folderDefaultBadge": {
+    "message": "預設"
+  },
+  "folderMoveTo": {
+    "message": "搬去資料夾"
+  },
+  "folderMoveHere": {
+    "message": "將揀中嘅 $1 個生詞搬過嚟呢度"
+  },
+  "folderMovedSuccess": {
+    "message": "搬咗 $1 個生詞去「$2」"
+  },
+  "folderNameLabel": {
+    "message": "資料夾名"
+  },
+  "folderNamePlaceholder": {
+    "message": "改個資料夾名（例如：日常口語、茶餐廳）…"
+  },
+  "folderColorLabel": {
+    "message": "標籤顏色"
+  },
+  "folderDeleteConfirmTitle": {
+    "message": "刪走資料夾"
+  },
+  "folderDeleteConfirmDesc": {
+    "message": "資料夾「$1」入面有 $2 個生詞，你想點處理佢哋？"
+  },
+  "folderDeleteMoveOption": {
+    "message": "留返啲生詞（搬返去預設資料夾）"
+  },
+  "folderDeleteMoveOptionDesc": {
+    "message": "生詞唔會唔見，會自動搬返去預設資料夾度。"
+  },
+  "folderDeletePurgeOption": {
+    "message": "連埋入面啲生詞一齊掉入垃圾桶"
+  },
+  "folderDeletePurgeOptionDesc": {
+    "message": "生詞會移去垃圾桶，30 日內都可以救返。"
+  },
+  "folderDeleteEmptyConfirm": {
+    "message": "確定要刪走資料夾「$1」？"
+  },
+  "quizFolderScope": {
+    "message": "練習生詞範圍"
+  },
+  "quizFolderAll": {
+    "message": "全部生詞"
+  },
+  "quizFolderInsufficient": {
+    "message": "呢個資料夾入面夠用嘅生詞唔夠（起碼要有 3 個詞）"
+  },
+  "folderUncategorized": {
+    "message": "未分類"
+  },
+  "folderBelongsTo": {
+    "message": "所屬資料夾"
+  },
+  "wordbookSave": {
+    "message": "儲低"
+  },
+  "folderSetDefaultDesc": {
+    "message": "之後新收藏嘅生詞都會自動擺入呢本生詞本度。"
+  },
+  "folderDeleted": {
+    "message": "刪走咗資料夾「$1」"
+  },
+  "wnPageTitle": {
+    "message": "粵語懸浮詞典 v{version} 新功能簡介"
+  },
+  "wnWhatsNew": {
+    "message": "新功能簡介"
+  },
+  "wnHeroEyebrow": {
+    "message": "全新登場 · iPhone App"
+  },
+  "wnAppName": {
+    "message": "JHK粵語詞典"
+  },
+  "wnHeroTagline": {
+    "message": "將粵語詞典擺落 iPhone。離線查詞、聽讀音、攞字卡溫書，隨時隨地學好廣東話。"
+  },
+  "wnHeroCta": {
+    "message": "睇詳情同下載"
+  },
+  "wnHeroNote": {
+    "message": "支援 iPhone · 畫面截圖同下載連結見 jyut.hk"
+  },
+  "wnFeaturesTitle": {
+    "message": "喺 iPhone 上面，你可以"
+  },
+  "wnFeat1Title": {
+    "message": "離線詞典"
+  },
+  "wnFeat1Desc": {
+    "message": "成套詞庫儲喺手機入面，就算無上網、唔開帳戶都照樣查到詞。"
+  },
+  "wnFeat2Title": {
+    "message": "地道粵語讀音"
+  },
+  "wnFeat2Desc": {
+    "message": "單字讀音離線即刻聽，詞組同例句連線上網朗讀。"
+  },
+  "wnFeat3Title": {
+    "message": "字卡同聆聽模式"
+  },
+  "wnFeat3Desc": {
+    "message": "用字卡溫習生詞本，或者開住聆聽模式一邊聽一邊記。"
+  },
+  "wnFeat4Title": {
+    "message": "手寫同相機查詞"
+  },
+  "wnFeat4Desc": {
+    "message": "唔識打拼音都可以手寫查字，或者直接攞相機、相簿掃描文字。"
+  },
+  "wnFeat5Title": {
+    "message": "主畫面小工具"
+  },
+  "wnFeat5Desc": {
+    "message": "唔使開 App 都可以喺主畫面溫生詞、睇背詞進度。"
+  },
+  "wnSyncEyebrow": {
+    "message": "擴展更新 · 自由選用"
+  },
+  "wnSyncTitle": {
+    "message": "生詞本，同 iPhone 自動同步"
+  },
+  "wnSyncBody": {
+    "message": "用電郵驗證碼或者 Google 登入之後，瀏覽器入面嘅生詞本會自動同 iPhone 上面嘅 JHK粵語詞典，仲有你其他登入咗嘅瀏覽器同步。登唔登入完全隨你——唔登入，所有功能照常喺本機運作。"
+  },
+  "wnSyncCta": {
+    "message": "登入並開啟同步"
+  },
+  "wnSyncNodeExtension": {
+    "message": "瀏覽器擴展"
+  },
+  "wnSyncNodeIphone": {
+    "message": "iPhone"
+  },
+  "wnPolishTitle": {
+    "message": "更順手嘅細節"
+  },
+  "wnPolish1Title": {
+    "message": "全新紫荊圖標"
+  },
+  "wnPolish1Desc": {
+    "message": "工具列同懸浮窗嘅展開掣換咗實心紫荊圖標，深色淺色底都一樣咁清晰。"
+  },
+  "wnPolish2Title": {
+    "message": "展開更從容"
+  },
+  "wnPolish2Desc": {
+    "message": "撳掣展開完整詞典之後，懸浮窗會定定留喺度，等你慢慢移個游標過去睇。"
+  },
+  "wnPolish3Title": {
+    "message": "更安全嘅粵語語音"
+  },
+  "wnPolish3Desc": {
+    "message": "預設粵語朗讀全程改經加密連線（HTTPS）傳送。"
+  },
+  "wnLinkSettings": {
+    "message": "返去擴展設定"
+  },
+  "wnLinkWordbook": {
+    "message": "開生詞本"
+  },
+  "wnLinkIos": {
+    "message": "jyut.hk 上面嘅 iOS App"
+  },
+  "wnFooterNote": {
+    "message": "由舊版升級上嚟，你原本嘅生詞本同設定都會完整保留。"
+  },
+  "optWhatsNewLink": {
+    "message": "新功能簡介"
+  },
+  "optDefTranslationLang": {
+    "message": "解釋同例句對照文"
+  },
+  "optDefTranslationLangDesc": {
+    "message": "彈窗同生詞本入面，解釋同例句跟英文定普通話對照（離線詞庫；未有普通話嗰陣自動出英文）"
+  },
+  "optDefTranslationLangEn": {
+    "message": "英文 (English)"
+  },
+  "optDefTranslationLangZh": {
+    "message": "普通話對照"
+  },
+  "optZhScript": {
+    "message": "普通話繁簡字形"
+  },
+  "optZhScriptDesc": {
+    "message": "普通話解釋同例句喺彈窗、生詞本同練習入面出繁體字定簡體字"
+  },
+  "optZhScriptAuto": {
+    "message": "跟隨介面語言"
+  },
+  "optZhScriptHans": {
+    "message": "顯示簡體字"
+  },
+  "optZhScriptHant": {
+    "message": "顯示繁體字"
+  },
+  "optThemeEdition": {
+    "message": "書布封面款式"
+  },
+  "optEditionDaily": {
+    "message": "每日自動換款"
+  },
+  "optSurfaceLight": {
+    "message": "淺色紙底"
+  },
+  "optSurfaceDark": {
+    "message": "深色紙底"
+  },
+  "optFooterPrivacy": {
+    "message": "私隱政策"
+  },
+  "optToggleExtShortcutTitle": {
+    "message": "詞典總掣快捷鍵"
+  },
+  "optPopupAlign": {
+    "message": "彈窗對齊位置"
+  },
+  "optPopupAlignLeft": {
+    "message": "貼齊詞語左邊"
+  },
+  "optPopupAlignCenter": {
+    "message": "置中對齊詞語"
+  },
+  "optAccountSettings": {
+    "message": "帳號同雲端"
+  },
+  "optContrastTargetLang": {
+    "message": "粵語對照目標語言"
+  },
+  "optContrastTargetLangDesc": {
+    "message": "當原文已經係廣東話嗰陣（成段翻譯、Telegram 氣泡翻譯、[粵] 解釋翻譯），預設譯去呢種語言對照"
+  },
+  "optContrastLangAuto": {
+    "message": "自動跟介面（粵文模式預設譯做繁體書面語）"
+  },
+  "optContrastLangZhHant": {
+    "message": "繁體書面語"
+  },
+  "optContrastLangZhHans": {
+    "message": "簡體中文"
+  },
+  "optContrastLangEn": {
+    "message": "英文 (English)"
+  },
+  "optContrastLangJa": {
+    "message": "日文 (日本語)"
+  },
+  "optContrastLangKo": {
+    "message": "韓文 (한국어)"
+  },
+  "optAiExplainLang": {
+    "message": "AI 講解語言"
+  },
+  "optAiExplainLangDesc": {
+    "message": "揀 AI 上文下理解詞同隨身問答用咩語言答你"
+  },
+  "optAiExplainLangAuto": {
+    "message": "自動跟介面（粵文模式用地道廣東話講解）"
+  },
+  "optAiExplainLangYue": {
+    "message": "地道粵文（廣東話口語）"
+  },
+  "optAiExplainLangZhHK": {
+    "message": "繁體書面語"
+  },
+  "optAiExplainLangZhCN": {
+    "message": "簡體中文"
+  },
+  "optAiExplainLangEn": {
+    "message": "英文 (English)"
+  },
+  "optAiExplainLangJa": {
+    "message": "日文 (日本語)"
+  },
+  "optAiExplainLangKo": {
+    "message": "韓文 (한국어)"
+  },
+  "optSettings": {
+    "message": "設定"
+  },
+  "optAzureRegionPlaceholder": {
+    "message": "地區 (例如: eastasia, koreacentral, southeastasia)"
+  },
+  "optUiThemeLight": {
+    "message": "淺色模式"
+  },
+  "optUiThemeDark": {
+    "message": "深色模式"
+  },
+  "optUiThemeAuto": {
+    "message": "跟隨系統"
+  },
+  "optSwatchYellow": {
+    "message": "暖金黃"
+  },
+  "optSwatchBlue": {
+    "message": "天青藍"
+  },
+  "optSwatchRed": {
+    "message": "珊瑚紅"
+  },
+  "optSwatchGreen": {
+    "message": "松青綠"
+  },
+  "optSwatchGray": {
+    "message": "暖石灰"
+  },
+  "optSwatchUnderline": {
+    "message": "虛線底線"
+  },
+  "optSwatchBorder": {
+    "message": "虛線外框"
+  },
+  "optClothWine": {
+    "message": "酒紅"
+  },
+  "optClothHarbour": {
+    "message": "維港靛"
+  },
+  "optClothPine": {
+    "message": "松綠"
+  },
+  "optClothPuerh": {
+    "message": "普洱琥珀"
+  },
+  "optClothAubergine": {
+    "message": "茄紫"
+  },
+  "optPreviewSpeakWord": {
+    "message": "撳一下讀出成個詞 (TTS)"
+  },
+  "optPreviewSpeakChars": {
+    "message": "撳一下逐隻字讀 (真人單字錄音)"
+  },
+  "optPreviewToggleExamples": {
+    "message": "撳一下展開／收埋例句"
+  },
+  "optPreviewTranslateDef": {
+    "message": "撳一下翻譯呢條解釋"
+  },
+  "optPreviewPlayExample": {
+    "message": "播放例句 (TTS)"
+  },
+  "optPreviewPlayYueTrans": {
+    "message": "讀出粵語譯文"
+  },
+  "optPreviewPlayAudio": {
+    "message": "播放讀音"
+  },
+  "optLightboxClose": {
+    "message": "關閉 (Esc)"
+  }
+}

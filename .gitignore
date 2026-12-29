@@ -16,6 +16,8 @@ dictionary-zh.json
 # Local tools and server (not for distribution)
 wordshk-tools/
 server_deploy/
+tools/jyutping-font/.venv/
+tools/jyutping-font/out/
 *.pyc
 __pycache__/
 

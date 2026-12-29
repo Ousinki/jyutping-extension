@@ -1,123 +1,44 @@
-# Chrome 擴充功能工程化實踐：GA4 整合與 CI/CD 自動發布
+# 瀏覽器擴充功能工程化實踐：GA4 整合與多商店發布流程
 
-這份文件記錄了為「粵語懸浮詞典」擴充功能所導入的兩項重要工程化實踐：**突破 Manifest V3 限制的 GA4 數據分析**，以及 **GitHub Actions 自動化發布流程**。
+這份文件記錄了「粵語懸浮詞典」擴充功能在 **Manifest V3 下安全可維護的 GA4 數據分析架構**，以及 **本地白名單打包與多商店發布流程**。發版前完整檢查清單請參閱工作區根目錄 `../RELEASE_CHECKLIST.md`。
 
 ---
 
-## 1. Google Analytics 4 (GA4) 整合
+## 1. Google Analytics 4 (GA4) 整合（v1.6.0 架構）
 
 ### 1.1 背景與挑戰
-在 Chrome 擴充功能的 Manifest V3 (MV3) 安全規範下，禁止加載遠端執行的腳本。這意味著我們無法像一般網頁那樣直接引入官方提供的 `gtag.js` 或 `analytics.js`。
+Manifest V3 (MV3) 禁止載入遠端執行的腳本，無法像一般網頁一樣引入 `gtag.js`。因此擴充功能採用 **GA4 Measurement Protocol**，由背景 Service Worker 透過標準 `fetch` POST 將匿名事件送至 `https://www.google-analytics.com/mp/collect`（依官方建議省略 `Content-Type` header，避免觸發多餘 CORS 預檢）。
 
-### 1.2 解決方案：Measurement Protocol
-為了解決這個問題，我們採用了 **GA4 Measurement Protocol**。這是一種允許開發者透過原始 HTTP 請求，直接將事件數據發送到 Google Analytics 伺服器的協議。
-
-### 1.3 實作細節
-1. **核心封裝 (`scripts/google-analytics.js`)**
-   我們建立了一個專屬的模組來處理與 GA4 的通訊：
-   - **身分識別 (Client ID)**：利用 `chrome.storage.local` 產生並永久保存一組隨機 UUID，確保同一使用者的多次行為能被正確關聯。
-   - **會話管理 (Session ID)**：利用 `chrome.storage.session` 管理會話，確保在瀏覽器生命週期內維持同一個 Session，符合 GA4 的計算邏輯。
-   - **Fetch API**：將所有追蹤事件轉化為 `POST` 請求，直接發送至 `https://www.google-analytics.com/mp/collect`。
-
-2. **模組化引用 (`manifest.json`)**
-   將 `background.js` 和 `options.js` 設定為 ES Modules：
-   ```json
-   "background": {
-     "service_worker": "background.js",
-     "type": "module"
-   }
-   ```
-   這樣就能在各個腳本中使用 `import GoogleAnalytics from './scripts/google-analytics.js';` 來調用追蹤功能。
-
-3. **事件埋點**
-   - **背景事件**：TTS 引擎調用 (`tts_play`)、翻譯功能調用 (`translate`)、擴充功能開關狀態 (`toggle_extension`)。
-   - **UI 事件**：設定頁面的瀏覽 (`page_view`)、使用者變更選項配置 (`change_setting`)。
-
-> [!TIP]
-> 開發期間可以將 `google-analytics.js` 中的 `IS_DEBUG_MODE` 設為 `true`，這樣請求會被發送到 `/debug/mp/collect`，方便在 GA4 控制台的 DebugView 即時查看驗證。
+### 1.2 核心實作 (`scripts/google-analytics.js` + `background.js`)
+1. **開發環境隔離與使用者退訂**：
+   - 僅當 `manifest.update_url` 存在（商店正式安裝版）或 `chrome.storage.local` 設有 `ga_debug: true` 時才送出請求，未打包的本地測試環境不會污染正式報表。
+   - 支援使用者隨時於設定頁底部切換 `#analyticsEnabled`（`chrome.storage.sync.analyticsEnabled`，預設開啟；關閉即完全停止傳送）。
+2. **自動環境維度補充**：
+   - 每次事件自動附帶 `ext_version`、`ext_os`（`win` / `mac` / `linux` 等）、`ext_browser`（`edge` / `chrome` / `firefox` 等）與 `ui_lang`，解決 Measurement Protocol 無法自動解析作業系統與瀏覽器的問題。
+   - 新工作階段的首條事件同包附帶 `session_start`（`chrome.storage.session` 管理 30 分鐘過期）。
+3. **集中式白名單轉發與隱私脫敏**：
+   - `content.js` 與非模組擴展頁面透過 `src/content/analytics-client.js` / `trackEvent` 發訊息給 `background.js`（校驗 `sender.id === chrome.runtime.id` 與 `ALLOWED_TRACK_EVENTS` 白名單），統一由後台發送，避免宿主網頁 CSP 攔截或分頁關閉中斷請求。
+   - `sanitizeEventParams` 強制攔截含密鑰/URL/提示詞的 `change_setting`、限制 `page_location` 僅接受 `/` 開頭的內部路徑、自動脫敏並截斷字串（≤ 80 字元）。
+   - **懸停查詞（Hover Lookup）維持 100% 離線零請求**。
+4. **本地即時驗收（DebugView）**：
+   - 無需修改程式碼：在擴充功能 Service Worker 主控台執行：
+     ```js
+     chrome.storage.local.set({ ga_debug: true });
+     ```
+   - 前往 GA4 **`Admin → Data display → DebugView`** 即可即時查看帶 `debug_mode: 1` 的事件與 16 項自訂維度；測畢執行 `chrome.storage.local.remove('ga_debug')`。
 
 ---
 
-## 2. CI/CD 自動化上傳 Chrome Web Store
+## 2. 打包與多商店發布流程
 
-### 2.1 背景與挑戰
-每次釋出新版本都需要手動執行壓縮 (`zip`)、排除不需要的檔案 (如 `.git`)、登入 Chrome Web Store 開發者後台、手動上傳。這個過程繁瑣且容易因人為失誤導致問題（例如包進了測試用大檔案）。
+### 2.1 為什麼不再由 Tag 自動發布
+`dictionary.json` 未納入 Git 版控（`.gitignore`），CI 單靠 checkout 無法打出完整可用的套件。因此 `.github/workflows/upload-extension.yml` 已調整為僅支援 `workflow_dispatch` 手動觸發，且只上傳為草稿（`publish: false`）。
 
-### 2.2 解決方案：GitHub Actions
-我們建立了一個自動化工作流程 (Workflow)。只要開發者為 Git 打上版本標籤 (Tag，例如 `v1.4.2`) 並推送到 GitHub，雲端機器人就會自動完成打包並透過 API 上傳到 Web Store 的草稿區。
-
-### 2.3 實作細節 (環境配置)
-
-要讓 GitHub 有權限代為上傳，必須先取得 Google 的 API 憑證：
-
-#### 步驟 1：在 Google Cloud Console 啟用 API
-1. 前往 [Google Cloud Console](https://console.cloud.google.com/)。
-2. 導航至 **APIs & Services (API 和服務) -> Library (程式庫)**。
-3. 搜尋並啟用 **`Chrome Web Store API`**。
-
-#### 步驟 2：獲取 Client ID 和 Secret
-1. 導航至 **OAuth consent screen (OAuth 同意畫面)**：
-   - 選擇 **External (外部)**，並填寫必填的應用程式名稱與信箱。
-   - **重要：** 在下方的 **Test users (測試使用者)** 中，必須加入你開發者帳號的 Google 信箱。
-2. 導航至 **Credentials (憑證)**：
-   - 點擊「+ CREATE CREDENTIALS」->「OAuth client ID」。
-   - Application type 選擇 **Desktop app (電腦版應用程式)**。
-   - 建立後，即可取得 **`CLIENT_ID`** 和 **`CLIENT_SECRET`**。
-
-#### 步驟 3：獲取 Refresh Token
-1. 在瀏覽器中組合並開啟以下授權網址（替換你的 Client ID）：
-   `https://accounts.google.com/o/oauth2/auth?response_type=code&scope=https://www.googleapis.com/auth/chromewebstore&client_id=<你的CLIENT_ID>&redirect_uri=urn:ietf:wg:oauth:2.0:oob`
-2. 使用剛剛加入 Test Users 的帳號登入並同意授權。
-3. 畫面上會出現一串 **Authorization Code (授權碼)**。
-4. 在終端機執行 `curl` 指令來換取 **`REFRESH_TOKEN`**：
+### 2.2 標準本地打包與上架步驟
+1. 對照 `../RELEASE_CHECKLIST.md`（或執行 `release-check` 技能）完成 **§1 – §7** 檢查與 `npm run build && npm run lint && npm test`。
+2. 執行官方白名單打包腳本（內建 5 項完整性校驗並自動部署解壓資料夾到 `~/Desktop/jyutping-extension-v<版本號>`）：
    ```bash
-   curl "https://oauth2.googleapis.com/token" -d "client_id=<CLIENT_ID>&client_secret=<CLIENT_SECRET>&code=<AUTHORIZATION_CODE>&grant_type=authorization_code&redirect_uri=urn:ietf:wg:oauth:2.0:oob"
+   sh scripts/package.sh <版本號>
    ```
-
-#### 步驟 4：配置 GitHub Repository Secrets
-在專案的 GitHub 後台 (`Settings -> Secrets and variables -> Actions`) 中，設定以下 4 個機密變數：
-- `EXTENSION_ID`：擴充功能的 32 碼 ID
-- `CLIENT_ID`
-- `CLIENT_SECRET`
-- `REFRESH_TOKEN`
-
-*(註：如果本機有安裝並登入 GitHub CLI (`gh`)，可使用 `gh secret set <NAME> -b"<VALUE>"` 快速批量寫入。)*
-
-### 2.4 自動化腳本 (`.github/workflows/upload-extension.yml`)
-在專案根目錄建立設定檔：
-
-```yaml
-name: Upload Chrome Extension
-
-on:
-  push:
-    tags:
-      - 'v*' # 當推送 v 開頭的標籤時觸發
-
-jobs:
-  upload:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Pack extension into ZIP
-        run: zip -r extension.zip . -x "*.git*" ".github/*" "docs/*" "README.md" "wordshk-tools/*" "tests/*" "*.zip"
-
-      - name: Upload to Chrome Web Store
-        uses: mnao305/chrome-extension-upload@v5.0.0
-        with:
-          file-path: 'extension.zip'
-          extension-id: ${{ secrets.EXTENSION_ID }}
-          client-id: ${{ secrets.CLIENT_ID }}
-          client-secret: ${{ secrets.CLIENT_SECRET }}
-          refresh-token: ${{ secrets.REFRESH_TOKEN }}
-          publish: false # 設為 false，保持為草稿狀態，讓開發者手動點擊「提交審查」
-```
-
-> [!IMPORTANT]  
-> 以後發布新版本的標準作業流程 (SOP) 變更為：
-> 1. 更新 `manifest.json` 的 `version`。
-> 2. Commit 程式碼。
-> 3. `git tag vX.X.X`
-> 4. `git push origin vX.X.X`
-> 5. 前往 Web Store 開發者後台，點擊「Submit for Review」。
+3. 在 **macOS** 與 **Windows** 雙平台的 **Chrome** / **Edge** 載入桌面測試資料夾，完成核心冒煙測試（`RELEASE_CHECKLIST.md` §8）。
+4. 經開發者審閱 `git diff` 並下達指令後提交與打標，將同一個驗證過的 `jyutping-extension-v<版本號>.zip` 同步上傳至 **Chrome Web Store**、**Microsoft Edge Add-ons** 及其他目標主流瀏覽器商店。

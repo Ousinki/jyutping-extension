@@ -20,6 +20,10 @@ var JyutZhTranslations = (() => {
   // src/content/zh-translations.js
   var zh_translations_exports = {};
   __export(zh_translations_exports, {
+    AI_EXPLAIN_LANGS: () => AI_EXPLAIN_LANGS,
+    CONTRAST_TARGET_LANGS: () => CONTRAST_TARGET_LANGS,
+    DEFAULT_UI_LANG: () => DEFAULT_UI_LANG,
+    SUPPORTED_UI_LANGS: () => SUPPORTED_UI_LANGS,
     YUE_MARKER: () => YUE_MARKER,
     ZH_CHARMAP_FILE: () => ZH_CHARMAP_FILE,
     ZH_DATA_FILE: () => ZH_DATA_FILE,
@@ -38,14 +42,24 @@ var JyutZhTranslations = (() => {
     hasDefText: () => hasDefText,
     isChineseUiLang: () => isChineseUiLang,
     isDefinitionless: () => isDefinitionless,
+    loadMergedLocaleMessages: () => loadMergedLocaleMessages,
+    localeMessagesPath: () => localeMessagesPath,
     localizeEntryDefs: () => localizeEntryDefs,
     localizeLegacyEntry: () => localizeLegacyEntry,
     markdownCell: () => markdownCell,
+    matchSupportedUiLang: () => matchSupportedUiLang,
     noDefinitionText: () => noDefinitionText,
+    normalizeAiExplainLang: () => normalizeAiExplainLang,
+    normalizeContrastTargetLang: () => normalizeContrastTargetLang,
     normalizeDef: () => normalizeDef,
+    normalizeUiLang: () => normalizeUiLang,
     normalizeZhScript: () => normalizeZhScript,
     plainDictText: () => plainDictText,
+    resolveAiExplainLang: () => resolveAiExplainLang,
+    resolveContrastTargetLang: () => resolveContrastTargetLang,
     resolveDefTranslationLang: () => resolveDefTranslationLang,
+    resolveUiLang: () => resolveUiLang,
+    resolveYueDefTargetLang: () => resolveYueDefTargetLang,
     resolveZhSimplified: () => resolveZhSimplified,
     splitYueMarker: () => splitYueMarker,
     tsvCell: () => tsvCell,
@@ -124,6 +138,7 @@ var JyutZhTranslations = (() => {
   var NO_DEFINITION = {
     "zh-HK": "暫無釋義，可查讀音",
     "zh-TW": "暫無釋義，可查讀音",
+    yue: "暫時未有解釋，可以查讀音",
     "zh-CN": "暂无释义，可查读音",
     en: "No definition yet. Pronunciation only.",
     ja: "語釈はまだありません。発音のみ。",
@@ -133,11 +148,104 @@ var JyutZhTranslations = (() => {
     return NO_DEFINITION[uiLang] || NO_DEFINITION["zh-HK"];
   }
 
+  // lang-preferences.js
+  var SUPPORTED_UI_LANGS = Object.freeze(["zh-HK", "yue", "zh-CN", "en", "ja", "ko"]);
+  var DEFAULT_UI_LANG = "zh-HK";
+  var CONTRAST_TARGET_LANGS = Object.freeze(["auto", "zh-Hant", "zh-Hans", "en", "ja", "ko"]);
+  var EXPLICIT_CONTRAST_LANGS = Object.freeze(["zh-Hant", "zh-Hans", "en", "ja", "ko"]);
+  var AI_EXPLAIN_LANGS = Object.freeze(["auto", "yue", "zh-HK", "zh-CN", "en", "ja", "ko"]);
+  var LOCALE_PATHS = Object.freeze({
+    "zh-HK": "_locales/zh_TW/messages.json",
+    yue: "locales/yue/messages.json",
+    "zh-CN": "_locales/zh_CN/messages.json",
+    en: "_locales/en/messages.json",
+    ja: "_locales/ja/messages.json",
+    ko: "_locales/ko/messages.json"
+  });
+  function matchSupportedUiLang(raw) {
+    if (typeof raw !== "string") return null;
+    const s = raw.trim();
+    if (!s) return null;
+    if (SUPPORTED_UI_LANGS.includes(s)) return s;
+    const lower = s.toLowerCase().replace(/_/g, "-");
+    if (lower === "yue" || lower.startsWith("yue-")) return "yue";
+    if (lower === "zh-cn" || lower === "zh-hans" || lower.startsWith("zh-hans-") || lower === "zh-sg") return "zh-CN";
+    if (lower === "zh-hk" || lower === "zh-tw" || lower === "zh-mo" || lower === "zh-hant" || lower.startsWith("zh-hant-")) return "zh-HK";
+    if (lower === "en" || lower.startsWith("en-")) return "en";
+    if (lower === "ja" || lower.startsWith("ja-")) return "ja";
+    if (lower === "ko" || lower.startsWith("ko-")) return "ko";
+    return null;
+  }
+  function normalizeUiLang(raw) {
+    return matchSupportedUiLang(raw) || DEFAULT_UI_LANG;
+  }
+  function resolveUiLang(uiLang, extensionLang) {
+    return matchSupportedUiLang(uiLang) || matchSupportedUiLang(extensionLang) || DEFAULT_UI_LANG;
+  }
+  function localeMessagesPath(lang) {
+    const canonical = normalizeUiLang(lang);
+    return LOCALE_PATHS[canonical] || LOCALE_PATHS[DEFAULT_UI_LANG];
+  }
+  async function loadMergedLocaleMessages(lang, { fetchFn = fetch, getURL = (p) => p } = {}) {
+    const canonical = normalizeUiLang(lang);
+    if (canonical !== "yue") {
+      const res = await fetchFn(getURL(LOCALE_PATHS[canonical]));
+      return res.json();
+    }
+    const [fallbackRes, yueRes] = await Promise.all([
+      fetchFn(getURL(LOCALE_PATHS["zh-HK"])),
+      fetchFn(getURL(LOCALE_PATHS.yue))
+    ]);
+    const [fallbackData, yueData] = await Promise.all([
+      fallbackRes.json(),
+      yueRes.json()
+    ]);
+    return { ...fallbackData, ...yueData };
+  }
+  function normalizeContrastTargetLang(stored) {
+    return EXPLICIT_CONTRAST_LANGS.includes(stored) ? stored : "auto";
+  }
+  function resolveContrastTargetLang({
+    contrastTargetLang = "auto",
+    uiLang = DEFAULT_UI_LANG,
+    zhScript = "auto"
+  } = {}) {
+    const explicit = normalizeContrastTargetLang(contrastTargetLang);
+    if (explicit !== "auto") return explicit;
+    const ui = normalizeUiLang(uiLang);
+    if (ui === "en" || ui === "ja" || ui === "ko") return ui;
+    if (ui === "yue") return zhScript === "hans" ? "zh-Hans" : "zh-Hant";
+    return zhScript === "hant" ? "zh-Hant" : "zh-Hans";
+  }
+  function resolveYueDefTargetLang({
+    contrastTargetLang = "auto",
+    uiLang = DEFAULT_UI_LANG,
+    zhScript = "auto"
+  } = {}) {
+    const explicit = normalizeContrastTargetLang(contrastTargetLang);
+    if (explicit !== "auto") return explicit;
+    const ui = normalizeUiLang(uiLang);
+    if (ui === "en" || ui === "ja" || ui === "ko") return ui;
+    if (ui === "zh-CN") return zhScript === "hant" ? "zh-Hant" : "zh-Hans";
+    return zhScript === "hans" ? "zh-Hans" : "zh-Hant";
+  }
+  function normalizeAiExplainLang(stored) {
+    return SUPPORTED_UI_LANGS.includes(stored) ? stored : "auto";
+  }
+  function resolveAiExplainLang({
+    aiExplainLang = "auto",
+    uiLang = DEFAULT_UI_LANG
+  } = {}) {
+    const explicit = normalizeAiExplainLang(aiExplainLang);
+    if (explicit !== "auto") return explicit;
+    return normalizeUiLang(uiLang);
+  }
+
   // src/content/zh-translations.js
   var ZH_DATA_FILE = "dictionary-zh.json";
   var ZH_CHARMAP_FILE = "zh-hant-to-hans.json";
   function isChineseUiLang(uiLang) {
-    return typeof uiLang === "string" && /^zh/i.test(uiLang);
+    return typeof uiLang === "string" && /^(zh|yue)/i.test(uiLang.trim());
   }
   function resolveDefTranslationLang(stored, uiLang) {
     if (stored === "zh" || stored === "en") return stored;

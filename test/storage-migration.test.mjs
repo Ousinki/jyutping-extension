@@ -2,7 +2,7 @@
 // 1.5.7（商店上一個公開版本）→ 1.6.0 的升級：遷移儲存，然後登入並第一次同步。
 import assert from 'node:assert/strict';
 import { test, describe } from 'node:test';
-import { migrateStorage, MIGRATED_KEY, LEGACY_EDGE_TTS_URLS } from '../storage-migration.js';
+import { migrateStorage, migrateAzureTtsKey, MIGRATED_KEY, LEGACY_EDGE_TTS_URLS } from '../storage-migration.js';
 import { createWordbookSync, isUuid, WORDBOOK_KEY, FOLDERS_KEY, DEFAULT_FOLDER_KEY, META_KEY } from '../wordbook-sync.js';
 import { createServer, memoryStorage, newUuid, word, words, SUPA } from './helpers/fake-supabase.mjs';
 
@@ -174,5 +174,48 @@ describe('升級後第一次登入同步', () => {
     assert.equal(word(local, '食飯').notes, 'App 裡的筆記');
     assert.ok(word(local, '飲茶'));
     assert.equal(word(local, '落雨').notes, '常用');
+  });
+});
+
+describe('Azure 語音金鑰：sync → local', () => {
+  test('升級時把金鑰搬到本機並從 sync 刪除，其他設定不動', async () => {
+    const local = memoryStorage(v157Local());
+    const sync = syncArea({ ttsEngine: 'azureTts', azureTtsKey: ' azure-user-key ', azureTtsRegion: 'eastasia', azureTtsVoice: 'zh-HK-WanLungNeural' });
+    const report = await run(local, sync);
+    assert.equal(report.azureKeyMoved, true);
+    assert.equal(local.data.azureTtsKey, 'azure-user-key');
+    assert.equal('azureTtsKey' in sync.data, false, '金鑰不再留在 sync');
+    assert.equal(sync.data.azureTtsRegion, 'eastasia');
+    assert.equal(sync.data.azureTtsVoice, 'zh-HK-WanLungNeural');
+    assert.equal(sync.data.ttsEngine, 'azureTts');
+  });
+
+  test('可重複執行；沒有金鑰的使用者不受影響', async () => {
+    const local = memoryStorage({});
+    const sync = syncArea({ azureTtsKey: 'k1', ttsRate: 1 });
+    assert.equal(await migrateAzureTtsKey({ local, sync }), true);
+    assert.equal(await migrateAzureTtsKey({ local, sync }), false);
+    assert.equal(local.data.azureTtsKey, 'k1');
+    assert.deepEqual(sync.data, { ttsRate: 1 });
+
+    const local2 = memoryStorage({ uiLang: 'en' });
+    const sync2 = syncArea({ ttsRate: 1 });
+    assert.equal(await migrateAzureTtsKey({ local: local2, sync: sync2 }), false);
+    assert.deepEqual(local2.data, { uiLang: 'en' });
+    assert.deepEqual(sync2.data, { ttsRate: 1 });
+  });
+
+  test('本機已有金鑰時以本機為準；sync 裡的空值也會清掉', async () => {
+    const local = memoryStorage({ azureTtsKey: 'local-key' });
+    const sync = syncArea({ azureTtsKey: 'older-synced-key' });
+    assert.equal(await migrateAzureTtsKey({ local, sync }), true);
+    assert.equal(local.data.azureTtsKey, 'local-key');
+    assert.equal('azureTtsKey' in sync.data, false);
+
+    const local2 = memoryStorage({});
+    const sync2 = syncArea({ azureTtsKey: '' });
+    assert.equal(await migrateAzureTtsKey({ local: local2, sync: sync2 }), true);
+    assert.equal('azureTtsKey' in local2.data, false, '空字串不寫入本機');
+    assert.equal('azureTtsKey' in sync2.data, false);
   });
 });

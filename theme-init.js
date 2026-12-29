@@ -1,5 +1,5 @@
 // Loaded synchronously in <head> by every themed extension page
-// (options, wordbook, roadmap, spelling, whats-new).
+// (options, wordbook, spelling, whats-new, data-licence, privacy-policy).
 (function () {
   var root = document.documentElement;
   var SWITCHING_STYLE_ID = 'jyut-theme-switching';

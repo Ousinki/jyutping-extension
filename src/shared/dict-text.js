@@ -120,11 +120,30 @@ export function exportGloss(english) {
 const NO_DEFINITION = {
   'zh-HK': '暫無釋義，可查讀音',
   'zh-TW': '暫無釋義，可查讀音',
+  yue: '暫時未有解釋，可以查讀音',
   'zh-CN': '暂无释义，可查读音',
   en: 'No definition yet. Pronunciation only.',
   ja: '語釈はまだありません。発音のみ。',
   ko: '아직 뜻풀이가 없습니다. 발음만 제공됩니다.',
 };
+
+const MACHINE_TRANSLATE = {
+  'zh-HK': { prompt: '詞典未收錄此詞。', action: '機器翻譯', busy: '翻譯中…', failed: '翻譯失敗，請再試' },
+  'zh-TW': { prompt: '詞典未收錄此詞。', action: '機器翻譯', busy: '翻譯中…', failed: '翻譯失敗，請再試' },
+  yue: { prompt: '詞典未收呢個詞。', action: '機器翻譯', busy: '翻譯緊…', failed: '翻譯唔到，再試下' },
+  'zh-CN': { prompt: '词典未收录此词。', action: '机器翻译', busy: '翻译中…', failed: '翻译失败，请再试' },
+  en: { prompt: 'Not in the dictionary.', action: 'Translate', busy: 'Translating…', failed: 'Translation failed. Try again.' },
+  ja: { prompt: '辞書に未収録の語です。', action: '機械翻訳', busy: '翻訳中…', failed: '翻訳に失敗しました。もう一度お試しください' },
+  ko: { prompt: '사전에 없는 단어입니다.', action: '기계 번역', busy: '번역 중…', failed: '번역에 실패했습니다. 다시 시도하세요' },
+};
+
+/**
+ * 詞典未收錄的詞（翡翠歌詞的自然詞組）：提示文字與「機器翻譯」按鈕的字。
+ * 翻譯要把詞語送到外部服務，所以只在使用者點擊按鈕時才請求，懸停不會送出任何資料。
+ */
+export function machineTranslateText(uiLang) {
+  return MACHINE_TRANSLATE[uiLang] || MACHINE_TRANSLATE['zh-HK'];
+}
 
 /** 沒有釋義的詞條顯示的一行字（與 app 的 EntryNoDefinition 相同） */
 export function noDefinitionText(uiLang) {

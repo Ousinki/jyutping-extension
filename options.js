@@ -6,6 +6,8 @@
 import GoogleAnalytics from './scripts/google-analytics.js';
 import './edge-tts-client.js';
 import { EDITIONS, DAILY, DAILY_EDITION_IDS, editionById, THEME_VERSION, resolveEdition, resolveSurface, buildThemeVars, normalizeThemeSettings, clothAssetPath, paperAssetPath, paperPalette, onClothColor, mix, IVORY } from './bookcloth-editions.js';
+import { resolveUiLang, loadMergedLocaleMessages, normalizeContrastTargetLang, resolveYueDefTargetLang, normalizeAiExplainLang, resolveAiExplainLang } from './lang-preferences.js';
+import { DEFAULT_ZH_FONT_STACK, DEFAULT_EN_FONT_STACK, buildInstalledFontCatalog, probeInstalledFontsViaCanvas, resolveSavedFontSelection, normalizeCustomFontInput, formatCustomFontForInput, getCustomFontPlaceholder, formatCustomFontStatus } from './font-catalog.js';
 
 
 // 立即應用主題，防止閃爍
@@ -30,31 +32,24 @@ window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () 
 document.addEventListener('DOMContentLoaded', () => {
   GoogleAnalytics.trackPageView('Options Page', '/options.html');
 
-const localeFolders = {
-  'zh-HK': 'zh_TW',
-  'zh-CN': 'zh_CN',
-  'en': 'en',
-  'ja': 'ja',
-  'ko': 'ko'
-};
-
 let activeDict = {};
 
 // 與 src/content/zh-translations.js 的 resolveDefTranslationLang 一致：
-// 用戶設定過就用設定值，否則中文介面預設普通話（'zh'），其他介面預設英文（'en'）。
+// 用戶設定過就用設定值，否則中文及粵文介面預設普通話（'zh'），其他介面預設英文（'en'）。
 function resolveDefTranslationLangSetting(stored, uiLang) {
   if (stored === 'zh' || stored === 'en') return stored;
-  return /^zh/i.test(uiLang || 'zh-HK') ? 'zh' : 'en';
+  return /^(zh|yue)/i.test(uiLang || 'zh-HK') ? 'zh' : 'en';
 }
 
 async function loadLanguage(lang) {
-  const folder = localeFolders[lang] || 'zh_TW';
   try {
-    const res = await fetch(chrome.runtime.getURL(`_locales/${folder}/messages.json`));
-    const data = await res.json();
+    const data = await loadMergedLocaleMessages(lang, {
+      fetchFn: (...args) => fetch(...args),
+      getURL: (p) => chrome.runtime.getURL(p),
+    });
     activeDict = {};
     for (const [key, val] of Object.entries(data)) {
-      activeDict[key] = val.message;
+      if (val && typeof val.message === 'string') activeDict[key] = val.message;
     }
   } catch (err) {
     console.error(`Failed to load ${lang} translations dynamically:`, err);
@@ -66,6 +61,7 @@ function t(key) {
 }
 
 async function applyI18n(lang) {
+  document.documentElement.lang = lang === 'yue' ? 'yue-Hant-HK' : (lang || 'zh-HK');
   await loadLanguage(lang);
   document.querySelectorAll('[data-i18n]').forEach(el => {
     const key = el.getAttribute('data-i18n');
@@ -90,9 +86,10 @@ async function applyI18n(lang) {
   document.querySelectorAll('[data-i18n-title]').forEach(el => {
     const key = el.getAttribute('data-i18n-title');
     if (activeDict[key]) {
-      el.setAttribute('title', activeDict[key]);
+      const val = key === 'clTitle' ? activeDict[key].replace(/^🚀\s*/, '') : activeDict[key];
+      el.setAttribute('title', val);
       if (el.hasAttribute('aria-label')) {
-        el.setAttribute('aria-label', activeDict[key]);
+        el.setAttribute('aria-label', val);
       }
     }
   });
@@ -102,11 +99,39 @@ async function applyI18n(lang) {
   if (typeof window.__updateFbUI === 'function') {
     window.__updateFbUI();
   }
+  if (typeof window.__refreshOptionsAccountLang === 'function') {
+    window.__refreshOptionsAccountLang(lang);
+  }
+  const aiDemoHeaderLabel = document.getElementById('optAiDemoHeaderLabel');
+  if (aiDemoHeaderLabel) {
+    const aiDemoLabels = {
+      'zh-HK': 'AI 語境解釋',
+      yue: 'AI 上文下理解詞',
+      'zh-CN': 'AI 语境解释',
+      en: 'AI Context Explanation',
+      ja: 'AI 文脈解説',
+      ko: 'AI 문맥 해설',
+    };
+    aiDemoHeaderLabel.textContent = aiDemoLabels[lang] || aiDemoLabels['zh-HK'];
+  }
+  if (typeof applyPreviewHighlight === 'function') {
+    applyPreviewHighlight();
+  }
+  if (typeof alignPreviewArrow === 'function') {
+    alignPreviewArrow();
+  }
+  if (typeof rebuildFontSelects === 'function') {
+    rebuildFontSelects(lang);
+  }
+  if (typeof updateFullPageRubyEngineUI === 'function') {
+    const engineSel = document.getElementById('fullPageRubyEngine');
+    updateFullPageRubyEngineUI(engineSel ? engineSel.value : 'ruby');
+  }
   updateShortcutDesc(lang);
   updateTargetLangHints(lang);
-  chrome.storage.sync.get(['paragraphTransDirection', 'yueDefDisplayMode'], (res) => {
-    if (typeof updateParaTransDirectionUI === 'function') {
-      updateParaTransDirectionUI(res.paragraphTransDirection || 'yue_to_target', lang);
+  chrome.storage.sync.get(['yueDefDisplayMode'], (res) => {
+    if (typeof updateDemoParaDirection === 'function') {
+      updateDemoParaDirection();
     }
     if (typeof updateYueDefDemo === 'function') {
       updateYueDefDemo(lang, res.yueDefDisplayMode || 'expand');
@@ -116,8 +141,8 @@ async function applyI18n(lang) {
 
   // Get saved language or default & purge legacy aiLanguage
   chrome.storage.local.remove(['aiLanguage']);
-  chrome.storage.local.get(['uiLang'], async (res) => {
-    const lang = res.uiLang || 'zh-HK';
+  chrome.storage.local.get(['uiLang', 'extensionLang'], async (res) => {
+    const lang = resolveUiLang(res.uiLang, res.extensionLang);
     document.getElementById('langToggle').value = lang;
     await applyI18n(lang);
     updateTargetLangHints(lang);
@@ -134,11 +159,12 @@ async function applyI18n(lang) {
   document.getElementById('langToggle').addEventListener('change', async (e) => {
     const lang = e.target.value;
     chrome.storage.local.set({ uiLang: lang, extensionLang: lang });
+    GoogleAnalytics.fireEvent('change_setting', { setting: 'uiLang', value: lang });
     await applyI18n(lang);
     updateTargetLangHints(lang);
     renderEditionPicker(lang); // 書布版本名稱跟隨介面語言
-    chrome.storage.sync.get(['paragraphTransDirection', 'yueDefDisplayMode', 'defTranslationLang'], (res) => {
-      updateParaTransDirectionUI(res.paragraphTransDirection || 'yue_to_target', lang);
+    chrome.storage.sync.get(['yueDefDisplayMode', 'defTranslationLang'], (res) => {
+      updateDemoParaDirection();
       updateYueDefDemo(lang, res.yueDefDisplayMode || 'expand');
       // 未手動設定時，釋義翻譯語言跟隨介面語言（中文介面 → 普通話）
       const defLangSel = document.getElementById('defTranslationLang');
@@ -156,6 +182,8 @@ async function applyI18n(lang) {
 
   const displayModeSelect = document.getElementById('displayMode');
   const hoverModifierSelect = document.getElementById('hoverModifier');
+  const popupAlignSelect = document.getElementById('popupAlign');
+  const compactExpandKeySelect = document.getElementById('compactExpandKey');
   const popupDisplayStyleSelect = document.getElementById('popupDisplayStyle');
   // 懸浮窗主題：書布版本（色樣選擇）× 紙面明暗（下拉：淺 / 深 / 跟隨系統 / 跟隨網頁）
   const popupThemeModeSelect = document.getElementById('popupThemeMode');
@@ -164,9 +192,15 @@ async function applyI18n(lang) {
   
   // 字體設定
   const zhFontSelect = document.getElementById('zhFontSelect');
+  const customZhFontDrawer = document.getElementById('customZhFontDrawer');
   const customZhFontInput = document.getElementById('customZhFont');
+  const customZhFontClear = document.getElementById('customZhFontClear');
+  const customZhFontStatus = document.getElementById('customZhFontStatus');
   const enFontSelect = document.getElementById('enFontSelect');
+  const customEnFontDrawer = document.getElementById('customEnFontDrawer');
   const customEnFontInput = document.getElementById('customEnFont');
+  const customEnFontClear = document.getElementById('customEnFontClear');
+  const customEnFontStatus = document.getElementById('customEnFontStatus');
 
   const ttsEnabledToggle = document.getElementById('ttsEnabledToggle');
   const ttsEngineSelect = document.getElementById('ttsEngine');
@@ -406,6 +440,7 @@ async function applyI18n(lang) {
     root.setProperty('--emblem-speck-light', pageDark ? '#1D1A1B' : '#FBF7F1');
     root.setProperty('--emblem-speck-dark', pageDark ? '#131112' : '#2A2224');
     root.setProperty('--jy-masthead-bg', tone.mid);
+    root.setProperty('--jy-masthead-deep', tone.deep);
     root.setProperty('--jy-masthead-img', `url("${chrome.runtime.getURL(clothAssetPath(edition.id, pageSurface))}")`);
     root.setProperty('--jy-masthead-fg', clothFg);
     root.setProperty('--jy-masthead-fg-soft', isLightCloth ? 'rgba(33, 26, 23, 0.72)' : 'rgba(255, 247, 243, 0.8)');
@@ -415,18 +450,25 @@ async function applyI18n(lang) {
     root.setProperty('--jy-masthead-line', edition.line || tone.deep);
   }
 
-  // 更新主題預覽：與 content 腳本相同的書布變量與材質
+  // 更新主題預覽：與 content 腳本相同的書布變量與材質（同時驅動完整詞典預覽與精簡音標小籤預覽）
   function updateThemePreview() {
     const dict = document.getElementById('cantonese-popup-dict');
+    const compactDemoEl = document.getElementById('compactDemo');
     const edition = resolveEdition(themeState.popupTheme);
     const systemDark = !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
     // 跟隨網頁明暗：設定頁本身沒有「網頁」，以設定頁的深淺外觀示意
     const pageDark = document.documentElement.getAttribute('data-theme') === 'dark';
     applyPageBookclothChrome(edition, pageDark);
-    if (!dict) return;
     const surface = resolveSurface({ mode: themeState.popupThemeMode, surface: themeState.popupSurface, systemDark, pageDark, dayStart: themeState.popupThemeDayStart, nightStart: themeState.popupThemeNightStart });
-    for (const [key, value] of Object.entries(buildThemeVars(edition, surface))) dict.style.setProperty(key, value);
-    dict.style.setProperty('--jy-bookcloth-img', `url("${chrome.runtime.getURL(clothAssetPath(edition.id, surface))}")`);
+    const themeVars = buildThemeVars(edition, surface);
+    const clothUrl = `url("${chrome.runtime.getURL(clothAssetPath(edition.id, surface))}")`;
+    if (compactDemoEl) {
+      for (const [key, value] of Object.entries(themeVars)) compactDemoEl.style.setProperty(key, value);
+      compactDemoEl.style.setProperty('--jy-bookcloth-img', clothUrl);
+    }
+    if (!dict) return;
+    for (const [key, value] of Object.entries(themeVars)) dict.style.setProperty(key, value);
+    dict.style.setProperty('--jy-bookcloth-img', clothUrl);
     dict.style.setProperty('--jy-paper-img', `url("${chrome.runtime.getURL(paperAssetPath(surface))}")`);
     dict.classList.add('popup-theme-bookcloth');
     dict.classList.toggle('jy-surface-dark', surface === 'dark');
@@ -460,11 +502,61 @@ async function applyI18n(lang) {
     const word = document.querySelector('.preview-hl-word');
     const arrow = box && box.querySelector(':scope > .popup-arrow');
     if (!box || !word || !arrow) return;
+    const previewGroup = document.getElementById('fullPopupPreviewGroup');
+    const sentenceRow = document.getElementById('previewSentenceRow');
+    const demoEl = sentenceRow && sentenceRow.querySelector('.preview-target-demo');
+    const isCenter = previewGroup && previewGroup.getAttribute('data-align') === 'center';
+    if (demoEl && sentenceRow) {
+      if (!isCenter) {
+        demoEl.style.marginLeft = '0px';
+      } else {
+        const groupRect = previewGroup && previewGroup.getBoundingClientRect();
+        const rowRect = sentenceRow.getBoundingClientRect();
+        const demoRect = demoEl.getBoundingClientRect();
+        const wordRect = word.getBoundingClientRect();
+        const flyoutToggle = document.getElementById('enableSubwordsFlyoutToggle');
+        const offset = (!flyoutToggle || flyoutToggle.checked) ? 68 : 0;
+        const stageWidth = (groupRect && groupRect.width > 0)
+          ? Math.max(0, Math.min(640 - offset, groupRect.width - offset))
+          : rowRect.width;
+        const stageLeft = (groupRect && groupRect.width > 0)
+          ? groupRect.left + offset
+          : rowRect.left;
+        if (stageWidth > 0 && wordRect.width > 0) {
+          const wordCenterInDemo = (wordRect.left - demoRect.left) + wordRect.width / 2;
+          const desiredLeft = (stageLeft + stageWidth / 2) - rowRect.left - wordCenterInDemo;
+          const maxLeft = Math.max(0, stageWidth - demoRect.width);
+          demoEl.style.marginLeft = `${Math.round(Math.max(0, Math.min(desiredLeft, maxLeft)))}px`;
+        }
+      }
+    }
     const b = box.getBoundingClientRect();
     const w = word.getBoundingClientRect();
     if (!b.width || !w.width) return;
     const center = w.left + w.width / 2 - b.left;
-    arrow.style.left = `${Math.max(16, Math.min(center, b.width - 16))}px`;
+    const clamped = Math.max(16, Math.min(center, b.width - 16));
+    arrow.style.left = `${clamped}px`;
+    const mainCol = box.querySelector('.popup-main');
+    const mainWidth = (mainCol && mainCol.offsetWidth) || 320;
+    // .popup-inner 左邊框 1px，分隔線位於 1 + mainWidth；容許 1.5px 亞像素誤差，居中貼齊兩欄之間時維持書布色箭頭不跳色
+    arrow.classList.toggle('arrow-over-paper', box.classList.contains('expanded-mode') && clamped > mainWidth + 2.5);
+  }
+
+  function updatePreviewAlignment(align) {
+    const normalizedAlign = align === 'center' ? 'center' : 'left';
+    const previewGroup = document.getElementById('fullPopupPreviewGroup');
+    if (previewGroup) {
+      previewGroup.setAttribute('data-align', normalizedAlign);
+    }
+    const sentenceRow = document.getElementById('previewSentenceRow');
+    if (sentenceRow) {
+      sentenceRow.style.justifyContent = 'flex-start';
+    }
+    if (typeof updatePreviewSubwordsHint === 'function') {
+      updatePreviewSubwordsHint();
+    } else {
+      alignPreviewArrow();
+    }
   }
   window.addEventListener('resize', () => alignPreviewArrow());
   // 設定頁自身切換深淺外觀時，示範高亮（深 / 淺網頁兩套）與「跟隨網頁明暗」的預覽一併更新
@@ -541,14 +633,30 @@ async function applyI18n(lang) {
     });
   }
 
-  // 更新預覽字體
+  // 更新預覽字體（同步聯動完整彈窗預覽、示範句、精簡音標演示框、內嵌注音演示框與全文注音演示框）
   function updatePreviewFont(type, font) {
     const dict = document.getElementById('cantonese-popup-dict');
-    if (dict) {
-      if (type === 'zh') {
-        dict.style.setProperty('--popup-font-zh', font || 'system-ui, -apple-system, sans-serif');
-      } else if (type === 'en') {
-        dict.style.setProperty('--popup-font-en', font || 'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, monospace');
+    const previewGroup = document.getElementById('fullPopupPreviewGroup');
+    const compactDemoEl = document.getElementById('compactDemo');
+    const rubyDemoEl = document.getElementById('rubyDemo');
+    const trimmed = String(font || '').trim();
+
+    if (type === 'zh') {
+      const zhStack = trimmed || DEFAULT_ZH_FONT_STACK;
+      for (const el of [dict, previewGroup, compactDemoEl, rubyDemoEl]) {
+        if (el) el.style.setProperty('--popup-font-zh', zhStack);
+      }
+      if (dict) {
+        if (trimmed) dict.style.setProperty('--popup-headword-font', trimmed);
+        else dict.style.removeProperty('--popup-headword-font');
+      }
+      if (typeof alignPreviewArrow === 'function') {
+        alignPreviewArrow();
+      }
+    } else if (type === 'en') {
+      const enStack = trimmed || DEFAULT_EN_FONT_STACK;
+      for (const el of [dict, compactDemoEl, rubyDemoEl]) {
+        if (el) el.style.setProperty('--popup-font-en', enStack);
       }
     }
     if (typeof updateInspectDemoTones === 'function') {
@@ -582,7 +690,34 @@ async function applyI18n(lang) {
       });
     }
 
-    // 3. 點擊粵語釋義：展開/收起右側具體例句 (320px <-> 640px)
+    // 3. 點擊粵語釋義：展開/收起右側具體例句（1:1 雙欄 <-> 左半單欄，向右流暢滑開、收起結束後再卸載例句欄）
+    let arrowTrackRaf = 0;
+    const trackPreviewArrowTransition = () => {
+      if (arrowTrackRaf) cancelAnimationFrame(arrowTrackRaf);
+      const start = (window.performance && window.performance.now()) || Date.now();
+      const step = () => {
+        alignPreviewArrow();
+        const now = (window.performance && window.performance.now()) || Date.now();
+        if (now - start < 260) {
+          arrowTrackRaf = requestAnimationFrame(step);
+        } else {
+          arrowTrackRaf = 0;
+        }
+      };
+      arrowTrackRaf = requestAnimationFrame(step);
+    };
+    if (previewPopup) {
+      previewPopup.addEventListener('transitionend', (e) => {
+        if ((!e.propertyName || e.propertyName === 'width') && !previewPopup.classList.contains('expanded-mode') && previewExamples) {
+          previewExamples.style.display = 'none';
+        }
+        if (arrowTrackRaf) {
+          cancelAnimationFrame(arrowTrackRaf);
+          arrowTrackRaf = 0;
+        }
+        alignPreviewArrow();
+      });
+    }
     if (defItem) {
       defItem.addEventListener('click', (e) => {
         // 如果點擊的是 [粵 🌐] 徽章，不觸發例句折疊
@@ -590,15 +725,16 @@ async function applyI18n(lang) {
         const isExpanded = previewPopup && previewPopup.classList.contains('expanded-mode');
         if (isExpanded) {
           previewPopup.classList.remove('expanded-mode');
-          previewPopup.style.width = '320px';
           defItem.classList.remove('active');
-          if (previewExamples) previewExamples.style.display = 'none';
-        } else {
-          previewPopup.classList.add('expanded-mode');
-          previewPopup.style.width = '640px';
-          defItem.classList.add('active');
+        } else if (previewPopup) {
           if (previewExamples) previewExamples.style.display = 'block';
+          previewPopup.classList.add('expanded-mode');
+          defItem.classList.add('active');
         }
+        if (typeof updatePreviewSubwordsHint === 'function') {
+          updatePreviewSubwordsHint();
+        }
+        trackPreviewArrowTransition();
       });
     }
 
@@ -718,10 +854,103 @@ async function applyI18n(lang) {
   // 初始化預覽交互事件
   initThemePreviewInteractions();
 
+  let cachedInstalledFonts = null;
+  let currentSavedFonts = { zh: '', en: '' };
+
+  function syncCustomFontDrawer(kind, uiLang) {
+    const isEn = kind === 'en';
+    const lang = uiLang || document.getElementById('langToggle')?.value || 'zh-HK';
+    const inputElem = isEn ? customEnFontInput : customZhFontInput;
+    const clearBtn = isEn ? customEnFontClear : customZhFontClear;
+    const statusElem = isEn ? customEnFontStatus : customZhFontStatus;
+    if (!inputElem) return '';
+
+    inputElem.placeholder = getCustomFontPlaceholder(kind, lang);
+    const parsed = normalizeCustomFontInput(inputElem.value, kind, cachedInstalledFonts || []);
+    if (clearBtn) {
+      clearBtn.style.display = parsed.isEmpty ? 'none' : 'inline-flex';
+    }
+    if (statusElem) {
+      const st = formatCustomFontStatus(parsed, lang);
+      statusElem.dataset.state = st.state;
+      statusElem.textContent = st.text;
+    }
+    return parsed.cssValue;
+  }
+
+  function rebuildFontSelects(uiLang) {
+    if (cachedInstalledFonts === null || !zhFontSelect || !enFontSelect) return;
+    const lang = uiLang || document.getElementById('langToggle')?.value || 'zh-HK';
+    const catalog = buildInstalledFontCatalog(cachedInstalledFonts, lang);
+    const customLabel = (activeDict && activeDict.optCustomInput) || '自定義輸入...';
+
+    const populateOne = (selectElem, drawerElem, inputElem, presets, isEn, savedValue) => {
+      const kind = isEn ? 'en' : 'zh';
+      selectElem.innerHTML = '';
+      const availableValues = [];
+
+      for (const preset of presets) {
+        const opt = document.createElement('option');
+        opt.value = preset.value;
+        opt.textContent = preset.label;
+        selectElem.appendChild(opt);
+        availableValues.push(preset.value);
+      }
+
+      if (catalog.localFonts.length > 0) {
+        const group = document.createElement('optgroup');
+        group.label = catalog.localGroupLabel;
+        for (const f of catalog.localFonts) {
+          const val = isEn ? f.enValue : f.zhValue;
+          const opt = document.createElement('option');
+          opt.value = val;
+          opt.textContent = f.displayName;
+          group.appendChild(opt);
+          availableValues.push(val);
+        }
+        selectElem.appendChild(group);
+      }
+
+      const customOpt = document.createElement('option');
+      customOpt.value = 'custom';
+      customOpt.setAttribute('data-i18n', 'optCustomInput');
+      customOpt.textContent = customLabel;
+      selectElem.appendChild(customOpt);
+
+      if (typeof buildSingleCustomSelect === 'function') {
+        buildSingleCustomSelect(selectElem);
+      }
+
+      const resolved = resolveSavedFontSelection(savedValue, presets, availableValues, kind);
+      if (resolved.mode === 'custom') {
+        selectElem.value = 'custom';
+        if (drawerElem) drawerElem.style.display = 'flex';
+        if (document.activeElement !== inputElem) {
+          inputElem.value = formatCustomFontForInput(resolved.value, kind);
+        }
+        const cssVal = syncCustomFontDrawer(kind, lang);
+        selectElem.dispatchEvent(new Event('updateUI'));
+        return cssVal;
+      }
+
+      selectElem.value = resolved.value;
+      if (drawerElem) drawerElem.style.display = 'none';
+      inputElem.value = '';
+      syncCustomFontDrawer(kind, lang);
+      selectElem.dispatchEvent(new Event('updateUI'));
+      return resolved.value;
+    };
+
+    const effectiveZh = populateOne(zhFontSelect, customZhFontDrawer, customZhFontInput, catalog.zhPresets, false, currentSavedFonts.zh);
+    const effectiveEn = populateOne(enFontSelect, customEnFontDrawer, customEnFontInput, catalog.enPresets, true, currentSavedFonts.en);
+    updatePreviewFont('zh', effectiveZh);
+    updatePreviewFont('en', effectiveEn);
+  }
+
   chrome.storage.sync.get([
-    'enabled', 'displayMode', 'toneStyle', 'rubyRtBackground', 'hoverModifier', 'popupDisplayStyle', 'popupTheme', 'popupThemeMode', 'popupThemeDay', 'popupThemeNight', 'popupSurface', 'popupThemeVersion', 'popupThemeDayStart', 'popupThemeNightStart', 'customZhFont', 'customEnFont', 'highlightStyle', 'compactExpandBtn', 'ttsEnabled', 
-    'ttsEngine', 'edgeTtsMode', 'edgeTtsUrl', 'azureTtsMode', 'azureTtsKey', 'azureTtsRegion', 'azureTtsVoice', 'ttsRate'
-  , 'toneDisplayStyle', 'rubyTextFont', 'rubyTextStyle', 'rubyTextOpacity', 'rubyDictionaryColor', 'transLangs', 'transTrigger', 'transHoverEngine', 'uiTheme', 'paragraphTransKey', 'paragraphTransMode', 'paragraphTransEngine', 'paragraphTransDirection', 'enableAutoTranslateYueDefs', 'autoTranslateYueDefsTargetLang', 'autoTranslateYueDefsEngine', 'yueDefDisplayMode', 'defTranslationLang' ], (result) => {
+    'enabled', 'displayMode', 'toneStyle', 'rubyRtBackground', 'hoverModifier', 'popupAlign', 'compactExpandKey', 'popupDisplayStyle', 'popupTheme', 'popupThemeMode', 'popupThemeDay', 'popupThemeNight', 'popupSurface', 'popupThemeVersion', 'popupThemeDayStart', 'popupThemeNightStart', 'customZhFont', 'customEnFont', 'highlightStyle', 'compactExpandBtn', 'ttsEnabled', 
+    'ttsEngine', 'edgeTtsMode', 'edgeTtsUrl', 'azureTtsMode', 'azureTtsRegion', 'azureTtsVoice', 'ttsRate'
+  , 'fullPageRubyEngine', 'toneDisplayStyle', 'rubyTextFont', 'rubyTextStyle', 'rubyTextOpacity', 'rubyDictionaryColor', 'transLangs', 'transTrigger', 'transHoverEngine', 'uiTheme', 'paragraphTransKey', 'paragraphTransMode', 'paragraphTransEngine', 'contrastTargetLang', 'aiExplainLang', 'zhScript', 'enableAutoTranslateYueDefs', 'autoTranslateYueDefsTargetLang', 'autoTranslateYueDefsEngine', 'yueDefDisplayMode', 'defTranslationLang' ], (result) => {
 
     // 總開關
     const isEnabled = result.enabled !== false;
@@ -742,6 +971,21 @@ async function applyI18n(lang) {
       paraModeEl.value = result.paragraphTransMode || 'below';
       updateDemoParaMode(result.paragraphTransMode || 'below');
     }
+
+    const contrastTargetLangEl = document.getElementById('contrastTargetLang');
+    if (contrastTargetLangEl) {
+      contrastTargetLangEl.value = normalizeContrastTargetLang(result.contrastTargetLang);
+      contrastTargetLangEl.dispatchEvent(new Event('updateUI'));
+    }
+
+    const aiExplainLangEl = document.getElementById('aiExplainLang');
+    if (aiExplainLangEl) {
+      aiExplainLangEl.value = normalizeAiExplainLang(result.aiExplainLang);
+      aiExplainLangEl.dispatchEvent(new Event('updateUI'));
+    }
+
+    updateTargetLangHints();
+    updateYueDefDemo(undefined, result.yueDefDisplayMode || 'expand');
     
     const paraEngineRadios = document.querySelectorAll('input[name="paragraphTransEngineRadio"]');
     if (paraEngineRadios.length > 0) {
@@ -751,18 +995,21 @@ async function applyI18n(lang) {
       });
     }
 
-    const curLang = document.getElementById('langToggle') ? document.getElementById('langToggle').value : 'zh-HK';
-    updateParaTransDirectionUI(result.paragraphTransDirection || 'yue_to_target', curLang);
+    updateDemoParaDirection();
     
     document.getElementById('popupDisplayStyle').value = result.popupDisplayStyle || 'full';
     
     const rubyRtBackgroundSelect = document.getElementById('rubyRtBackgroundSelect');
     if (rubyRtBackgroundSelect) {
-      // 兼容舊版布爾值
-      let bgVal = result.rubyRtBackground;
-      if (bgVal === true) bgVal = 'solid';
-      else if (bgVal === false || !bgVal) bgVal = 'none';
+      // 兼容舊版布爾值；未設定時預設為排第 1 位的「書籤色籤（tab）」
+      const rawBg = result.rubyRtBackground;
+      let bgVal = 'tab';
+      if (rawBg === true || rawBg === 'solid') bgVal = 'solid';
+      else if (rawBg === false || rawBg === 'none') bgVal = 'none';
+      else if (rawBg === 'fade') bgVal = 'fade';
+      else if (rawBg === 'tab') bgVal = 'tab';
       rubyRtBackgroundSelect.value = bgVal;
+      updateDemoText();
     }
 
 
@@ -781,6 +1028,7 @@ async function applyI18n(lang) {
         btn.addEventListener('click', () => {
           updateThemeToggleUI(theme);
           chrome.storage.sync.set({ uiTheme: theme });
+          GoogleAnalytics.fireEvent('change_setting', { setting: 'uiTheme', value: theme });
           localStorage.setItem('jyutping_ui_theme', theme);
           applyUITheme(theme);
           notifyContentScripts({ action: 'changeUITheme', theme });
@@ -788,7 +1036,7 @@ async function applyI18n(lang) {
       }
     });
 
-    // 跨頁面主題即時同步 (Roadmap / Wordbook <-> Options)
+    // 跨頁面主題即時同步 (Wordbook / Spelling / WhatsNew <-> Options)
     chrome.storage.onChanged.addListener((changes, namespace) => {
       if (namespace === 'sync' && changes.uiTheme) {
         const newTheme = changes.uiTheme.newValue || 'auto';
@@ -800,15 +1048,20 @@ async function applyI18n(lang) {
 
 
 
+    const fullPageRubyEngineSelect = document.getElementById('fullPageRubyEngine');
     const toneDisplayStyleSelect = document.getElementById('toneDisplayStyle');
     const rubyTextStyleSelect = document.getElementById('rubyTextStyle');
     const rubyTextOpacitySelect = document.getElementById('rubyTextOpacity');
     const rubyDictionaryColorSelect = document.getElementById('rubyDictionaryColor');
-    const rubyTextOpacityContainer = document.getElementById('rubyTextOpacityContainer');
-    const rubyDictionaryColorContainer = document.getElementById('rubyDictionaryColorContainer');
     const transLangsCheckboxes = document.querySelectorAll('input[name="transLangs"]');
     const transTriggerSelect = document.getElementById('transTriggerSelect');
     const transHoverEngineRadios = document.querySelectorAll('input[name="transHoverEngineRadio"]');
+
+    const savedRubyEngine = result.fullPageRubyEngine === 'jyutfont' ? 'jyutfont' : 'ruby';
+    if (fullPageRubyEngineSelect) {
+      fullPageRubyEngineSelect.value = savedRubyEngine;
+      fullPageRubyEngineSelect.dispatchEvent(new Event('updateUI'));
+    }
 
     if (toneDisplayStyleSelect) toneDisplayStyleSelect.value = result.toneDisplayStyle || 'normal';
 
@@ -820,6 +1073,7 @@ async function applyI18n(lang) {
 
     if (rubyTextOpacitySelect) rubyTextOpacitySelect.value = result.rubyTextOpacity || '0.85';
     if (rubyDictionaryColorSelect) rubyDictionaryColorSelect.value = result.rubyDictionaryColor || '#999999';
+    updateFullPageRubyEngineUI(savedRubyEngine);
     if (typeof updateInspectDemoTones === 'function') updateInspectDemoTones();
 
     const savedTransLangs = result.transLangs || ['zh-Hans', 'en'];
@@ -869,6 +1123,11 @@ async function applyI18n(lang) {
     displayModeSelect.value = result.displayMode || 'jyutping';
     if (toneStyleToggle) toneStyleToggle.checked = result.toneStyle !== 'inline'; // 預設為 'superscript'
     if (hoverModifierSelect) hoverModifierSelect.value = result.hoverModifier || 'none';
+    if (popupAlignSelect) {
+      popupAlignSelect.value = result.popupAlign || 'left';
+      updatePreviewAlignment(popupAlignSelect.value);
+    }
+    if (compactExpandKeySelect) compactExpandKeySelect.value = result.compactExpandKey || 'none';
     popupDisplayStyleSelect.value = result.popupDisplayStyle || 'full';
     updateCompactDemoVisibility();
     updateDemoText();
@@ -898,81 +1157,21 @@ async function applyI18n(lang) {
     // 載入書布版本與紙面明暗（舊主題設定即時換算；寫回由 background 遷移完成）
     themeState = normalizeThemeSettings(result);
     updateThemeSettingsUI();
+    updateDemoHighlightStyle(savedHL);
     
-    const setupFontUI = (selectElem, inputElem, savedValue) => {
-      let matchFound = false;
-      let valueToCheck = savedValue || '';
-
-      // Normalize default fallback font strings to empty string (which maps to preset default)
-      if (selectElem.id === 'enFontSelect') {
-        const defaultEnFonts = [
-          'ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, monospace',
-          'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace',
-          'Consolas, "SF Mono", ui-monospace, monospace'
-        ];
-        if (defaultEnFonts.includes(valueToCheck.trim())) {
-          valueToCheck = '';
-        }
-      } else if (selectElem.id === 'zhFontSelect') {
-        if (valueToCheck === 'system-ui' || valueToCheck === 'sans-serif' || valueToCheck === 'system-ui, -apple-system, sans-serif') {
-          valueToCheck = '';
-        }
-      }
-
-      for (let i = 0; i < selectElem.options.length; i++) {
-        if (selectElem.options[i].value === valueToCheck) {
-          matchFound = true;
-          break;
-        }
-      }
-
-      if (matchFound) {
-        selectElem.value = valueToCheck;
-        inputElem.style.display = 'none';
-        inputElem.value = valueToCheck;
-      } else {
-        selectElem.value = 'custom';
-        inputElem.style.display = 'block';
-        inputElem.value = valueToCheck;
-      }
-      selectElem.dispatchEvent(new Event('updateUI'));
-    };
-
-    const finishSetup = () => {
-      if (typeof buildSingleCustomSelect === 'function') {
-        buildSingleCustomSelect(zhFontSelect);
-        buildSingleCustomSelect(enFontSelect);
-      }
-      setupFontUI(zhFontSelect, customZhFontInput, result.customZhFont);
-      setupFontUI(enFontSelect, customEnFontInput, result.customEnFont);
-      updatePreviewFont('zh', result.customZhFont);
-      updatePreviewFont('en', result.customEnFont);
+    currentSavedFonts = {
+      zh: result.customZhFont || '',
+      en: result.customEnFont || '',
     };
 
     if (chrome.fontSettings && chrome.fontSettings.getFontList) {
       chrome.fontSettings.getFontList((fonts) => {
-        const createGroup = (isEn) => {
-          const group = document.createElement('optgroup');
-          group.label = "--- 本地已安裝字體 ---";
-          fonts.forEach(font => {
-            const option = document.createElement('option');
-            option.value = `'${font.fontId}', ${isEn ? 'monospace' : 'sans-serif'}`;
-            option.textContent = font.displayName || font.fontId;
-            group.appendChild(option);
-          });
-          return group;
-        };
-
-        const customZhOpt = Array.from(zhFontSelect.options).find(opt => opt.value === 'custom');
-        zhFontSelect.insertBefore(createGroup(false), customZhOpt);
-
-        const customEnOpt = Array.from(enFontSelect.options).find(opt => opt.value === 'custom');
-        enFontSelect.insertBefore(createGroup(true), customEnOpt);
-
-        finishSetup();
+        cachedInstalledFonts = Array.isArray(fonts) ? fonts : [];
+        rebuildFontSelects(document.getElementById('langToggle')?.value || 'zh-HK');
       });
     } else {
-      finishSetup();
+      cachedInstalledFonts = probeInstalledFontsViaCanvas(document);
+      rebuildFontSelects(document.getElementById('langToggle')?.value || 'zh-HK');
     }
 
     ttsEnabledToggle.checked = result.ttsEnabled !== false;
@@ -991,7 +1190,10 @@ async function applyI18n(lang) {
     updateEdgeModeUI(edgeMode);
     edgeTtsUrlInput.value = result.edgeTtsUrl || '';
     
-    azureTtsKeyInput.value = result.azureTtsKey || '';
+    // Azure 金鑰是使用者自己的第三方密鑰：只存在本機（chrome.storage.local），不經瀏覽器同步
+    chrome.storage.local.get(['azureTtsKey'], (localResult) => {
+      azureTtsKeyInput.value = (localResult && localResult.azureTtsKey) || '';
+    });
     azureTtsRegionInput.value = result.azureTtsRegion || '';
     azureTtsVoiceSelect.value = result.azureTtsVoice || 'zh-HK-HiuMaanNeural';
     
@@ -1043,12 +1245,16 @@ async function applyI18n(lang) {
   const transLangsCheckboxes = document.querySelectorAll('input[name="transLangs"]');
   const transTriggerSelect = document.getElementById('transTriggerSelect');
   const transHoverEngineRadios = document.querySelectorAll('input[name="transHoverEngineRadio"]');
+  const modifyToggleExtShortcutBtn = document.getElementById('modifyToggleExtShortcutBtn');
   const modifyShortcutBtn = document.getElementById('modifyShortcutBtn');
+  const modifyFullPageTransShortcutBtn = document.getElementById('modifyFullPageTransShortcutBtn');
   
-  if (modifyShortcutBtn) {
-    modifyShortcutBtn.addEventListener('click', () => {
-      chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
-    });
+  for (const btn of [modifyToggleExtShortcutBtn, modifyShortcutBtn, modifyFullPageTransShortcutBtn]) {
+    if (btn) {
+      btn.addEventListener('click', () => {
+        chrome.tabs.create({ url: 'chrome://extensions/shortcuts' });
+      });
+    }
   }
 
   function updateTransLangsDemo(langs) {
@@ -1143,6 +1349,7 @@ async function applyI18n(lang) {
       cb.addEventListener('change', () => {
         const selected = Array.from(transLangsCheckboxes).filter(c => c.checked).map(c => c.value);
         chrome.storage.sync.set({ transLangs: selected });
+        GoogleAnalytics.fireEvent('change_setting', { setting: 'transLangs', value: selected.join(',') });
         updateTransLangsDemo(selected);
         notifyContentScripts({ action: 'changeTransLangs', transLangs: selected });
       });
@@ -1153,6 +1360,7 @@ async function applyI18n(lang) {
     transTriggerSelect.addEventListener('change', () => {
       const val = transTriggerSelect.value;
       chrome.storage.sync.set({ transTrigger: val });
+      GoogleAnalytics.fireEvent('change_setting', { setting: 'transTrigger', value: val });
       updateDemoTransTrigger(val);
       notifyContentScripts({ action: 'changeTransTrigger', transTrigger: val });
     });
@@ -1175,10 +1383,24 @@ async function applyI18n(lang) {
   const enableAutoTranslateYueDefsEl = document.getElementById('enableAutoTranslateYueDefs');
   const autoTranslateYueDefsEngineEl = document.getElementById('autoTranslateYueDefsEngine');
 
-  function updateYueDefDemo(targetLang, mode) {
+  function getEffectiveYueDefTarget(uiLangOverride) {
+    const uiLang = uiLangOverride || (document.getElementById('langToggle') ? document.getElementById('langToggle').value : 'zh-HK');
+    const contrastTargetLang = document.getElementById('contrastTargetLang') ? document.getElementById('contrastTargetLang').value : 'auto';
+    const zhScript = document.getElementById('zhScript') ? document.getElementById('zhScript').value : 'auto';
+    return resolveYueDefTargetLang({ contrastTargetLang, uiLang, zhScript });
+  }
+
+  function getEffectiveAiExplainLang(uiLangOverride) {
+    const uiLang = uiLangOverride || (document.getElementById('langToggle') ? document.getElementById('langToggle').value : 'zh-HK');
+    const aiExplainLang = document.getElementById('aiExplainLang') ? document.getElementById('aiExplainLang').value : 'auto';
+    return resolveAiExplainLang({ aiExplainLang, uiLang });
+  }
+
+  function updateYueDefDemo(uiLangOrTarget, mode) {
     const container = document.getElementById('yueDefDemoContainer');
     if (!container) return;
 
+    const targetLang = getEffectiveYueDefTarget(uiLangOrTarget);
     const langMap = {
       'zh-Hans': { label: '普', text: '标明事物或动作所在的时空' },
       'zh-CN': { label: '普', text: '标明事物或动作所在的时空' },
@@ -1190,7 +1412,7 @@ async function applyI18n(lang) {
       'zh-HK': { label: '書', text: '標明事物或動作所在的時空' }
     };
 
-    const info = langMap[targetLang] || { label: '譯', text: '标明事物或动作所在的时空' };
+    const info = langMap[targetLang] || { label: '譯', text: '標明事物或動作所在的時空' };
 
     const expandBadge = document.getElementById('demoExpandLangBadge');
     const expandText = document.getElementById('demoExpandTransText');
@@ -1202,7 +1424,7 @@ async function applyI18n(lang) {
     if (replacedLang) replacedLang.textContent = info.label;
     if (replacedText) replacedText.textContent = info.text;
 
-    const loadingText = chrome.i18n.getMessage('badgeTranslating') || '翻譯中...';
+    const loadingText = t('badgeTranslating') || '翻譯中...';
     container.querySelectorAll('.demo-text-loading, .demo-expand-loading-text').forEach(el => {
       el.textContent = loadingText;
     });
@@ -1245,17 +1467,24 @@ async function applyI18n(lang) {
     if (zhScriptRow) zhScriptRow.style.display = (defSel && defSel.value === 'zh') ? '' : 'none';
   }
   if (zhScriptEl) {
+    const refreshZhScriptDependentPreviews = () => {
+      updateTargetLangHints();
+      const yueMode = document.getElementById('yueDefDisplayMode') ? document.getElementById('yueDefDisplayMode').value : 'expand';
+      updateYueDefDemo(undefined, yueMode);
+    };
     chrome.storage.sync.get(['zhScript'], (res) => {
       const v = res.zhScript === 'hans' || res.zhScript === 'hant' ? res.zhScript : 'auto';
       zhScriptEl.value = v;
       zhScriptEl.dispatchEvent(new Event('updateUI'));
       syncZhScriptRowVisibility();
+      refreshZhScriptDependentPreviews();
     });
     zhScriptEl.addEventListener('change', () => {
       const v = zhScriptEl.value === 'hans' || zhScriptEl.value === 'hant' ? zhScriptEl.value : 'auto';
       // content script / 生詞本 / 默寫頁透過 chrome.storage.onChanged 即時生效
       chrome.storage.sync.set({ zhScript: v });
       GoogleAnalytics.fireEvent('change_setting', { setting: 'zhScript', value: v });
+      refreshZhScriptDependentPreviews();
     });
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'sync' || !changes.zhScript) return;
@@ -1264,6 +1493,7 @@ async function applyI18n(lang) {
         zhScriptEl.value = v;
         zhScriptEl.dispatchEvent(new Event('updateUI'));
       }
+      refreshZhScriptDependentPreviews();
     });
   }
 
@@ -1291,9 +1521,24 @@ async function applyI18n(lang) {
     });
   }
 
+  const fullPageRubyEngineEl = document.getElementById('fullPageRubyEngine');
+  if (fullPageRubyEngineEl) {
+    fullPageRubyEngineEl.addEventListener('change', () => {
+      const val = fullPageRubyEngineEl.value === 'jyutfont' ? 'jyutfont' : 'ruby';
+      chrome.storage.sync.set({ fullPageRubyEngine: val });
+      GoogleAnalytics.fireEvent('change_setting', { setting: 'fullPageRubyEngine', value: val });
+      notifyContentScripts({ action: 'changeFullPageRubyEngine', engine: val });
+      updateFullPageRubyEngineUI(val);
+      if (typeof updateInspectDemoTones === 'function') updateInspectDemoTones();
+    });
+  }
+
   if (toneDisplayStyleSelect) {
     toneDisplayStyleSelect.addEventListener('change', () => {
-      chrome.storage.sync.set({ toneDisplayStyle: toneDisplayStyleSelect.value });
+      const val = toneDisplayStyleSelect.value;
+      chrome.storage.sync.set({ toneDisplayStyle: val });
+      GoogleAnalytics.fireEvent('change_setting', { setting: 'toneDisplayStyle', value: val });
+      notifyContentScripts({ action: 'changeToneDisplayStyle', style: val });
       if (typeof updateInspectDemoTones === 'function') updateInspectDemoTones();
     });
   }
@@ -1304,6 +1549,7 @@ async function applyI18n(lang) {
     rubyTextStyleSelect.addEventListener('change', () => {
       const val = rubyTextStyleSelect.value;
       chrome.storage.sync.set({ rubyTextStyle: val });
+      GoogleAnalytics.fireEvent('change_setting', { setting: 'rubyTextStyle', value: val });
       updateRubyTextStyleUI(val);
       if (typeof updateInspectDemoTones === 'function') updateInspectDemoTones();
     });
@@ -1311,21 +1557,59 @@ async function applyI18n(lang) {
 
   if (rubyTextOpacitySelect) {
     rubyTextOpacitySelect.addEventListener('change', () => {
-      chrome.storage.sync.set({ rubyTextOpacity: rubyTextOpacitySelect.value });
+      const val = rubyTextOpacitySelect.value;
+      chrome.storage.sync.set({ rubyTextOpacity: val });
+      GoogleAnalytics.fireEvent('change_setting', { setting: 'rubyTextOpacity', value: val });
       if (typeof updateInspectDemoTones === 'function') updateInspectDemoTones();
     });
   }
 
   if (rubyDictionaryColorSelect) {
     rubyDictionaryColorSelect.addEventListener('change', () => {
-      chrome.storage.sync.set({ rubyDictionaryColor: rubyDictionaryColorSelect.value });
+      const val = rubyDictionaryColorSelect.value;
+      chrome.storage.sync.set({ rubyDictionaryColor: val });
+      GoogleAnalytics.fireEvent('change_setting', { setting: 'rubyDictionaryColor', value: val });
       if (typeof updateInspectDemoTones === 'function') updateInspectDemoTones();
     });
   }
 
+  function updateFullPageRubyEngineUI(engineRaw) {
+    const isFontMode = engineRaw === 'jyutfont';
+    const hintEl = document.getElementById('fullPageRubyEngineHint');
+    const toneRow = document.getElementById('inspectToneStyleRow');
+    const styleRow = document.getElementById('inspectRubyStyleRow');
+    const opacityRow = document.getElementById('rubyTextOpacityContainer');
+    const dictColorRow = document.getElementById('rubyDictionaryColorContainer');
+
+    if (hintEl) {
+      const hintKey = isFontMode ? 'optInspectEngineHintJyutfont' : 'optInspectEngineHintRuby';
+      hintEl.setAttribute('data-i18n', hintKey);
+      if (activeDict[hintKey]) hintEl.textContent = activeDict[hintKey];
+    }
+    if (toneRow) {
+      toneRow.style.display = '';
+      toneRow.style.borderBottom = isFontMode ? 'none' : '';
+      toneRow.style.paddingBottom = isFontMode ? '4px' : '';
+    }
+    if (styleRow) styleRow.style.display = isFontMode ? 'none' : '';
+    if (isFontMode) {
+      if (opacityRow) opacityRow.style.display = 'none';
+      if (dictColorRow) dictColorRow.style.display = 'none';
+    } else {
+      const curStyle = document.getElementById('rubyTextStyle')?.value || 'default';
+      updateRubyTextStyleUI(curStyle);
+    }
+  }
+
   function updateRubyTextStyleUI(style) {
+    const isFontMode = document.getElementById('fullPageRubyEngine')?.value === 'jyutfont';
     const rubyTextOpacityContainer = document.getElementById('rubyTextOpacityContainer');
     const rubyDictionaryColorContainer = document.getElementById('rubyDictionaryColorContainer');
+    if (isFontMode) {
+      if (rubyTextOpacityContainer) rubyTextOpacityContainer.style.display = 'none';
+      if (rubyDictionaryColorContainer) rubyDictionaryColorContainer.style.display = 'none';
+      return;
+    }
     if (style === 'dictionary') {
       if (rubyTextOpacityContainer) rubyTextOpacityContainer.style.display = 'none';
       if (rubyDictionaryColorContainer) rubyDictionaryColorContainer.style.display = 'flex';
@@ -1337,11 +1621,37 @@ async function applyI18n(lang) {
 
   function updateInspectDemoTones() {
     const rubiesEl = document.getElementById('demoRubyRubies');
+    const baseTextEl = document.getElementById('demoRubyBaseText') || document.querySelector('#inspectDemo .demo-ruby-text');
     const demoBlockEl = document.getElementById('inspectDemo');
     if (!rubiesEl) return;
 
     const toneSelect = document.getElementById('toneDisplayStyle');
     const toneVal = toneSelect ? toneSelect.value : 'normal';
+
+    const isFontMode = document.getElementById('fullPageRubyEngine')?.value === 'jyutfont';
+    if (isFontMode) {
+      rubiesEl.style.display = 'none';
+      if (baseTextEl) {
+        baseTextEl.style.fontFamily = '"JHKJyutpingSans", "Noto Sans TC", sans-serif';
+        baseTextEl.style.fontWeight = '400';
+        baseTextEl.style.fontSize = '24px';
+        baseTextEl.style.lineHeight = '2.15';
+        baseTextEl.style.letterSpacing = '1px';
+        baseTextEl.style.fontFeatureSettings =
+          toneVal === 'hidden' ? '"ss02"' : toneVal === 'normal' ? '"ss03"' : 'normal';
+      }
+      return;
+    }
+
+    rubiesEl.style.display = 'flex';
+    if (baseTextEl) {
+      baseTextEl.style.fontFamily = '';
+      baseTextEl.style.fontWeight = '600';
+      baseTextEl.style.fontSize = '20px';
+      baseTextEl.style.lineHeight = '';
+      baseTextEl.style.letterSpacing = '4px';
+      baseTextEl.style.fontFeatureSettings = '';
+    }
 
     const styleSelect = document.getElementById('rubyTextStyle');
     const styleVal = styleSelect ? styleSelect.value : 'default';
@@ -1392,19 +1702,17 @@ async function applyI18n(lang) {
     }
   }
 
-  function updateDemoRubyKeys(shortcutStr) {
-    const keysContainer = document.querySelector('.demo-ruby-keys');
-    if (!keysContainer) return;
-    const isMac = (typeof navigator !== 'undefined') && (
+  function isMacPlatform() {
+    return (typeof navigator !== 'undefined') && (
       (navigator.userAgentData && navigator.userAgentData.platform === 'macOS') ||
       (navigator.platform && navigator.platform.toUpperCase().indexOf('MAC') >= 0) ||
       (navigator.userAgent && navigator.userAgent.toUpperCase().indexOf('MAC') >= 0)
     );
-    if (!shortcutStr) {
-      shortcutStr = isMac ? '⇧+⌘+F' : 'Ctrl+Shift+F';
-    }
+  }
 
-    const raw = String(shortcutStr).trim();
+  function parseShortcutKeys(shortcutStr, isMac) {
+    const raw = shortcutStr ? String(shortcutStr).trim() : '';
+    if (!raw) return [];
     const symbolTokens = ['⇧', '⌘', '⌥', '⌃', '⎇'];
     let tokenized = '';
     for (let i = 0; i < raw.length; i++) {
@@ -1418,9 +1726,8 @@ async function applyI18n(lang) {
     }
     tokenized = tokenized.replace(/\++/g, '+').replace(/^\+|\+$/g, '');
 
-    const parts = tokenized.split(/[+\s]+/).map(p => p.trim()).filter(Boolean);
     const keySymbolMap = {
-      'Shift': '⇧',
+      'Shift': isMac ? '⇧' : 'Shift',
       'Command': '⌘',
       'Cmd': '⌘',
       'MacCtrl': '⌃',
@@ -1430,10 +1737,35 @@ async function applyI18n(lang) {
       'Option': isMac ? '⌥' : 'Alt'
     };
 
-    keysContainer.innerHTML = parts.map(part => {
-      const displayKey = keySymbolMap[part] || part;
-      return `<div class="demo-key">${displayKey}</div>`;
-    }).join('');
+    return tokenized
+      .split(/[+\s]+/)
+      .map(p => p.trim())
+      .filter(Boolean)
+      .map(part => keySymbolMap[part] || part);
+  }
+
+  function isSingleKeySymbol(part) {
+    return /^[⇧⌘⌥⌃⎇↵↩⌫⌦⇥⎋↑↓←→]$/.test(part);
+  }
+
+  function updateDemoRubyKeys(shortcutStr) {
+    const keysContainer = document.querySelector('.demo-ruby-keys');
+    if (!keysContainer) return;
+    const parts = parseShortcutKeys(shortcutStr, isMacPlatform());
+    if (parts.length === 0) {
+      keysContainer.textContent = '';
+      keysContainer.style.display = 'none';
+      return;
+    }
+
+    keysContainer.textContent = '';
+    for (const part of parts) {
+      const keyEl = document.createElement('div');
+      keyEl.className = isSingleKeySymbol(part) ? 'demo-key kbd-symbol' : 'demo-key';
+      keyEl.textContent = part;
+      keysContainer.appendChild(keyEl);
+    }
+    keysContainer.style.display = 'flex';
   }
 
   if (toneStyleToggle) {
@@ -1457,29 +1789,35 @@ async function applyI18n(lang) {
     });
   }
 
+  const DEMO_SUPERSCRIPT_TONES = {
+    '1': '¹', '2': '²', '3': '³', '4': '⁴', '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹'
+  };
+  function toDemoSuperscriptTone(str) {
+    return str.replace(/\d/g, (d) => DEMO_SUPERSCRIPT_TONES[d] || d);
+  }
+
   function updateDemoText() {
     const isYale = displayModeSelect && displayModeSelect.value === 'yale';
     const demoCompactText = document.getElementById('demoCompactText');
     if (demoCompactText) {
       let text = isYale ? 'tīn hei' : 'tin1 hei3';
       if (!isYale && toneStyleToggle && toneStyleToggle.checked) {
-        text = text.replace(/(\d+)/g, '<sup class="jyutping-tone">$1</sup>');
+        text = toDemoSuperscriptTone(text);
       }
-      demoCompactText.innerHTML = text;
+      demoCompactText.textContent = text;
     }
     
-    // 同步更新 Ruby 演示動畫中的注音
+    // 同步更新內嵌注音演示動畫中的注音（與真實網頁 convertToSuperscriptTone 一致）
     const rubyRts = document.querySelectorAll('.demo-ruby-rt');
     rubyRts.forEach(rt => {
       let text = rt.getAttribute('data-text');
       if (text) {
         if (isYale) {
-          // 簡單模擬耶魯拼音
           text = text.replace(/tin1/g, 'tīn').replace(/hei3/g, 'hei');
         } else if (toneStyleToggle && toneStyleToggle.checked) {
-          text = text.replace(/(\d+)/g, '<sup class="jyutping-tone">$1</sup>');
+          text = toDemoSuperscriptTone(text);
         }
-        rt.innerHTML = text;
+        rt.textContent = text;
       }
     });
     
@@ -1506,10 +1844,11 @@ async function applyI18n(lang) {
     
     const rubyDemo = document.getElementById('rubyDemo');
     if (rubyDemo) {
-      rubyDemo.classList.remove('with-bg', 'fade-bg');
+      rubyDemo.classList.remove('with-bg', 'fade-bg', 'tab-bg');
       if (rubyRtBackgroundSelect) {
-        const bgVal = rubyRtBackgroundSelect.value;
-        if (bgVal === 'solid') rubyDemo.classList.add('with-bg');
+        const bgVal = rubyRtBackgroundSelect.value || 'tab';
+        if (bgVal === 'tab') rubyDemo.classList.add('tab-bg');
+        else if (bgVal === 'solid') rubyDemo.classList.add('with-bg');
         else if (bgVal === 'fade') rubyDemo.classList.add('fade-bg');
       }
     }
@@ -1522,6 +1861,25 @@ async function applyI18n(lang) {
       chrome.storage.sync.set({ hoverModifier: modifier });
       GoogleAnalytics.fireEvent('change_setting', { setting: 'hoverModifier', value: modifier });
       notifyContentScripts({ action: 'changeHoverModifier', modifier });
+    });
+  }
+
+  if (popupAlignSelect) {
+    popupAlignSelect.addEventListener('change', () => {
+      const align = popupAlignSelect.value === 'center' ? 'center' : 'left';
+      chrome.storage.sync.set({ popupAlign: align });
+      GoogleAnalytics.fireEvent('change_setting', { setting: 'popupAlign', value: align });
+      updatePreviewAlignment(align);
+      notifyContentScripts({ action: 'changePopupAlign', align });
+    });
+  }
+
+  if (compactExpandKeySelect) {
+    compactExpandKeySelect.addEventListener('change', () => {
+      const key = compactExpandKeySelect.value || 'none';
+      chrome.storage.sync.set({ compactExpandKey: key });
+      GoogleAnalytics.fireEvent('change_setting', { setting: 'compactExpandKey', value: key });
+      notifyContentScripts({ action: 'changeCompactExpandKey', key });
     });
   }
 
@@ -1559,103 +1917,67 @@ async function applyI18n(lang) {
     });
   });
 
+  const contrastTargetLangSelect = document.getElementById('contrastTargetLang');
+  if (contrastTargetLangSelect) {
+    contrastTargetLangSelect.addEventListener('change', (e) => {
+      const contrastTargetLang = normalizeContrastTargetLang(e.target.value);
+      chrome.storage.sync.set({ contrastTargetLang });
+      updateTargetLangHints();
+      const yueMode = document.getElementById('yueDefDisplayMode') ? document.getElementById('yueDefDisplayMode').value : 'expand';
+      updateYueDefDemo(undefined, yueMode);
+      GoogleAnalytics.fireEvent('change_setting', { setting: 'contrastTargetLang', value: contrastTargetLang });
+    });
+  }
+
+  const aiExplainLangSelect = document.getElementById('aiExplainLang');
+  if (aiExplainLangSelect) {
+    aiExplainLangSelect.addEventListener('change', (e) => {
+      const aiExplainLang = normalizeAiExplainLang(e.target.value);
+      chrome.storage.sync.set({ aiExplainLang });
+      updateTargetLangHints();
+      GoogleAnalytics.fireEvent('change_setting', { setting: 'aiExplainLang', value: aiExplainLang });
+    });
+  }
+
   function getTargetLangDisplayName(langCode) {
     switch (langCode) {
+      case 'yue': return t('optAiExplainLangYue') || '粵文（廣東話口語）';
       case 'zh-CN':
       case 'zh-Hans': return t('optAILangCN') || '簡體中文';
-      case 'zh-Hant':
+      case 'zh-Hant': return t('optContrastLangZhHant') || t('optAILangTW') || '繁體中文（書面語）';
       case 'zh-TW':
       case 'zh-HK': return t('optAILangTW') || '繁體中文';
       case 'en': return t('optAILangEN') || 'English';
       case 'ja': return t('optAILangJA') || '日本語';
       case 'ko': return t('optAILangKO') || '한국어';
-      default: return t('optAILangCN') || '簡體中文';
+      default: return t('optAILangTW') || '繁體中文';
     }
   }
 
   function updateTargetLangHints(langCode) {
-    const lang = langCode || (document.getElementById('langToggle') ? document.getElementById('langToggle').value : 'zh-HK');
-    const langDisplayName = getTargetLangDisplayName(lang);
-    const rawTemplate = t('optTargetLangFollowsUiLangNote') || '💡 目標語言將自動跟隨當前「介面語言」（當前：$LANG$）。如需更改，請在頁面右上角切換「介面語言」。';
-    const noteHtml = rawTemplate.replace('$LANG$', `<strong>${langDisplayName}</strong>`).replace('$1', `<strong>${langDisplayName}</strong>`);
+    const uiLang = langCode || (document.getElementById('langToggle') ? document.getElementById('langToggle').value : 'zh-HK');
+    const rawTemplate = t('optTargetLangFollowsUiLangNote') || '💡 目標語言將自動跟隨當前「介面語言」（當前：$LANG$）。';
 
-    const hintIds = ['paraTransTargetLangHint', 'yueDefsTargetLangHint', 'aiTargetLangHint'];
-    hintIds.forEach(id => {
-      const el = document.getElementById(id);
-      if (el) el.innerHTML = noteHtml;
-    });
-  }
-
-  function updateParaTransDirectionUI(direction, currentLangCode) {
-    const paraDirFromText = document.getElementById('paraDirFromText');
-    const paraDirToText = document.getElementById('paraDirToText');
-    const langToggle = document.getElementById('langToggle');
-    const effectiveLangCode = currentLangCode || (langToggle ? langToggle.value : 'zh-HK');
-    const targetName = `${t('optParaTransLangTarget')} (${getTargetLangDisplayName(effectiveLangCode)})`;
-    const yueName = t('optParaTransLangYue');
-
-    if (direction === 'target_to_yue') {
-      if (paraDirFromText) paraDirFromText.textContent = targetName;
-      if (paraDirToText) paraDirToText.textContent = yueName;
-    } else {
-      if (paraDirFromText) paraDirFromText.textContent = yueName;
-      if (paraDirToText) paraDirToText.textContent = targetName;
+    const yueHintEl = document.getElementById('yueDefsTargetLangHint');
+    if (yueHintEl) {
+      const yueTargetName = getTargetLangDisplayName(getEffectiveYueDefTarget(uiLang));
+      yueHintEl.innerHTML = rawTemplate.replace('$LANG$', `<strong>${yueTargetName}</strong>`).replace('$1', `<strong>${yueTargetName}</strong>`);
     }
 
-    updateDemoParaDirection(direction);
+    const aiHintEl = document.getElementById('aiTargetLangHint');
+    if (aiHintEl) {
+      const aiTargetName = getTargetLangDisplayName(getEffectiveAiExplainLang(uiLang));
+      aiHintEl.innerHTML = rawTemplate.replace('$LANG$', `<strong>${aiTargetName}</strong>`).replace('$1', `<strong>${aiTargetName}</strong>`);
+    }
   }
 
-  function updateDemoParaDirection(direction) {
+  function updateDemoParaDirection() {
     const demoTextEl = document.querySelector('#paraTransDemo .demo-para-text');
     const demoTransEl = document.querySelector('#paraTransDemo .demo-para-translated span');
     if (demoTextEl && demoTransEl) {
-      if (direction === 'target_to_yue') {
-        demoTextEl.textContent = t('optParaTransDemoText') || '這是一段用來示範段落翻譯功能的文字。';
-        demoTransEl.textContent = t('optParaTransDemoTranslated') || '呢段係用嚟示範段落翻譯功能嘅文字。';
-      } else {
-        demoTextEl.textContent = t('optParaTransDemoTranslated') || '呢段係用嚟示範段落翻譯功能嘅文字。';
-        demoTransEl.textContent = t('optParaTransDemoText') || '這是一段用來示範段落翻譯功能的文字。';
-      }
+      demoTextEl.textContent = t('optParaTransDemoTranslated') || '呢段係用嚟示範段落翻譯功能嘅文字。';
+      demoTransEl.textContent = t('optParaTransDemoText') || '這是一段用來示範段落翻譯功能的文字。';
     }
-  }
-
-  function toggleParaTransDirection() {
-    chrome.storage.sync.get(['paragraphTransDirection'], (res) => {
-      const currentDir = res.paragraphTransDirection || 'yue_to_target';
-      const newDir = currentDir === 'yue_to_target' ? 'target_to_yue' : 'yue_to_target';
-      const curLang = document.getElementById('langToggle') ? document.getElementById('langToggle').value : 'zh-HK';
-      chrome.storage.sync.set({ paragraphTransDirection: newDir });
-      GoogleAnalytics.fireEvent('change_setting', { setting: 'paragraphTransDirection', value: newDir });
-      updateParaTransDirectionUI(newDir, curLang);
-      notifyContentScripts({ action: 'changeParagraphTransDirection', value: newDir });
-    });
-  }
-
-  const paraDirSwapBtn = document.getElementById('paraDirSwapBtn');
-  if (paraDirSwapBtn) {
-    paraDirSwapBtn.addEventListener('click', toggleParaTransDirection);
-  }
-
-  const paraDirFromText = document.getElementById('paraDirFromText');
-  if (paraDirFromText) {
-    paraDirFromText.addEventListener('click', toggleParaTransDirection);
-    paraDirFromText.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        toggleParaTransDirection();
-      }
-    });
-  }
-
-  const paraDirToText = document.getElementById('paraDirToText');
-  if (paraDirToText) {
-    paraDirToText.addEventListener('click', toggleParaTransDirection);
-    paraDirToText.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter' || e.key === ' ') {
-        e.preventDefault();
-        toggleParaTransDirection();
-      }
-    });
   }
 
   function updateDemoParaKeyText(val) {
@@ -1766,13 +2088,28 @@ async function applyI18n(lang) {
     
     if (compactDemo) compactDemo.style.display = isCompact ? 'flex' : 'none';
     if (rubyDemo) rubyDemo.style.display = isRuby ? 'flex' : 'none';
-    if (themeSection) themeSection.style.display = isFull ? 'block' : 'none';
+    if (themeSection) themeSection.style.display = (isFull || isCompact) ? 'block' : 'none';
+    const popupThemeModeWrapper = document.getElementById('popupThemeModeWrapper');
+    if (popupThemeModeWrapper) popupThemeModeWrapper.style.display = isFull ? '' : 'none';
+    const themeFullDesc = document.getElementById('themeFullDesc');
+    if (themeFullDesc) themeFullDesc.style.display = isFull ? '' : 'none';
+    const themeCompactDesc = document.getElementById('themeCompactDesc');
+    if (themeCompactDesc) themeCompactDesc.style.display = isCompact ? '' : 'none';
+    const fullPopupPreviewGroup = document.getElementById('fullPopupPreviewGroup');
+    if (fullPopupPreviewGroup) fullPopupPreviewGroup.style.display = isFull ? 'block' : 'none';
+    const subwordsFlyoutSettingGroup = document.getElementById('subwordsFlyoutSettingGroup');
+    if (subwordsFlyoutSettingGroup) subwordsFlyoutSettingGroup.style.display = isFull ? 'flex' : 'none';
+    if (isFull) requestAnimationFrame(() => alignPreviewArrow());
     if (highlightStyleSection) highlightStyleSection.style.display = isRuby ? 'none' : 'flex';
     if (rubyHoverStyleSection) rubyHoverStyleSection.style.display = isRuby ? 'flex' : 'none';
     
     const hoverModifierContainer = document.getElementById('hoverModifierContainer');
     if (hoverModifierContainer) {
       hoverModifierContainer.style.display = isFull ? 'flex' : 'none';
+    }
+    const compactExpandKeyContainer = document.getElementById('compactExpandKeyContainer');
+    if (compactExpandKeyContainer) {
+      compactExpandKeyContainer.style.display = (isCompact || isRuby) ? 'flex' : 'none';
     }
     
     const compactSettingsContainer = document.getElementById('compactSettingsContainer');
@@ -1802,24 +2139,11 @@ async function applyI18n(lang) {
   const rubyHoverStylePicker = document.getElementById('rubyHoverStylePicker');
   const rubyHoverRadios = rubyHoverStylePicker ? rubyHoverStylePicker.querySelectorAll('input[name="rubyHoverStyle"]') : [];
 
-  // Ruby Demo 動畫顏色映射
-  const rubyHoverColors = {
-    'ruby-red': '#8A1C1C',
-    'ruby-blue': '#1565C0',
-    'ruby-green': '#2E7D32',
-    'ruby-orange': '#E65100',
-    'ruby-purple': '#6A1B9A',
-    'ruby-underline': '#8A1C1C',
-    'ruby-border': '#8A1C1C',
-  };
-
+  // 內嵌注音 Demo 樣式同步（顏色由 options.html 的 --ink-ruby-* 隨淺/深主題原子切換）
   function updateRubyDemoStyle(style) {
-    const color = rubyHoverColors[style] || '#8A1C1C';
     const rubyDemoEl = document.getElementById('rubyDemo');
     if (!rubyDemoEl) return;
-    
-    rubyDemoEl.style.setProperty('--demo-ruby-color', color);
-    rubyDemoEl.dataset.style = style;
+    rubyDemoEl.dataset.style = style || 'ruby-red';
   }
 
   // 初始化 rubyHoverStyle
@@ -1874,16 +2198,27 @@ async function applyI18n(lang) {
     }
     // 示範句與書布色樣固定靠左、不隨開關移動；只有懸浮窗預覽本身右移，給左側子詞面板留位
     if (wrapper) wrapper.style.paddingLeft = '0px';
-    // 示範句與懸浮窗一起右移（它們是同一個「網頁 + 懸浮窗」示意），色樣列固定不動
+    // 示範句與懸浮窗一起右移（它們是同一個「網頁 + 懸浮窗」示意），色樣列固定不動；實際 margin-left 與欄寬統一由 CSS --preview-flyout-offset 驅動
+    const previewGroup = document.getElementById('fullPopupPreviewGroup');
     const previewBox = document.getElementById('cantonese-popup-dict');
     const sentenceRow = document.getElementById('previewSentenceRow');
     const offset = enabled ? 68 : 0;
+    if (previewGroup) {
+      previewGroup.style.setProperty('--preview-flyout-offset', `${offset}px`);
+    }
     if (previewBox) {
-      previewBox.style.setProperty('margin-left', `${offset}px`, 'important');
-      previewBox.style.setProperty('max-width', `calc(100% - ${offset}px)`, 'important');
+      const centerCollapsed =
+        previewGroup &&
+        previewGroup.getAttribute('data-align') === 'center' &&
+        !previewBox.classList.contains('expanded-mode');
+      const marginVal = centerCollapsed
+        ? `calc(${offset}px + (var(--preview-stage-w) - (var(--preview-pane-w) + 2px)) / 2)`
+        : `${offset}px`;
+      previewBox.style.setProperty('margin-left', marginVal, 'important');
     }
     if (sentenceRow) {
       sentenceRow.style.marginLeft = `${offset}px`;
+      sentenceRow.style.width = `calc(100% - ${offset}px)`;
       sentenceRow.style.maxWidth = `calc(640px - ${offset}px)`;
     }
     alignPreviewArrow();
@@ -1899,58 +2234,53 @@ async function applyI18n(lang) {
     });
   }
 
-  if (compactDemo) {
-    compactDemo.style.cursor = 'pointer';
-    compactDemo.addEventListener('click', (e) => {
-      e.stopPropagation();
-      popupDisplayStyleSelect.value = 'full';
-      popupDisplayStyleSelect.dispatchEvent(new Event('change'));
-    });
-  }
-
   // 高亮樣式選擇器
   const highlightStylePicker = document.getElementById('highlightStylePicker');
   const highlightRadios = highlightStylePicker ? highlightStylePicker.querySelectorAll('input[name="highlightStyle"]') : [];
 
-  // 更新 Demo 高亮動畫顏色（同時更新 compact demo 與 theme preview 中的選中詞）
+  // 更新 Demo 高亮樣式（與真實網頁 ::highlight 1:1 一致：半透明色塊、color: inherit、平直虛線底線、貼合虛線字框）
   function updateDemoHighlightStyle(style) {
     previewHighlightStyle = style || 'yellow';
-    const demoHL = document.querySelector('.demo-compact-highlight');
+    const compactDemoEl = document.getElementById('compactDemo');
+    if (compactDemoEl) {
+      compactDemoEl.dataset.hlStyle = previewHighlightStyle;
+    }
     const previewHL = document.querySelector('.preview-hl-word');
+    if (!previewHL) return;
 
-    const colors = {
-      yellow: 'rgba(254, 240, 138, 0.9)',
-      blue: 'rgba(191, 219, 254, 0.9)',
-      red: 'rgba(254, 205, 211, 0.9)',
-      pink: 'rgba(254, 205, 211, 0.9)',
-      green: 'rgba(187, 247, 208, 0.9)',
-      gray: 'rgba(229, 231, 235, 0.9)',
+    const washes = {
+      blue: 'rgba(96, 165, 250, 0.35)',
+      red: 'rgba(248, 113, 113, 0.35)',
+      pink: 'rgba(248, 113, 113, 0.35)',
+      green: 'rgba(74, 222, 128, 0.35)',
+      gray: 'rgba(156, 163, 175, 0.30)',
     };
 
-    [demoHL, previewHL].forEach(el => {
-      if (!el) return;
-      el.style.background = '';
-      el.style.outline = '';
-      el.style.outlineOffset = '';
-      el.style.borderBottom = '';
-      el.style.border = '';
-      el.style.color = '';
+    previewHL.style.background = '';
+    previewHL.style.outline = '';
+    previewHL.style.outlineOffset = '';
+    previewHL.style.borderBottom = '';
+    previewHL.style.border = '';
+    previewHL.style.borderRadius = '2px';
+    previewHL.style.color = 'inherit';
+    previewHL.style.textDecoration = '';
+    previewHL.style.textDecorationThickness = '';
+    previewHL.style.textUnderlineOffset = '';
 
-      if (colors[style]) {
-        el.style.background = colors[style];
-        el.style.color = '#1e293b';
-      } else if (style === 'underline-dashed' || style === 'underline') {
-        el.style.background = 'transparent';
-        el.style.borderBottom = '2px dashed #888';
-      } else if (style === 'border-dashed') {
-        el.style.background = 'transparent';
-        el.style.outline = '1.5px dashed #888';
-        el.style.outlineOffset = '2px';
-      }
-    });
-    if (previewHL) {
-      previewHL.style.textDecoration = '';
-      if (previewHighlightStyle === 'yellow') applyPreviewHighlight();
+    if (previewHighlightStyle === 'yellow') {
+      applyPreviewHighlight();
+    } else if (washes[previewHighlightStyle]) {
+      previewHL.style.background = washes[previewHighlightStyle];
+    } else if (previewHighlightStyle === 'underline-dashed' || previewHighlightStyle === 'underline') {
+      previewHL.style.background = 'transparent';
+      previewHL.style.textDecoration = 'underline dashed #888';
+      previewHL.style.textUnderlineOffset = '3px';
+      previewHL.style.textDecorationThickness = '1.5px';
+    } else if (previewHighlightStyle === 'border-dashed') {
+      previewHL.style.background = 'transparent';
+      previewHL.style.outline = '1.5px dashed #888';
+      previewHL.style.outlineOffset = '2px';
+      previewHL.style.borderRadius = '3px';
     }
   }
 
@@ -2002,57 +2332,84 @@ async function applyI18n(lang) {
   // 監聽中文字體下拉選單
   zhFontSelect.addEventListener('change', () => {
     if (zhFontSelect.value === 'custom') {
-      customZhFontInput.style.display = 'block';
+      if (customZhFontDrawer) customZhFontDrawer.style.display = 'flex';
+      customZhFontInput.value = '';
+      syncCustomFontDrawer('zh');
       customZhFontInput.focus();
     } else {
-      customZhFontInput.style.display = 'none';
-      customZhFontInput.value = zhFontSelect.value;
+      if (customZhFontDrawer) customZhFontDrawer.style.display = 'none';
+      customZhFontInput.value = '';
       const font = zhFontSelect.value;
+      currentSavedFonts.zh = font;
       chrome.storage.sync.set({ customZhFont: font });
+      GoogleAnalytics.fireEvent('change_setting', { setting: 'customZhFont', value: font || 'default' });
       updatePreviewFont('zh', font);
       notifyContentScripts({ action: 'changeCustomFont', customZhFont: font });
     }
   });
 
-  // 監聽中文字體自定義輸入
-  customZhFontInput.addEventListener('input', () => {
+  // 監聽中文字體自定義輸入與清除
+  const applyCustomZhInput = () => {
     if (zhFontSelect.value === 'custom') {
-      const font = customZhFontInput.value.trim();
-      chrome.storage.sync.set({ customZhFont: font });
-      updatePreviewFont('zh', font);
-      notifyContentScripts({ action: 'changeCustomFont', customZhFont: font });
+      const cssFont = syncCustomFontDrawer('zh');
+      currentSavedFonts.zh = cssFont;
+      chrome.storage.sync.set({ customZhFont: cssFont });
+      updatePreviewFont('zh', cssFont);
+      notifyContentScripts({ action: 'changeCustomFont', customZhFont: cssFont });
     }
-  });
+  };
+  customZhFontInput.addEventListener('input', applyCustomZhInput);
+  if (customZhFontClear) {
+    customZhFontClear.addEventListener('click', () => {
+      customZhFontInput.value = '';
+      applyCustomZhInput();
+      customZhFontInput.focus();
+    });
+  }
 
-  // 監聽英文字體下拉選單
+  // 監聽拼音字體下拉選單
   enFontSelect.addEventListener('change', () => {
     if (enFontSelect.value === 'custom') {
-      customEnFontInput.style.display = 'block';
+      if (customEnFontDrawer) customEnFontDrawer.style.display = 'flex';
+      customEnFontInput.value = '';
+      syncCustomFontDrawer('en');
       customEnFontInput.focus();
     } else {
-      customEnFontInput.style.display = 'none';
-      customEnFontInput.value = enFontSelect.value;
+      if (customEnFontDrawer) customEnFontDrawer.style.display = 'none';
+      customEnFontInput.value = '';
       const font = enFontSelect.value;
+      currentSavedFonts.en = font;
       chrome.storage.sync.set({ customEnFont: font });
+      GoogleAnalytics.fireEvent('change_setting', { setting: 'customEnFont', value: font || 'default' });
       updatePreviewFont('en', font);
       notifyContentScripts({ action: 'changeCustomFont', customEnFont: font });
     }
   });
 
-  // 監聽英文字體自定義輸入
-  customEnFontInput.addEventListener('input', () => {
+  // 監聽拼音字體自定義輸入與清除
+  const applyCustomEnInput = () => {
     if (enFontSelect.value === 'custom') {
-      const font = customEnFontInput.value.trim();
-      chrome.storage.sync.set({ customEnFont: font });
-      updatePreviewFont('en', font);
-      notifyContentScripts({ action: 'changeCustomFont', customEnFont: font });
+      const cssFont = syncCustomFontDrawer('en');
+      currentSavedFonts.en = cssFont;
+      chrome.storage.sync.set({ customEnFont: cssFont });
+      updatePreviewFont('en', cssFont);
+      notifyContentScripts({ action: 'changeCustomFont', customEnFont: cssFont });
     }
-  });
+  };
+  customEnFontInput.addEventListener('input', applyCustomEnInput);
+  if (customEnFontClear) {
+    customEnFontClear.addEventListener('click', () => {
+      customEnFontInput.value = '';
+      applyCustomEnInput();
+      customEnFontInput.focus();
+    });
+  }
 
   // 監聽 TTS 開關
   ttsEnabledToggle.addEventListener('change', () => {
     const ttsEnabled = ttsEnabledToggle.checked;
     chrome.storage.sync.set({ ttsEnabled });
+    GoogleAnalytics.fireEvent('change_setting', { setting: 'ttsEnabled', value: String(ttsEnabled) });
     notifyContentScripts({ action: 'changeTtsEnabled', ttsEnabled });
   });
 
@@ -2076,6 +2433,7 @@ async function applyI18n(lang) {
   edgeTtsModeSelect.addEventListener('change', () => {
     const mode = edgeTtsModeSelect.value;
     chrome.storage.sync.set({ edgeTtsMode: mode });
+    GoogleAnalytics.fireEvent('change_setting', { setting: 'edgeTtsMode', value: mode });
     updateEdgeModeUI(mode);
     notifyContentScripts({ action: 'changeEdgeTtsMode', edgeTtsMode: mode });
   });
@@ -2083,7 +2441,7 @@ async function applyI18n(lang) {
   // 監聽 Azure TTS 設定變更
   azureTtsKeyInput.addEventListener('change', () => {
     const key = azureTtsKeyInput.value.trim();
-    chrome.storage.sync.set({ azureTtsKey: key });
+    chrome.storage.local.set({ azureTtsKey: key });
     notifyContentScripts({ action: 'changeAzureTtsKey', azureTtsKey: key });
   });
 
@@ -2105,8 +2463,27 @@ async function applyI18n(lang) {
     const rate = parseFloat(ttsRateSlider.value);
     ttsRateValue.textContent = rate + 'x';
     chrome.storage.sync.set({ ttsRate: rate });
+    GoogleAnalytics.fireEvent('change_setting', { setting: 'ttsRate', value: String(rate) });
     notifyContentScripts({ action: 'changeTtsRate', ttsRate: rate });
   });
+
+  // 匿名使用統計開關（預設開啟）
+  const analyticsEnabledToggle = document.getElementById('analyticsEnabled');
+  if (analyticsEnabledToggle) {
+    chrome.storage.sync.get(['analyticsEnabled'], (res) => {
+      analyticsEnabledToggle.checked = res?.analyticsEnabled !== false;
+    });
+    analyticsEnabledToggle.addEventListener('change', () => {
+      const enabled = analyticsEnabledToggle.checked;
+      if (!enabled) {
+        GoogleAnalytics.fireEvent('change_setting', { setting: 'analyticsEnabled', value: 'false' });
+        chrome.storage.sync.set({ analyticsEnabled: false });
+      } else {
+        chrome.storage.sync.set({ analyticsEnabled: true });
+        GoogleAnalytics.fireEvent('change_setting', { setting: 'analyticsEnabled', value: 'true' });
+      }
+    });
+  }
 
   // === AI 翻譯設定 ===
 
@@ -2114,6 +2491,7 @@ async function applyI18n(lang) {
   aiEnabledToggle.addEventListener('change', () => {
     const aiEnabled = aiEnabledToggle.checked;
     chrome.storage.local.set({ aiEnabled });
+    GoogleAnalytics.fireEvent('change_setting', { setting: 'aiEnabled', value: String(aiEnabled) });
     aiSettings.style.display = aiEnabled ? 'block' : 'none';
     syncSettingToCloud('translate_engine', aiEnabled ? 'ai' : 'google');
     notifyContentScripts({ action: 'changeAiEnabled', aiEnabled });
@@ -2188,8 +2566,8 @@ async function applyI18n(lang) {
     testAiBtn.textContent = t('optTestingAI');
 
     try {
-      const curUiLang = document.getElementById('langToggle') ? document.getElementById('langToggle').value : 'zh-HK';
-      const targetLang = getTargetLangDisplayName(curUiLang);
+      const effectiveAiLang = getEffectiveAiExplainLang();
+      const targetLang = getTargetLangDisplayName(effectiveAiLang);
       
       let promptTemplate = aiPromptInput ? aiPromptInput.value.trim() : '';
       if (!promptTemplate) {
@@ -2232,6 +2610,7 @@ async function applyI18n(lang) {
       const lang = document.getElementById('langToggle') ? document.getElementById('langToggle').value : 'zh-HK';
       const successTitle = {
         'zh-HK': '連接成功！',
+        yue: '連線成功！',
         'zh-CN': '连接成功！',
         'en': 'Connection Successful!',
         'ja': '接続成功！',
@@ -2239,6 +2618,7 @@ async function applyI18n(lang) {
       };
       const labels = {
         'zh-HK': { word: '測試字詞', sentence: '測試句子', reply: '模型回覆' },
+        yue: { word: '測試字詞', sentence: '測試句子', reply: '模型回覆' },
         'zh-CN': { word: '测试字词', sentence: '测试句子', reply: '模型回复' },
         'en': { word: 'Test Word', sentence: 'Test Sentence', reply: 'Model Reply' },
         'ja': { word: 'テスト単語', sentence: 'テスト文', reply: 'モデルの返答' },
@@ -2789,28 +3169,140 @@ async function applyI18n(lang) {
   const changelogBoard = document.getElementById('changelogBoard');
   const closeChangelogBtn = document.getElementById('closeChangelogBtn');
   const changelogVersionBadge = document.getElementById('changelogVersionBadge');
+  const changelogDockBtn = document.getElementById('changelogDockBtn');
+  const changelogDockVersion = document.getElementById('changelogDockVersion');
 
   const whatsNewVersion = document.getElementById('whatsNewVersion');
   if (whatsNewVersion) whatsNewVersion.textContent = 'v' + currentVersion;
+  if (changelogDockVersion) changelogDockVersion.textContent = currentVersion;
 
   if (changelogBoard && closeChangelogBtn && changelogVersionBadge) {
     changelogVersionBadge.textContent = 'v' + currentVersion;
 
+    const isWideViewport = () => (
+      typeof window.innerWidth === 'number' && window.innerWidth > 0
+        ? window.innerWidth >= 1420
+        : true
+    );
+
+    let storageLoaded = false;
+    let entryReady = false;
+    let wideExpanded = false;
+    let wideFromDock = false;
+    let narrowPopoverOpen = false;
+
+    const syncChangelogLayout = () => {
+      if (!storageLoaded) return;
+
+      if (isWideViewport()) {
+        narrowPopoverOpen = false;
+        changelogBoard.classList.remove('narrow-popover');
+        if (wideExpanded) {
+          if (!entryReady) return;
+          changelogBoard.classList.toggle('from-dock', wideFromDock);
+          changelogBoard.classList.add('show');
+          if (changelogDockBtn) {
+            changelogDockBtn.classList.remove('show');
+            changelogDockBtn.setAttribute('aria-expanded', 'true');
+          }
+        } else {
+          changelogBoard.classList.remove('show', 'from-dock');
+          if (changelogDockBtn) {
+            changelogDockBtn.classList.add('show');
+            changelogDockBtn.setAttribute('aria-expanded', 'false');
+          }
+        }
+      } else {
+        entryReady = true;
+        if (changelogDockBtn) {
+          changelogDockBtn.classList.add('show');
+          changelogDockBtn.setAttribute('aria-expanded', narrowPopoverOpen ? 'true' : 'false');
+        }
+        if (narrowPopoverOpen) {
+          changelogBoard.classList.add('narrow-popover', 'from-dock', 'show');
+        } else {
+          changelogBoard.classList.remove('show', 'from-dock', 'narrow-popover');
+        }
+      }
+    };
+
     chrome.storage.local.get(['lastSeenVersion'], (result) => {
+      storageLoaded = true;
       const lastSeenVersion = result.lastSeenVersion;
 
       if (lastSeenVersion !== currentVersion) {
-        // Show board after a slight delay for smooth entry
-        setTimeout(() => {
-          changelogBoard.classList.add('show');
-        }, 300);
+        wideExpanded = true;
+        if (isWideViewport()) {
+          // Show board after a slight delay for smooth entry on wide desktop
+          setTimeout(() => {
+            entryReady = true;
+            syncChangelogLayout();
+          }, 300);
+        } else {
+          entryReady = true;
+          syncChangelogLayout();
+        }
+      } else {
+        wideExpanded = false;
+        entryReady = true;
+        syncChangelogLayout();
       }
     });
 
     closeChangelogBtn.addEventListener('click', () => {
-      changelogBoard.classList.remove('show');
-      // Save the current version to storage so it doesn't show again
+      // Save the current version to storage so next load starts collapsed as rocket dock
       chrome.storage.local.set({ lastSeenVersion: currentVersion });
+      wideExpanded = false;
+      wideFromDock = false;
+      narrowPopoverOpen = false;
+      syncChangelogLayout();
+    });
+
+    if (changelogDockBtn) {
+      changelogDockBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        document.querySelectorAll('.custom-select-wrapper.open').forEach((w) => w.classList.remove('open'));
+        if (isWideViewport()) {
+          wideExpanded = true;
+          wideFromDock = true;
+          entryReady = true;
+        } else {
+          narrowPopoverOpen = !narrowPopoverOpen;
+        }
+        syncChangelogLayout();
+      });
+    }
+
+    window.addEventListener('resize', syncChangelogLayout);
+    if (typeof window.matchMedia === 'function') {
+      const wideMql = window.matchMedia('(min-width: 1420px)');
+      if (wideMql && typeof wideMql.addEventListener === 'function') {
+        wideMql.addEventListener('change', syncChangelogLayout);
+      }
+    }
+
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && changelogBoard.classList.contains('show')) {
+        if (isWideViewport()) {
+          wideExpanded = false;
+          wideFromDock = false;
+        } else {
+          narrowPopoverOpen = false;
+        }
+        syncChangelogLayout();
+      }
+    });
+
+    document.addEventListener('mousedown', (e) => {
+      if (
+        !isWideViewport() &&
+        narrowPopoverOpen &&
+        !changelogBoard.contains(e.target) &&
+        (!changelogDockBtn || !changelogDockBtn.contains(e.target))
+      ) {
+        narrowPopoverOpen = false;
+        syncChangelogLayout();
+      }
     });
   }
 
@@ -2827,38 +3319,68 @@ async function applyI18n(lang) {
     });
   }
 
-  // 更新動態快捷鍵提示資訊
+  // 更新動態快捷鍵提示資訊（詞典總開關 + 全文翻譯 + 全文注音統一讀取 chrome.commands）
   function updateShortcutDesc(lang) {
-    const descEl = document.getElementById('inspectShortcutDesc');
-    if (!descEl) return;
+    const toggleExtDescEl = document.getElementById('toggleExtShortcutDesc');
+    const inspectDescEl = document.getElementById('inspectShortcutDesc');
+    const fullTransDescEl = document.getElementById('fullPageTransShortcutDesc');
+    if (!toggleExtDescEl && !inspectDescEl && !fullTransDescEl) return;
+
+    function renderCommandStatus(el, shortcutStr) {
+      if (!el) return;
+      const prefix = activeDict['optInspectShortcutCurrent'] || '當前快捷鍵：';
+      const hint = activeDict['optInspectShortcutModifyHint'] || '點擊右側按鈕修改或綁定。';
+      const none = activeDict['optInspectShortcutNone'] || '未設定快捷鍵。';
+      const parts = parseShortcutKeys(shortcutStr, isMacPlatform());
+      el.textContent = '';
+      if (parts.length > 0) {
+        el.appendChild(document.createTextNode(prefix.replace(/\s+$/, '')));
+        const combo = document.createElement('span');
+        combo.className = 'kbd-combo';
+        for (const part of parts) {
+          const kbd = document.createElement('kbd');
+          if (isSingleKeySymbol(part)) {
+            kbd.className = 'kbd-symbol';
+          }
+          kbd.textContent = part;
+          combo.appendChild(kbd);
+        }
+        el.appendChild(combo);
+        const sep = document.createElement('span');
+        sep.className = 'kbd-sep';
+        sep.setAttribute('aria-hidden', 'true');
+        sep.textContent = '·';
+        el.appendChild(sep);
+        el.appendChild(document.createTextNode(hint));
+      } else {
+        const space = (lang === 'en' || lang === 'ko') ? ' ' : '';
+        el.textContent = `${none}${space}${hint}`;
+      }
+    }
 
     if (chrome.commands && chrome.commands.getAll) {
       chrome.commands.getAll((commands) => {
-        let currentShortcut = '';
+        let toggleExtShortcut = '';
+        let rubyShortcut = '';
+        let fullTransShortcut = '';
         for (const cmd of commands) {
-          if (cmd.name === 'inspect-ruby') {
-            currentShortcut = cmd.shortcut;
-            break;
+          if (cmd.name === '_execute_action') {
+            toggleExtShortcut = cmd.shortcut;
+          } else if (cmd.name === 'inspect-ruby') {
+            rubyShortcut = cmd.shortcut;
+          } else if (cmd.name === 'toggle-full-translate') {
+            fullTransShortcut = cmd.shortcut;
           }
         }
-
-        const prefix = activeDict['optInspectShortcutCurrent'] || '當前快捷鍵：';
-        const hint = activeDict['optInspectShortcutModifyHint'] || '點擊右側按鈕修改或綁定。';
-        const none = activeDict['optInspectShortcutNone'] || '未設定快捷鍵。';
-
-        if (currentShortcut) {
-          const formattedShortcut = currentShortcut.replace(/Command/g, '⌘').replace(/Ctrl/g, 'Ctrl');
-          const separator = (lang === 'en' || lang === 'ko') ? '. ' : '。';
-          descEl.innerHTML = `${prefix}<kbd>${formattedShortcut}</kbd>${separator}${hint}`;
-          updateDemoRubyKeys(currentShortcut);
-        } else {
-          const space = (lang === 'en' || lang === 'ko') ? ' ' : '';
-          descEl.innerHTML = `${none}${space}${hint}`;
-          updateDemoRubyKeys('');
-        }
+        renderCommandStatus(toggleExtDescEl, toggleExtShortcut);
+        renderCommandStatus(inspectDescEl, rubyShortcut);
+        renderCommandStatus(fullTransDescEl, fullTransShortcut);
+        updateDemoRubyKeys(rubyShortcut);
       });
     } else {
-      descEl.innerText = "";
+      if (toggleExtDescEl) toggleExtDescEl.innerText = '';
+      if (inspectDescEl) inspectDescEl.innerText = '';
+      if (fullTransDescEl) fullTransDescEl.innerText = '';
       updateDemoRubyKeys('');
     }
   }
@@ -3027,14 +3549,31 @@ async function applyI18n(lang) {
         buildSingleCustomSelect(select);
       }
     });
+
+    // 區分鍵盤 Tab 導航與滑鼠點擊：原生 .theme-flat-select 在滑鼠選擇後自動卸除焦點，不殘留紅色聚焦框
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Tab') document.documentElement.dataset.kbdNav = '1';
+    }, true);
+    window.addEventListener('pointerdown', () => {
+      delete document.documentElement.dataset.kbdNav;
+    }, true);
+    document.querySelectorAll('select.theme-flat-select').forEach((sel) => {
+      sel.addEventListener('change', () => {
+        if (!document.documentElement.dataset.kbdNav) sel.blur();
+      });
+    });
   }
 
   initCustomSelects();
 
-  // 監聽視窗聚焦，當用戶從 chrome://extensions/shortcuts 返回時自動更新快捷鍵顯示
-  window.addEventListener('focus', () => {
+  // 監聽視窗聚焦與分頁切換，當用戶從 chrome://extensions/shortcuts 返回時自動更新快捷鍵顯示
+  const refreshCommandShortcuts = () => {
     const lang = document.getElementById('langToggle').value || 'zh-HK';
     updateShortcutDesc(lang);
+  };
+  window.addEventListener('focus', refreshCommandShortcuts);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) refreshCommandShortcuts();
   });
 
   // TOC Navigation Logic
@@ -3148,21 +3687,298 @@ async function applyI18n(lang) {
     });
   }
 
+  const ACCOUNT_I18N = {
+    'zh-HK': {
+      checking: '檢查中...',
+      connected: '● 已連接',
+      disconnected: '未連接',
+      signedOutTitle: '尚未登入帳號',
+      signedOutDesc: '登入後可享受生詞本多端自動雲備份，並與 iPhone 上的 JHK粵語詞典 App 同步。',
+      loginBtn: '立即登入',
+      logoutBtn: '退出登入',
+      defaultLearner: '粵語學習者',
+      syncSignedOut: '登入後自動同步生詞本',
+      syncPending: '，$1 個詞待同步',
+      syncing: '正在同步生詞本…',
+      syncOffline: '目前離線，連線後自動重試$1',
+      syncAuthError: '登入已失效，請重新登入後再同步',
+      syncRejected: '伺服器拒絕了 $1 個詞$2：$3',
+      syncFailed: '同步失敗：$1',
+      syncUnknownErr: '未知錯誤',
+      syncRetryAt: '；將於 $1 重試',
+      syncedAt: '生詞本已同步（$1）$2',
+      notSyncedYet: '生詞本尚未同步',
+      syncNowBtn: '立即同步',
+      syncingBtn: '同步中…',
+      modalTitle: '登入帳號',
+      modalDesc: '使用與 JHK粵語詞典 App 相同的帳號登入，即可在擴展與手機之間自動同步生詞本。',
+      googleBtn: '使用 Google 帳號一鍵登入',
+      googleLoggingIn: '登入中…',
+      googleError: 'Google 登入出錯',
+      orEmail: '或使用電郵驗證碼',
+      emailPlaceholder: '輸入電郵地址',
+      invalidEmail: '請輸入有效的電郵地址',
+      sendOtpBtn: '發送驗證碼',
+      sendingOtp: '發送中…',
+      sentPrefix: '驗證碼已發送至',
+      incompleteOtp: '請輸入完整的驗證碼',
+      verifyBtn: '驗證並登入',
+      verifying: '驗證中…',
+      backBtn: '← 返回修改電郵',
+      successTitle: '登入成功！',
+      successDesc: '生詞本雲端同步已啟動',
+    },
+    yue: {
+      checking: '檢查緊...',
+      connected: '● 已經連上',
+      disconnected: '仲未登入',
+      signedOutTitle: '仲未登入帳號',
+      signedOutDesc: '登入咗之後，生詞本會自動上雲端備份，仲可以同 iPhone 上面嘅 JHK粵語詞典 App 即時同步。',
+      loginBtn: '即刻登入',
+      logoutBtn: '登出帳號',
+      defaultLearner: '廣東話學習者',
+      syncSignedOut: '登入咗就會自動同步生詞本',
+      syncPending: '，仲有 $1 個詞等緊同步',
+      syncing: '同步緊生詞本…',
+      syncOffline: '目前離線，連返線之後會自動再試$1',
+      syncAuthError: '登入已經過期，唔該重新登入再同步',
+      syncRejected: '伺服器未能接受 $1 個詞$2：$3',
+      syncFailed: '未能同步：$1',
+      syncUnknownErr: '未知問題',
+      syncRetryAt: '；會喺 $1 再試',
+      syncedAt: '生詞本已經同步（$1）$2',
+      notSyncedYet: '生詞本仲未同步過',
+      syncNowBtn: '即刻同步',
+      syncingBtn: '同步緊…',
+      modalTitle: '登入 JYUT.HK 帳號',
+      modalDesc: '用返同 JHK粵語詞典 App 一樣嘅帳號登入，擴展同手機生詞本就會自動同步。',
+      googleBtn: '用 Google 帳號一鍵登入',
+      googleLoggingIn: '登入緊…',
+      googleError: 'Google 登入出咗問題',
+      orEmail: '或者用電郵驗證碼',
+      emailPlaceholder: '輸入電郵地址',
+      invalidEmail: '唔該輸入有效嘅電郵地址',
+      sendOtpBtn: '傳送驗證碼',
+      sendingOtp: '傳送緊…',
+      sentPrefix: '驗證碼已經寄去',
+      incompleteOtp: '唔該填齊 6 位驗證碼',
+      verifyBtn: '確認並登入',
+      verifying: '核對緊…',
+      backBtn: '← 返去修改電郵',
+      successTitle: '成功登入！',
+      successDesc: '已經開啟生詞本雲端同步',
+    },
+    'zh-CN': {
+      checking: '检查中...',
+      connected: '● 已连接',
+      disconnected: '未连接',
+      signedOutTitle: '尚未登录账号',
+      signedOutDesc: '登录后可享受生词本多端自动云备份，并与 iPhone 上的 JHK粤语词典 App 同步。',
+      loginBtn: '立即登录',
+      logoutBtn: '退出登录',
+      defaultLearner: '粤语学习者',
+      syncSignedOut: '登录后自动同步生词本',
+      syncPending: '，$1 个词待同步',
+      syncing: '正在同步生词本…',
+      syncOffline: '当前离线，联网后自动重试$1',
+      syncAuthError: '登录已失效，请重新登录后再同步',
+      syncRejected: '服务器拒绝了 $1 个词$2：$3',
+      syncFailed: '同步失败：$1',
+      syncUnknownErr: '未知错误',
+      syncRetryAt: '；将于 $1 重试',
+      syncedAt: '生词本已同步（$1）$2',
+      notSyncedYet: '生词本尚未同步',
+      syncNowBtn: '立即同步',
+      syncingBtn: '同步中…',
+      modalTitle: '登录账号',
+      modalDesc: '使用与 JHK粤语词典 App 相同的账号登录，即可在扩展与手机之间自动同步生词本。',
+      googleBtn: '使用 Google 账号一键登录',
+      googleLoggingIn: '登录中…',
+      googleError: 'Google 登录出错',
+      orEmail: '或使用邮箱验证码',
+      emailPlaceholder: '输入邮箱地址',
+      invalidEmail: '请输入有效的邮箱地址',
+      sendOtpBtn: '发送验证码',
+      sendingOtp: '发送中…',
+      sentPrefix: '验证码已发送至',
+      incompleteOtp: '请输入完整的验证码',
+      verifyBtn: '验证并登录',
+      verifying: '验证中…',
+      backBtn: '← 返回修改邮箱',
+      successTitle: '登录成功！',
+      successDesc: '生词本云端同步已启动',
+    },
+    en: {
+      checking: 'Checking...',
+      connected: '● Connected',
+      disconnected: 'Not signed in',
+      signedOutTitle: 'Not Signed In',
+      signedOutDesc: 'Sign in to back up your Wordbook to the cloud and sync with the JHK Cantonese Dictionary app on iPhone.',
+      loginBtn: 'Sign In',
+      logoutBtn: 'Sign Out',
+      defaultLearner: 'Cantonese Learner',
+      syncSignedOut: 'Sign in to sync your Wordbook automatically',
+      syncPending: ', $1 pending',
+      syncing: 'Syncing Wordbook…',
+      syncOffline: 'Offline — will retry automatically when back online$1',
+      syncAuthError: 'Session expired — please sign in again to sync',
+      syncRejected: 'Server rejected $1 word(s)$2: $3',
+      syncFailed: 'Sync failed: $1',
+      syncUnknownErr: 'Unknown error',
+      syncRetryAt: '; retrying at $1',
+      syncedAt: 'Wordbook synced ($1)$2',
+      notSyncedYet: 'Wordbook not synced yet',
+      syncNowBtn: 'Sync Now',
+      syncingBtn: 'Syncing…',
+      modalTitle: 'Sign In',
+      modalDesc: 'Sign in with the same account as the JHK Cantonese Dictionary app to sync your Wordbook across devices.',
+      googleBtn: 'Continue with Google',
+      googleLoggingIn: 'Signing in…',
+      googleError: 'Google sign-in failed',
+      orEmail: 'or sign in with email code',
+      emailPlaceholder: 'Enter your email address',
+      invalidEmail: 'Please enter a valid email address',
+      sendOtpBtn: 'Send Verification Code',
+      sendingOtp: 'Sending…',
+      sentPrefix: 'Code sent to',
+      incompleteOtp: 'Please enter the full 6-digit code',
+      verifyBtn: 'Verify & Sign In',
+      verifying: 'Verifying…',
+      backBtn: '← Change email',
+      successTitle: 'Signed In!',
+      successDesc: 'Wordbook cloud sync is now active',
+    },
+    ja: {
+      checking: '確認中...',
+      connected: '● 接続済み',
+      disconnected: '未ログイン',
+      signedOutTitle: '未ログイン',
+      signedOutDesc: 'ログインすると単語帳がクラウドに自動バックアップされ、iPhone の「JHK粵語詞典」アプリと同期できます。',
+      loginBtn: 'ログイン',
+      logoutBtn: 'ログアウト',
+      defaultLearner: '広東語学習者',
+      syncSignedOut: 'ログイン後に単語帳を自動同期します',
+      syncPending: '（未同期 $1 件）',
+      syncing: '単語帳を同期中…',
+      syncOffline: 'オフライン中・接続復帰後に再試行します$1',
+      syncAuthError: 'セッションの有効期限切れです。再ログインしてください',
+      syncRejected: 'サーバーが $1 件を拒否しました$2：$3',
+      syncFailed: '同期失敗：$1',
+      syncUnknownErr: '不明なエラー',
+      syncRetryAt: '（$1 に再試行）',
+      syncedAt: '単語帳を同期済み（$1）$2',
+      notSyncedYet: '単語帳はまだ同期されていません',
+      syncNowBtn: '今すぐ同期',
+      syncingBtn: '同期中…',
+      modalTitle: 'アカウントにログイン',
+      modalDesc: '「JHK粵語詞典」アプリと同じアカウントでログインすると、拡張機能とアプリ間で単語帳を同期できます。',
+      googleBtn: 'Google アカウントでログイン',
+      googleLoggingIn: 'ログイン中…',
+      googleError: 'Google ログインエラー',
+      orEmail: 'またはメール認証コード',
+      emailPlaceholder: 'メールアドレスを入力',
+      invalidEmail: '有効なメールアドレスを入力してください',
+      sendOtpBtn: '認証コードを送信',
+      sendingOtp: '送信中…',
+      sentPrefix: '認証コード送信先：',
+      incompleteOtp: '6桁の認証コードを入力してください',
+      verifyBtn: '認証してログイン',
+      verifying: '認証中…',
+      backBtn: '← メールアドレスを変更',
+      successTitle: 'ログイン完了！',
+      successDesc: '単語帳のクラウド同期が有効になりました',
+    },
+    ko: {
+      checking: '확인 중...',
+      connected: '● 연결됨',
+      disconnected: '로그인 안 됨',
+      signedOutTitle: '아직 로그인하지 않았습니다',
+      signedOutDesc: '로그인하면 단어장이 클라우드에 자동 백업되고 iPhone의 「JHK粵語詞典」 앱과 동기화됩니다.',
+      loginBtn: '로그인',
+      logoutBtn: '로그아웃',
+      defaultLearner: '광둥어 학습자',
+      syncSignedOut: '로그인 후 단어장이 자동 동기화됩니다',
+      syncPending: ' ($1개 대기 중)',
+      syncing: '단어장 동기화 중…',
+      syncOffline: '오프라인 상태 — 연결 후 자동 재시도$1',
+      syncAuthError: '로그인이 만료되었습니다. 다시 로그인해 주세요',
+      syncRejected: '서버에서 $1개 단어를 거부함$2: $3',
+      syncFailed: '동기화 실패: $1',
+      syncUnknownErr: '알 수 없는 오류',
+      syncRetryAt: ' ($1 재시도)',
+      syncedAt: '단어장 동기화됨 ($1)$2',
+      notSyncedYet: '아직 동기화되지 않음',
+      syncNowBtn: '지금 동기화',
+      syncingBtn: '동기화 중…',
+      modalTitle: '계정 로그인',
+      modalDesc: '「JHK粵語詞典」 앱과 동일한 계정으로 로그인하면 확장 프로그램과 앱 간에 단어장이 동기화됩니다.',
+      googleBtn: 'Google 계정으로 로그인',
+      googleLoggingIn: '로그인 중…',
+      googleError: 'Google 로그인 오류',
+      orEmail: '또는 이메일 인증번호 사용',
+      emailPlaceholder: '이메일 주소 입력',
+      invalidEmail: '올바른 이메일 주소를 입력해 주세요',
+      sendOtpBtn: '인증번호 보내기',
+      sendingOtp: '전송 중…',
+      sentPrefix: '인증번호 전송 대상:',
+      incompleteOtp: '6자리 인증번호를 모두 입력해 주세요',
+      verifyBtn: '인증 및 로그인',
+      verifying: '인증 중…',
+      backBtn: '← 이메일 수정으로 돌아가기',
+      successTitle: '로그인 성공!',
+      successDesc: '단어장 클라우드 동기화가 시작되었습니다',
+    },
+  };
+
+  function ac(key) {
+    const curLang = resolveUiLang(document.getElementById('langToggle')?.value);
+    return (ACCOUNT_I18N[curLang] && ACCOUNT_I18N[curLang][key]) || ACCOUNT_I18N['zh-HK'][key] || key;
+  }
+
+  function applyLoginModalI18n() {
+    const setTxt = (id, key) => {
+      const el = document.getElementById(id);
+      if (el) el.textContent = ac(key);
+    };
+    setTxt('optLoginModalTitle', 'modalTitle');
+    setTxt('optLoginModalDesc', 'modalDesc');
+    const googleBtn = document.getElementById('optLoginGoogleBtn');
+    if (googleBtn && !googleBtn.disabled) setTxt('optLoginGoogleLabel', 'googleBtn');
+    setTxt('optLoginOrDivider', 'orEmail');
+    const emailInput = document.getElementById('optLoginEmailInput');
+    if (emailInput) emailInput.placeholder = ac('emailPlaceholder');
+    const sendBtn = document.getElementById('optLoginSendOtpBtn');
+    if (sendBtn && !sendBtn.disabled) sendBtn.textContent = ac('sendOtpBtn');
+    setTxt('optLoginSentPrefix', 'sentPrefix');
+    const verifyBtn = document.getElementById('optLoginVerifyBtn');
+    if (verifyBtn && !verifyBtn.disabled) verifyBtn.textContent = ac('verifyBtn');
+    setTxt('optLoginBackBtn', 'backBtn');
+    setTxt('optLoginSuccessTitle', 'successTitle');
+    setTxt('optLoginSuccessDesc', 'successDesc');
+  }
+
   /** 生詞本同步狀態（background 寫入 wordbook_sync_status）→ 顯示文字 */
   function describeSyncStatus(status) {
-    const fmt = (t) => (t ? new Date(t).toLocaleString() : '');
-    if (!status || status.state === 'signed_out') return { tone: 'muted', text: '登入後自動同步生詞本' };
-    const pending = status.pending ? `，${status.pending} 個詞待同步` : '';
-    if (status.state === 'syncing') return { tone: 'info', text: '正在同步生詞本…' };
-    if (status.state === 'offline') return { tone: 'warn', text: `目前離線，連線後自動重試${pending}` };
-    if (status.state === 'auth_error') return { tone: 'error', text: '登入已失效，請重新登入後再同步' };
+    const fmt = (ts) => (ts ? new Date(ts).toLocaleString() : '');
+    if (!status || status.state === 'signed_out') return { tone: 'muted', text: ac('syncSignedOut') };
+    const pending = status.pending ? ac('syncPending').replace('$1', status.pending) : '';
+    if (status.state === 'syncing') return { tone: 'info', text: ac('syncing') };
+    if (status.state === 'offline') return { tone: 'warn', text: ac('syncOffline').replace('$1', pending) };
+    if (status.state === 'auth_error') return { tone: 'error', text: ac('syncAuthError') };
     if (status.state === 'error') {
       const e = status.lastError || {};
       const names = (status.rejected || []).map((r) => r.character).slice(0, 5).join('、');
-      const detail = e.kind === 'rejected' ? `伺服器拒絕了 ${e.count || 1} 個詞${names ? `（${names}）` : ''}：${e.message || e.code || ''}` : `同步失敗：${e.message || e.code || '未知錯誤'}`;
-      return { tone: 'error', text: `${detail}${status.retryAt ? `；將於 ${fmt(status.retryAt)} 重試` : ''}` };
+      const detail = e.kind === 'rejected'
+        ? ac('syncRejected').replace('$1', e.count || 1).replace('$2', names ? `（${names}）` : '').replace('$3', e.message || e.code || '')
+        : ac('syncFailed').replace('$1', e.message || e.code || ac('syncUnknownErr'));
+      return { tone: 'error', text: `${detail}${status.retryAt ? ac('syncRetryAt').replace('$1', fmt(status.retryAt)) : ''}` };
     }
-    return { tone: 'ok', text: status.lastSyncAt ? `生詞本已同步（${fmt(status.lastSyncAt)}）${pending}` : '生詞本尚未同步' };
+    return {
+      tone: 'ok',
+      text: status.lastSyncAt
+        ? ac('syncedAt').replace('$1', fmt(status.lastSyncAt)).replace('$2', pending)
+        : ac('notSyncedYet'),
+    };
   }
 
   function initOptionsAccount() {
@@ -3208,10 +4024,10 @@ async function applyI18n(lang) {
         return;
       }
       const { tone, text } = describeSyncStatus(status);
-      paint(el, tone, `<span style="flex:1;min-width:200px;font-weight:500">${escapeAccountHtml(text)}</span><button id="optSyncNowBtn" style="${BTN}">立即同步</button>`);
+      paint(el, tone, `<span style="flex:1;min-width:200px;font-weight:500">${escapeAccountHtml(text)}</span><button id="optSyncNowBtn" style="${BTN}">${escapeAccountHtml(ac('syncNowBtn'))}</button>`);
       document.getElementById('optSyncNowBtn')?.addEventListener('click', async function () {
         this.disabled = true;
-        this.textContent = '同步中…';
+        this.textContent = ac('syncingBtn');
         const res = await authMessage('JYUT_WORDBOOK_SYNC', { manual: true });
         renderSyncStatus(res.status);
       });
@@ -3227,11 +4043,11 @@ async function applyI18n(lang) {
       // Badge status
       if (badgeStatus) {
         if (_extensionLoggedIn) {
-          badgeStatus.textContent = '● 已連接';
+          badgeStatus.textContent = ac('connected');
           badgeStatus.style.background = 'rgba(34, 197, 94, 0.15)';
           badgeStatus.style.color = '#16a34a';
         } else {
-          badgeStatus.textContent = '未連接';
+          badgeStatus.textContent = ac('disconnected');
           badgeStatus.style.background = 'var(--bg-input)';
           badgeStatus.style.color = 'var(--text-muted)';
         }
@@ -3243,12 +4059,12 @@ async function applyI18n(lang) {
           cardContent.innerHTML = `
             <div style="display: flex; align-items: center; justify-content: space-between; gap: 20px; flex-wrap: wrap;">
               <div style="flex: 1; min-width: 240px;">
-                <div style="font-size: 14px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">尚未登入帳號</div>
-                <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.5;">登入後可享受生詞本多端自動雲備份、與 JYUT.HK 手機 APP 同步等專屬服務。</div>
+                <div style="font-size: 14px; font-weight: 600; color: var(--text-primary); margin-bottom: 4px;">${escapeAccountHtml(ac('signedOutTitle'))}</div>
+                <div style="font-size: 13px; color: var(--text-secondary); line-height: 1.5;">${escapeAccountHtml(ac('signedOutDesc'))}</div>
               </div>
               <button id="optLoginBtn" style="display: inline-flex; align-items: center; gap: 8px; padding: 9px 18px; border-radius: 9px; background: var(--primary-solid, var(--primary)); color: var(--on-primary-solid, #FFF7F3); border: none; font-size: 13px; font-weight: 600; cursor: pointer; transition: all 0.2s ease; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.16);">
                 <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"></path><polyline points="10 17 15 12 10 7"></polyline><line x1="15" y1="12" x2="3" y2="12"></line></svg>
-                <span>立即登入</span>
+                <span>${escapeAccountHtml(ac('loginBtn'))}</span>
               </button>
             </div>
           `;
@@ -3259,7 +4075,7 @@ async function applyI18n(lang) {
           const displayUser = user || {};
           const avatarUrl = safeAvatarUrl(displayUser.avatar);
           const avatarHtml = avatarUrl
-            ? `<img src="${escapeAccountHtml(avatarUrl)}" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; box-shadow: var(--shadow);" alt="${escapeAccountHtml(displayUser.name || '用戶')}" />`
+            ? `<img src="${escapeAccountHtml(avatarUrl)}" style="width: 44px; height: 44px; border-radius: 50%; object-fit: cover; box-shadow: var(--shadow);" alt="${escapeAccountHtml(displayUser.name || ac('defaultLearner'))}" />`
             : `<div style="width: 44px; height: 44px; border-radius: 50%; background: var(--primary); color: #fff; font-size: 18px; display: flex; align-items: center; justify-content: center; font-weight: bold; box-shadow: var(--shadow);">${escapeAccountHtml((displayUser.name || displayUser.email || 'U').charAt(0).toUpperCase())}</div>`;
 
           cardContent.innerHTML = `
@@ -3267,13 +4083,13 @@ async function applyI18n(lang) {
               <div style="display: flex; align-items: center; gap: 14px;">
                 ${avatarHtml}
                 <div>
-                  <span style="font-size: 15px; font-weight: 700; color: var(--text-primary);">${escapeAccountHtml(displayUser.name || (displayUser.email ? displayUser.email.split('@')[0] : '粵語學習者'))}</span>
+                  <span style="font-size: 15px; font-weight: 700; color: var(--text-primary);">${escapeAccountHtml(displayUser.name || (displayUser.email ? displayUser.email.split('@')[0] : ac('defaultLearner')))}</span>
                   <div style="font-size: 12px; color: var(--text-muted); margin-top: 2px;">${escapeAccountHtml(displayUser.email || '')}</div>
                 </div>
               </div>
               <button id="optLogoutBtn" style="display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 6px; border: 1px solid rgba(239, 68, 68, 0.2); background: rgba(239, 68, 68, 0.08); color: #ef4444; font-size: 12px; font-weight: 500; cursor: pointer; transition: all 0.2s ease;">
                 <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"></path><polyline points="16 17 21 12 16 7"></polyline><line x1="21" y1="12" x2="9" y2="12"></line></svg>
-                <span>退出登入</span>
+                <span>${escapeAccountHtml(ac('logoutBtn'))}</span>
               </button>
             </div>
           `;
@@ -3322,7 +4138,13 @@ async function applyI18n(lang) {
     }
 
     // Initial render
+    applyLoginModalI18n();
     readAndRender();
+
+    window.__refreshOptionsAccountLang = () => {
+      applyLoginModalI18n();
+      readAndRender();
+    };
 
     // Re-render on storage changes (login/logout from other tabs or auth bridge)
     chrome.storage.onChanged.addListener((changes, area) => {
@@ -3380,7 +4202,8 @@ async function applyI18n(lang) {
     const googleBtn = document.getElementById('optLoginGoogleBtn');
     const googleLabel = document.getElementById('optLoginGoogleLabel');
     if (googleBtn) googleBtn.disabled = false;
-    if (googleLabel) googleLabel.textContent = '使用 Google 帳號一鍵登入';
+    applyLoginModalI18n();
+    if (googleLabel) googleLabel.textContent = ac('googleBtn');
     const loginError = document.getElementById('optLoginError');
     if (loginError) loginError.style.display = 'none';
     const otpError = document.getElementById('optLoginOtpError');
@@ -3421,7 +4244,7 @@ async function applyI18n(lang) {
     const googleLabel = document.getElementById('optLoginGoogleLabel');
     if (loginError) loginError.style.display = 'none';
     this.disabled = true;
-    if (googleLabel) googleLabel.textContent = '登入中…';
+    if (googleLabel) googleLabel.textContent = ac('googleLoggingIn');
 
     try {
       const result = await globalThis.JyutOAuthLogin.signInWithGoogle({
@@ -3430,6 +4253,7 @@ async function applyI18n(lang) {
       });
       if (!result?.ok) return;
 
+      GoogleAnalytics.fireEvent('auth_action', { action: 'login_google', source: 'options' });
       document.getElementById('optLoginStepEmail').style.display = 'none';
       document.getElementById('optLoginStepSuccess').style.display = 'block';
       try {
@@ -3438,12 +4262,12 @@ async function applyI18n(lang) {
       setTimeout(hideOptLoginModal, 1500);
     } catch (e) {
       if (loginError) {
-        loginError.textContent = e?.message || 'Google 登入出錯';
+        loginError.textContent = e?.message || ac('googleError');
         loginError.style.display = 'block';
       }
     } finally {
       this.disabled = false;
-      if (googleLabel) googleLabel.textContent = '使用 Google 帳號一鍵登入';
+      if (googleLabel) googleLabel.textContent = ac('googleBtn');
     }
   });
 
@@ -3453,16 +4277,16 @@ async function applyI18n(lang) {
     const googleBtn = document.getElementById('optLoginGoogleBtn');
     const googleLabel = document.getElementById('optLoginGoogleLabel');
     if (googleBtn) googleBtn.disabled = false;
-    if (googleLabel) googleLabel.textContent = '使用 Google 帳號一鍵登入';
+    if (googleLabel) googleLabel.textContent = ac('googleBtn');
     const loginError = document.getElementById('optLoginError');
     const email = emailInput?.value.trim();
     if (!email || !email.includes('@')) {
-      if (loginError) { loginError.textContent = '請輸入有效的電郵地址'; loginError.style.display = 'block'; }
+      if (loginError) { loginError.textContent = ac('invalidEmail'); loginError.style.display = 'block'; }
       return;
     }
     if (loginError) loginError.style.display = 'none';
     this.disabled = true;
-    this.textContent = '發送中…';
+    this.textContent = ac('sendingOtp');
     try {
       const res = await fetch(`${OPT_SUPABASE_URL}/auth/v1/otp`, {
         method: 'POST',
@@ -3483,7 +4307,7 @@ async function applyI18n(lang) {
       if (loginError) { loginError.textContent = e.message; loginError.style.display = 'block'; }
     } finally {
       this.disabled = false;
-      this.textContent = '發送驗證碼';
+      this.textContent = ac('sendOtpBtn');
     }
   });
 
@@ -3499,7 +4323,7 @@ async function applyI18n(lang) {
     const otpError = document.getElementById('optLoginOtpError');
     const token = optOtp?.getValue() || '';
     if (token.length < 6) {
-      if (otpError) { otpError.textContent = '請輸入完整的驗證碼'; otpError.style.display = 'block'; }
+      if (otpError) { otpError.textContent = ac('incompleteOtp'); otpError.style.display = 'block'; }
       optOtp?.setInvalid(true);
       optOtp?.focus();
       return;
@@ -3509,7 +4333,7 @@ async function applyI18n(lang) {
     optOtp?.setDisabled(true);
     if (verifyBtn) {
       verifyBtn.disabled = true;
-      verifyBtn.textContent = '驗證中…';
+      verifyBtn.textContent = ac('verifying');
     }
     let ok = false;
     try {
@@ -3551,6 +4375,7 @@ async function applyI18n(lang) {
 
       // Show success
       ok = true;
+      GoogleAnalytics.fireEvent('auth_action', { action: 'login_otp', source: 'options' });
       document.getElementById('optLoginStepOtp').style.display = 'none';
       document.getElementById('optLoginStepSuccess').style.display = 'block';
       setTimeout(hideOptLoginModal, 2000);
@@ -3561,7 +4386,7 @@ async function applyI18n(lang) {
       optOtp?.setDisabled(false);
       if (verifyBtn) {
         verifyBtn.disabled = false;
-        verifyBtn.textContent = '驗證並登入';
+        verifyBtn.textContent = ac('verifyBtn');
       }
       if (!ok) {
         optOtp?.setInvalid(true);

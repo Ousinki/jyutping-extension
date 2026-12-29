@@ -13,6 +13,7 @@
  *  3. 清除開發版留下、已不再使用的鍵（定時把 session 推給桌面 App 的記錄等）。
  *  4. 懸浮窗主題：舊主題（經典 / 香港紅 / 深邃夜色 / 墨韻 / 海洋藍 / 暖陽 / 薄荷綠 / 毛玻璃）
  *     換成 JHK 書布版本 + 紙面明暗（bookcloth-editions.js 的 migrateLegacyThemeSettings），寫上版本標記。
+ *  5. Azure 語音金鑰：由 chrome.storage.sync 搬到 chrome.storage.local（migrateAzureTtsKey），不再經瀏覽器同步。
  *
  * 不依賴 chrome.*，方便在 Node 中以 1.5.7 格式的資料測試。
  */
@@ -35,6 +36,30 @@ export async function migrateThemeSettings({ sync }) {
   return result;
 }
 
+/** Azure 語音金鑰：使用者自己的第三方密鑰，只存在本機（chrome.storage.local） */
+export const AZURE_TTS_KEY = 'azureTtsKey';
+
+/**
+ * Azure 語音金鑰由 chrome.storage.sync 搬到 chrome.storage.local（可重複執行）。
+ *
+ * 1.6.0 之前金鑰存在 sync，會經瀏覽器帳號同步到其他裝置；現在與 AI API Key 一樣只留在本機。
+ * sync 裡有值時：本機沒有才搬過來（本機已有的以本機為準），然後一律從 sync 刪除。
+ * onInstalled 'update' 與 onStartup 都會呼叫：另一部仍是舊版的裝置之後再寫入 sync，下次啟動也會搬走。
+ * @returns {Promise<boolean>} 這次有沒有清掉 sync 裡的金鑰
+ */
+export async function migrateAzureTtsKey({ local, sync }) {
+  const fromSync = (await sync.get([AZURE_TTS_KEY])) || {};
+  if (fromSync[AZURE_TTS_KEY] === undefined) return false;
+  const syncedKey = typeof fromSync[AZURE_TTS_KEY] === 'string' ? fromSync[AZURE_TTS_KEY].trim() : '';
+  if (syncedKey) {
+    const fromLocal = (await local.get([AZURE_TTS_KEY])) || {};
+    // 先寫本機再刪 sync：中途失敗也不會兩邊都沒有
+    if (!fromLocal[AZURE_TTS_KEY]) await local.set({ [AZURE_TTS_KEY]: syncedKey });
+  }
+  await sync.remove([AZURE_TTS_KEY]);
+  return true;
+}
+
 export const MIGRATED_KEY = 'storage_migrated_to';
 
 /** 1.5.7 及更早版本內建的 Edge 語音伺服器 */
@@ -46,7 +71,7 @@ export const OBSOLETE_LOCAL_KEYS = ['desktop_handoff_offered_for', 'desktop_brid
 const stripSlash = (url) => String(url || '').trim().replace(/\/+$/, '');
 
 export async function migrateStorage({ local, sync, previousVersion = '', version = '' }) {
-  const report = { from: previousVersion, to: version, ttsReset: false, wordsFixed: 0, duplicatesMerged: 0, foldersFixed: false, removedKeys: [], theme: null };
+  const report = { from: previousVersion, to: version, ttsReset: false, wordsFixed: 0, duplicatesMerged: 0, foldersFixed: false, removedKeys: [], theme: null, azureKeyMoved: false };
 
   // ---- 1. Edge 語音伺服器 ----
   const tts = await sync.get(['edgeTtsMode', 'edgeTtsUrl']);
@@ -144,6 +169,9 @@ export async function migrateStorage({ local, sync, previousVersion = '', versio
   // ---- 4. 懸浮窗主題 → 書布版本 ----
   const theme = await migrateThemeSettings({ sync });
   if (theme) report.theme = theme.set;
+
+  // ---- 5. Azure 語音金鑰：sync → local ----
+  report.azureKeyMoved = await migrateAzureTtsKey({ local, sync });
 
   // ---- 3. 清理 ----
   const obsolete = await local.get(OBSOLETE_LOCAL_KEYS);

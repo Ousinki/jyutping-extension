@@ -11,9 +11,11 @@
 // 文案按擴展自己的介面語言（uiLang → extensionLang → zh-HK，與 options.js / whats-new.js 一致），
 // 而不是 chrome.i18n.getMessage() 所跟隨的瀏覽器語言。
 
+import { DEFAULT_UI_LANG, resolveUiLang, loadMergedLocaleMessages } from './lang-preferences.js';
+
 export const ACTION_MENU_LIMIT = 6;
-export const DEFAULT_LANG = 'zh-HK';
-export const LOCALE_FOLDERS = { 'zh-HK': 'zh_TW', 'zh-CN': 'zh_CN', en: 'en', ja: 'ja', ko: 'ko' };
+export const DEFAULT_LANG = DEFAULT_UI_LANG;
+export { resolveUiLang };
 
 // 網頁右鍵選單出現的位置（"all" 會包含工具列圖標，這裡刻意排除）
 export const PAGE_CONTEXTS = ['page', 'frame', 'selection', 'link', 'editable', 'image', 'video', 'audio'];
@@ -21,7 +23,7 @@ export const ACTION_CONTEXTS = ['action'];
 
 export const MENU_MESSAGE_KEYS = [
   'extName', 'ctxMenuDisable', 'ctxMenuEnable', 'optPopupStyle', 'optStyleFull', 'optStyleCompact', 'optStyleRuby',
-  'ctxMenuToggleRuby', 'ctxAddWord', 'ctxOpenWordbook', 'ctxMenuSettings',
+  'ctxMenuToggleRuby', 'ctxMenuToggleFullTrans', 'ctxAddWord', 'ctxOpenWordbook', 'ctxMenuSettings',
 ];
 
 // 文案載入失敗時的後備（繁體中文）
@@ -32,31 +34,24 @@ export const FALLBACK_MESSAGES = {
   optPopupStyle: '懸浮窗樣式',
   optStyleFull: '完整模式',
   optStyleCompact: '精簡音標',
-  optStyleRuby: '網頁內嵌 Ruby',
+  optStyleRuby: '內嵌注音',
   ctxMenuToggleRuby: '全文粵語注音',
+  ctxMenuToggleFullTrans: '全文自動翻譯',
   ctxAddWord: '加入生詞本',
   ctxOpenWordbook: '打開生詞本',
   ctxMenuSettings: '詞典設定...',
 };
 
-/** 與 options.js / whats-new.js 相同：uiLang → extensionLang → 預設 zh-HK */
-export function resolveUiLang(uiLang, extensionLang) {
-  if (LOCALE_FOLDERS[uiLang]) return uiLang;
-  if (LOCALE_FOLDERS[extensionLang]) return extensionLang;
-  return DEFAULT_LANG;
-}
-
-/** 由 _locales 的 messages.json 內容建立翻譯函式（缺的鍵用後備文案） */
+/** 由 messages.json 內容建立翻譯函式（缺的鍵用後備文案） */
 export function createTranslator(messages) {
   return (key) => (messages && messages[key] && messages[key].message) || FALLBACK_MESSAGES[key] || key;
 }
 
-/** 讀取某語言的選單文案；失敗時回傳只含後備文案的翻譯函式 */
+/** 讀取某語言的選單文案（支援 yue 粵文並自動回退 zh_TW）；失敗時回傳只含後備文案的翻譯函式 */
 export async function loadMenuTranslator(lang, { fetchFn = fetch, getURL } = {}) {
-  const folder = LOCALE_FOLDERS[lang] || LOCALE_FOLDERS[DEFAULT_LANG];
   try {
-    const res = await fetchFn(getURL(`_locales/${folder}/messages.json`));
-    return createTranslator(await res.json());
+    const merged = await loadMergedLocaleMessages(lang, { fetchFn, getURL });
+    return createTranslator(merged);
   } catch (e) {
     return createTranslator(null);
   }
@@ -70,6 +65,7 @@ export const ACTION_IDS = {
   modeCompact: 'action-mode-compact',
   modeRuby: 'action-mode-ruby',
   toggleRuby: 'action-toggle-ruby',
+  toggleFullTrans: 'action-toggle-full-trans',
   openWordbook: 'action-open-wordbook',
 };
 
@@ -81,6 +77,7 @@ export const PAGE_IDS = {
   modeCompact: 'mode-compact',
   modeRuby: 'mode-ruby',
   toggleRuby: 'toggle-ruby-menu',
+  toggleFullTrans: 'toggle-full-trans-menu',
   addToWordbook: 'add-to-wordbook',
   openWordbook: 'open-wordbook',
   openSettings: 'open-settings',
@@ -103,11 +100,11 @@ export function buildContextMenuItems(t, { enabled, displayStyle }) {
     { id: ids.modeRuby, parentId: styleParent, title: t('optStyleRuby'), type: 'radio', checked: displayStyle === 'ruby', contexts },
   ];
   return [
-    // 工具列圖標右鍵：頂層 4 項，樣式單選放在子選單內（頂層不會出現分隔線）
-    { id: ACTION_IDS.toggle, title: toggleTitle(t, enabled), contexts: A },
+    // 工具列圖標右鍵：頂層 4 項（<= ACTION_MENU_LIMIT 6），單擊圖標本身即開關故不重複放開關，樣式單選放在子選單內（頂層不會出現分隔線）
     { id: ACTION_IDS.popupStyle, title: t('optPopupStyle'), contexts: A },
     ...styleRadios(ACTION_IDS, ACTION_IDS.popupStyle, A),
     { id: ACTION_IDS.toggleRuby, title: t('ctxMenuToggleRuby'), contexts: A },
+    { id: ACTION_IDS.toggleFullTrans, title: t('ctxMenuToggleFullTrans'), contexts: A },
     { id: ACTION_IDS.openWordbook, title: t('ctxOpenWordbook'), contexts: A },
 
     // 網頁右鍵：「粵語懸浮詞典」子選單（結構與工具列一致，另加加入生詞本與設定）
@@ -116,6 +113,7 @@ export function buildContextMenuItems(t, { enabled, displayStyle }) {
     { id: PAGE_IDS.popupStyle, parentId, title: t('optPopupStyle'), contexts: P },
     ...styleRadios(PAGE_IDS, PAGE_IDS.popupStyle, P),
     { id: PAGE_IDS.toggleRuby, parentId, title: t('ctxMenuToggleRuby'), contexts: P },
+    { id: PAGE_IDS.toggleFullTrans, parentId, title: t('ctxMenuToggleFullTrans'), contexts: P },
     { id: PAGE_IDS.addToWordbook, parentId, title: t('ctxAddWord'), contexts: ['selection'] },
     { id: PAGE_IDS.openWordbook, parentId, title: t('ctxOpenWordbook'), contexts: P },
     { id: 'sep-settings', parentId, type: 'separator', contexts: P },
@@ -147,6 +145,8 @@ const COMMANDS = {
   [PAGE_IDS.modeRuby]: 'mode-ruby',
   [ACTION_IDS.toggleRuby]: 'toggle-ruby',
   [PAGE_IDS.toggleRuby]: 'toggle-ruby',
+  [ACTION_IDS.toggleFullTrans]: 'toggle-full-translate',
+  [PAGE_IDS.toggleFullTrans]: 'toggle-full-translate',
   [ACTION_IDS.openWordbook]: 'open-wordbook',
   [PAGE_IDS.openWordbook]: 'open-wordbook',
   [PAGE_IDS.addToWordbook]: 'add-to-wordbook',

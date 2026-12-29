@@ -13,6 +13,11 @@ import {
   migrateLegacyThemeSettings, normalizeThemeSettings, LEGACY_THEME_MAP,
 } from '../bookcloth-editions.js';
 import { migrateStorage, migrateThemeSettings } from '../storage-migration.js';
+import {
+  RUBY_TAB_PALETTES,
+  normalizeRubyRtBackground,
+  resolveRubyTabPalette,
+} from '../src/shared/ruby-tab-palette.js';
 
 const read = (f) => readFileSync(new URL('../' + f, import.meta.url), 'utf8');
 const SURFACES = ['light', 'dark'];
@@ -362,6 +367,278 @@ describe('素麻（淺色布面）', () => {
 
   test('選項頁：每日輪換色樣只含參與輪換的六款', () => {
     assert.match(read('options.js'), /DAILY_EDITION_IDS\.map\(editionById\)/);
+  });
+
+  test('內嵌注音懸停色板與預覽：淺 / 深模式皆符合 WCAG AA ≥ 4.5:1，無藍色選中光暈與 Ruby 殘留術語', () => {
+    const optHtml = read('options.html');
+    const indexSrc = read('src/content/index.js');
+    const zhTw = JSON.parse(read('_locales/zh_TW/messages.json'));
+    const zhCn = JSON.parse(read('_locales/zh_CN/messages.json'));
+
+    assert.doesNotMatch(zhTw.optRubyHoverStyleDesc.message, /Ruby/i);
+    assert.doesNotMatch(zhCn.optRubyHoverStyleDesc.message, /Ruby/i);
+    assert.doesNotMatch(zhTw.optRubyRtBgToggle.message, /Ruby/i);
+    assert.doesNotMatch(zhCn.optRubyRtBgToggle.message, /Ruby/i);
+
+    assert.doesNotMatch(optHtml, /rgba\(24,\s*144,\s*255/, '移除舊版藍色選中光暈');
+    assert.equal((optHtml.match(/class="ruby-color-dot"/g) || []).length, 10, '高亮樣式與懸停字體樣式共 10 枚純色選項均採用無文字圓點色卡');
+    assert.equal((optHtml.match(/class="ruby-deco-chip"/g) || []).length, 4, '兩組選擇器的虛線底線與虛線外框均採用無文字幾何 SVG 圖標');
+    assert.match(optHtml, /<label id="rubyRtBgLabel"/, '保留 label 結構以維持注音背景下拉選單緊湊寬度');
+    assert.match(optHtml, /#rubyDemo\.fade-bg\s+\.demo-ruby-rt/, '消散背景在預覽中有獨立視覺呈現');
+
+    const rootBlock = optHtml.match(/:root\s*\{([\s\S]*?)\n      \}/);
+    const darkBlock = optHtml.match(/:root\[data-theme="dark"\]\s*\{([\s\S]*?)\n      \}/);
+    assert.ok(rootBlock && darkBlock);
+
+    for (const token of ['--ink-ruby-red', '--ink-ruby-blue', '--ink-ruby-green', '--ink-ruby-orange', '--ink-ruby-purple']) {
+      const lMatch = rootBlock[1].match(new RegExp(`${token}:\\s*(#[0-9a-fA-F]{6})`));
+      const dMatch = darkBlock[1].match(new RegExp(`${token}:\\s*(#[0-9a-fA-F]{6})`));
+      assert.ok(lMatch, `light ${token} defined`);
+      assert.ok(dMatch, `dark ${token} defined`);
+      assert.ok(contrastRatio(lMatch[1], '#F0E9DE') >= 4.5, `light ${token} (${lMatch[1]}) >= 4.5:1 on #F0E9DE`);
+      assert.ok(contrastRatio(lMatch[1], '#FFFDF9') >= 4.5, `light ${token} (${lMatch[1]}) >= 4.5:1 on solid #FFFDF9`);
+      assert.ok(contrastRatio(dMatch[1], '#262223') >= 4.5, `dark ${token} (${dMatch[1]}) >= 4.5:1 on #262223`);
+      assert.ok(contrastRatio(dMatch[1], '#322C2D') >= 4.5, `dark ${token} (${dMatch[1]}) >= 4.5:1 on solid #322C2D`);
+    }
+
+    assert.match(indexSrc, /#EA8085/i, '真實暗色網頁亦按用戶所選色系提供高對比亮色墨水');
+  });
+
+  test('高亮樣式與內嵌注音預覽框：1:1 還原真實網頁半透明高亮與平直虛線，並以雙行文字演示注音防重疊效果', () => {
+    const optHtml = read('options.html');
+    const optJs = read('options.js');
+
+    // 1. 移除舊版 0.9 不透明粉白底與寫死深色字 #1e293b，改用與真實 ::highlight 一致的半透明底與 inherit 字色
+    assert.doesNotMatch(optJs, /rgba\(254,\s*205,\s*211,\s*0\.9\)/);
+    assert.doesNotMatch(optJs, /el\.style\.color\s*=\s*'#1e293b'/);
+
+    // 2. 虛線底線改用真實 text-decoration: underline dashed（平直無圓角彎鉤），移除舊的假背景盒 .demo-compact-highlight
+    assert.doesNotMatch(optHtml, /class="demo-compact-highlight"/);
+    assert.match(optJs, /underline dashed #888/);
+    assert.doesNotMatch(optHtml, /id="demoCompactText"[^>]*#1890ff/, '精簡預覽籤改用真實書布樣式而非舊版亮藍字白框');
+
+    // 3. 內嵌注音預覽框包含上方前一行文字（.demo-ruby-upper-line），直觀呈現無背景重疊 vs 消散羽化遮罩 vs 實色膠囊遮擋
+    assert.match(optHtml, /class="demo-ruby-upper-line"/);
+  });
+
+  test('精簡音標模式同樣開放外觀主題與書布色樣選擇，並即時同步預覽與真實網頁精簡籤', () => {
+    const optHtml = read('options.html');
+    const optJs = read('options.js');
+    const indexSrc = read('src/content/index.js');
+
+    // 1. 設定頁：書布色樣（#bookclothEditionPicker）位於 #compactDemo 之上，精簡模式與完整模式皆顯示 #themeSection
+    const pickerIdx = optHtml.indexOf('id="bookclothEditionPicker"');
+    const compactIdx = optHtml.indexOf('id="compactDemo"');
+    assert.ok(pickerIdx > 0 && pickerIdx < compactIdx, '書布色樣位於精簡音標預覽框上方');
+    assert.match(optJs, /themeSection\.style\.display\s*=\s*\(isFull\s*\|\|\s*isCompact\)\s*\?\s*'block'\s*:\s*'none'/);
+    assert.match(optHtml, /id="fullPopupPreviewGroup"/);
+    assert.match(optHtml, /id="subwordsFlyoutSettingGroup"/);
+
+    // 2. #compactDemo 小籤跟隨 updateThemePreview 寫入的 --jy-bookcloth-img / --jy-cloth / --jy-on-cloth，且點擊預覽框不再誤切回完整模式
+    assert.match(optHtml, /var\(--jy-bookcloth-img/);
+    assert.match(optHtml, /var\(--jy-on-cloth/);
+    assert.doesNotMatch(optJs, /popupDisplayStyleSelect\.value\s*=\s*'full'/);
+
+    // 3. 真實網頁 content script：在進入 showCompactPopup 前先執行 applyPopupTheme，確保書布顏色與跟隨網頁明暗即時生效
+    const applyThemeIdx = indexSrc.indexOf('applyPopupTheme(null, parentElem);');
+    const showCompactIdx = indexSrc.indexOf('showCompactPopup(result, entry, pronunciation, rect);');
+    assert.ok(applyThemeIdx > 0 && showCompactIdx > applyThemeIdx, '精簡模式渲染前先套用最新書布主題與明暗度');
+
+    // 4. 精簡音標模式無紙面區域：隱藏右側「淺色紙面 / 深色紙面」下拉選單，並切換為精簡音標專屬副標題
+    assert.match(optHtml, /id="popupThemeModeWrapper"/);
+    assert.match(optHtml, /id="themeCompactDesc"[^>]*data-i18n="optThemeCompactDesc"/);
+    assert.match(optJs, /popupThemeModeWrapper\.style\.display\s*=\s*isFull\s*\?\s*''\s*:\s*'none'/);
+    for (const loc of ['zh_TW', 'zh_CN', 'en', 'ja', 'ko']) {
+      const msgs = JSON.parse(read(`_locales/${loc}/messages.json`));
+      assert.ok(msgs.optThemeCompactDesc && msgs.optThemeCompactDesc.message, `${loc}.optThemeCompactDesc`);
+    }
+
+    // 5. 外觀主題標題與下方書布色樣屬同一設定項，中間不顯示分隔線；虛線底線與虛線方框圖示與顏色圓點並列為普通選項（無中間豎向分隔線），並加高灰色文本佔位塊高度（≥ 8px）使比例更貼近真實文字
+    assert.match(optHtml, /id="themeSection">\s*<div[^>]*class="setting-item"[^>]*border-bottom:\s*none/);
+    assert.match(optHtml, /\.ruby-deco-chip\s*\{[\s\S]*?background:\s*transparent;\s*border:\s*none;/);
+    assert.doesNotMatch(optHtml, /class="ruby-picker-sep"/);
+    const barHeights = [...optHtml.matchAll(/<rect class="deco-text-bar"[^>]*height="([0-9.]+)"/g)].map((m) => parseFloat(m[1]));
+    assert.equal(barHeights.length, 4, '四枚虛線標記圖示均採用灰色文本佔位塊');
+    for (const h of barHeights) {
+      assert.ok(h >= 8, `灰色文本佔位塊高度應加高至 ≥ 8px（實際 ${h}px）`);
+    }
+  });
+
+  test('「最新更新」小火箭徽章：深色模式下中間圓形舷窗以雙版套印（plate1 底 + plate2 柔光疊印、無黑噪點）呈現，淺色模式維持透明透出紙面', () => {
+    const optHtml = read('options.html');
+    assert.match(optHtml, /\.changelog-rocket-porthole\s*\{\s*display:\s*none;\s*\}/);
+    assert.match(optHtml, /:root\[data-theme="dark"\]\s+\.changelog-rocket-porthole\s*\{\s*display:\s*inline;\s*\}/);
+    assert.match(
+      optHtml,
+      /id="p-sec-changelog"[\s\S]{0,1600}<g class="changelog-rocket-porthole"><circle cx="50" cy="36" r="8" fill="var\(--emblem-plate1\)" fill-opacity="\.92"\/><circle cx="50" cy="36" r="8" fill="var\(--emblem-plate2\)" fill-opacity="\.56"\/><\/g>/
+    );
+  });
+
+  test('帳號區塊標題精簡為「帳號與同步」，且五種介面語言均提供 optAccountSettings 翻譯', () => {
+    const optHtml = read('options.html');
+    assert.doesNotMatch(optHtml, /用戶帳號與雲端同步/);
+    assert.match(optHtml, /id="sec-account"[\s\S]{0,1500}<span data-i18n="optAccountSettings">帳號與同步<\/span>/);
+    const expected = {
+      zh_TW: '帳號與同步',
+      zh_CN: '账号与同步',
+      en: 'Account & Sync',
+      ja: 'アカウントと同期',
+      ko: '계정 및 동기화',
+    };
+    for (const [loc, val] of Object.entries(expected)) {
+      const msgs = JSON.parse(read(`_locales/${loc}/messages.json`));
+      assert.equal(msgs.optAccountSettings?.message, val, `${loc}.optAccountSettings`);
+    }
+  });
+
+  test('精簡彈窗與內嵌注音外觀預覽框採用無假游標的常駐靜態預覽：零等待即時呈現配色切換，不顯示易誤認卡頓的假游標', () => {
+    const optHtml = read('options.html');
+
+    // 移除所有移入移出與週期隱藏的 @keyframes 動畫以及假游標 DOM/CSS
+    assert.doesNotMatch(
+      optHtml,
+      /@keyframes\s+(?:compactCursorMove|compactWordHighlight|compactPopupShow|rubyCursorMove|rubyCharColor|rubyHoverEffects|rubyRtShow)\b/,
+      '精簡與內嵌注音預覽不再使用週期隱藏的循環動畫'
+    );
+    assert.doesNotMatch(
+      optHtml,
+      /demo-compact-cursor|demo-ruby-cursor/,
+      '精簡與內嵌注音靜態預覽與完整彈窗一致，不顯示靜止假游標以免被誤認為動畫卡住'
+    );
+
+    const compactStart = optHtml.indexOf('id="compactDemo"');
+    const rubyStart = optHtml.indexOf('id="rubyDemo"');
+    const settingsStart = optHtml.indexOf('id="compactSettingsContainer"');
+    assert.ok(compactStart > 0 && rubyStart > compactStart && settingsStart > rubyStart);
+
+    const compactBlock = optHtml.slice(compactStart, rubyStart);
+    const rubyBlock = optHtml.slice(rubyStart, settingsStart);
+
+    assert.doesNotMatch(compactBlock, /\banimation\s*:/, '#compactDemo 內無 CSS 動畫');
+    assert.doesNotMatch(rubyBlock, /\banimation\s*:/, '#rubyDemo 內無 CSS 動畫');
+
+    assert.match(compactBlock, /\.demo-compact-popup\s*\{[\s\S]*?opacity:\s*1;/, '精簡彈窗常駐可見');
+    assert.match(compactBlock, /#compactDemo\s+\.demo-word-target\s*\{[\s\S]*?background-color:\s*var\(--compact-hl-bg\);/, '目標詞高亮常駐生效');
+    assert.match(compactBlock, /:root\[data-theme="dark"\]\s+#compactDemo:not\(\[data-hl-style\]\)/, '深色模式琥珀底色不因選擇器權重覆蓋虛線方框等其他高亮樣式');
+
+    assert.match(rubyBlock, /\.demo-ruby-word-target\s*\{[\s\S]*?color:\s*var\(--demo-ruby-color\);/, '內嵌注音目標詞墨色常駐生效');
+    assert.match(rubyBlock, /\.demo-ruby-rt-target\s*\{[\s\S]*?opacity:\s*var\(--demo-rt-opacity,\s*0\.96\)/, '內嵌注音音標常駐可見');
+  });
+
+  test('七款書布版本均提供 yue（粵文）版本名稱', () => {
+    for (const edition of EDITIONS) {
+      assert.ok(edition.names.yue && edition.names.yue.length > 0, `${edition.id}.names.yue`);
+    }
+  });
+
+  test('內嵌注音「書籤色籤（tab）」色板與設定正規化：預設為 tab、舊版布爾值與無背景精確兼容，且五款色籤皆達 WCAG AAA ≥ 7:1', () => {
+    assert.equal(normalizeRubyRtBackground(undefined), 'tab');
+    assert.equal(normalizeRubyRtBackground(null), 'tab');
+    assert.equal(normalizeRubyRtBackground(''), 'tab');
+    assert.equal(normalizeRubyRtBackground('unknown-style'), 'tab');
+    assert.equal(normalizeRubyRtBackground('tab'), 'tab');
+    assert.equal(normalizeRubyRtBackground('fade'), 'fade');
+    assert.equal(normalizeRubyRtBackground('solid'), 'solid');
+    assert.equal(normalizeRubyRtBackground(true), 'solid');
+    assert.equal(normalizeRubyRtBackground('none'), 'none');
+    assert.equal(normalizeRubyRtBackground(false), 'none');
+
+    const styleIds = ['ruby-red', 'ruby-blue', 'ruby-green', 'ruby-orange', 'ruby-purple'];
+    for (const id of styleIds) {
+      assert.ok(RUBY_TAB_PALETTES[id], `palette exists for ${id}`);
+      const light = resolveRubyTabPalette(id, false);
+      const dark = resolveRubyTabPalette(id, true);
+      assert.ok(contrastRatio(light.tabBg, light.tabFg) >= 7.0, `${id} cap AAA contrast >= 7:1`);
+      assert.equal(light.useDoubleRule, true, `${id} light uses double rule`);
+      assert.equal(dark.useDoubleRule, true, `${id} dark uses double rule`);
+      assert.notEqual(light.wash, dark.wash, `${id} adapts wash alpha for dark pages`);
+    }
+
+    const ul = resolveRubyTabPalette('ruby-underline', false);
+    const ulDark = resolveRubyTabPalette('ruby-underline', true);
+    const bd = resolveRubyTabPalette('ruby-border', false);
+    const bdDark = resolveRubyTabPalette('ruby-border', true);
+    assert.equal(ul.useDoubleRule, false, 'ruby-underline keeps dashed underline without double rule');
+    assert.equal(bdDark.useDoubleRule, false, 'ruby-border keeps dashed box without double rule');
+    assert.notEqual(ul.tabBg, RUBY_TAB_PALETTES['ruby-red'].tabBg, '虛線模式色籤不使用酒紅，改用無彩色灰白中性色籤');
+    assert.equal(ul.tabBg, bd.tabBg, '虛線底線與虛線方框共用一致的中性灰白色籤');
+    assert.ok(contrastRatio(ul.tabBg, ul.tabFg) >= 7.0, '中性灰白色籤同樣達 WCAG AAA ≥ 7:1');
+    assert.equal(ul.wash, 'transparent', '虛線底線（淺色頁）不顯示中間背景高亮色');
+    assert.equal(ulDark.wash, 'transparent', '虛線底線（深色頁）不顯示中間背景高亮色');
+    assert.equal(bd.wash, 'transparent', '虛線方框（淺色頁）不顯示中間背景高亮色');
+    assert.equal(bdDark.wash, 'transparent', '虛線方框（深色頁）不顯示中間背景高亮色');
+  });
+
+  test('設定頁注音背景樣式選單與預覽框：「書籤色籤（tab）」排第 1 位並為預設，「無背景（none）」排最後，虛線模式為透明底配中性灰白色籤，且文案齊全', () => {
+    const optHtml = read('options.html');
+    const optJs = read('options.js');
+    const indexSrc = read('src/content/index.js');
+
+    const expectedLabels = {
+      zh_TW: '書籤色籤',
+      zh_CN: '书签色签',
+      en: 'Bookmark Tab',
+      ja: 'しおりタブ',
+      ko: '책갈피 탭',
+    };
+    for (const [loc, label] of Object.entries(expectedLabels)) {
+      const msgs = JSON.parse(read(`_locales/${loc}/messages.json`));
+      assert.equal(msgs.optRubyBgTab?.message, label, `${loc}.optRubyBgTab`);
+    }
+    const yueMsgs = JSON.parse(read('locales/yue/messages.json'));
+    assert.match(yueMsgs.optRubyBgTab?.message || '', /^書籤色[籤牌]$/, 'yue.optRubyBgTab');
+
+    // 選單次序：tab -> fade -> solid -> none
+    const selectMatch = optHtml.match(/<select id="rubyRtBackgroundSelect"[\s\S]*?<\/select>/);
+    assert.ok(selectMatch, '#rubyRtBackgroundSelect exists');
+    const optionValues = [...selectMatch[0].matchAll(/value="([^"]+)"/g)].map((m) => m[1]);
+    assert.deepEqual(optionValues, ['tab', 'fade', 'solid', 'none']);
+
+    // 預覽框 #rubyDemo.tab-bg：1:1 對齊 Rubi 緊湊上圓下平色籤（4px 4px 0 0 + 2px 4px 1px 4px + #1a1a1a 疊色底）與 underline double 2px
+    assert.match(optHtml, /#rubyDemo\.tab-bg\s+\.demo-ruby-rt-target\s*\{[\s\S]*?border-radius:\s*4px 4px 0 0;/);
+    assert.match(optHtml, /#rubyDemo\.tab-bg\s+\.demo-ruby-word-target\s*\{[\s\S]*?color:\s*inherit/);
+    assert.match(optHtml, /underline double var\(--demo-tab-main\)\s*2px/);
+
+    // 虛線底線與虛線方框：選擇器圖標無紅色光暈、預覽與真實網頁皆無中間高亮底色（transparent）並採用灰白中性色籤
+    assert.doesNotMatch(optHtml, /data-value="ruby-(?:underline|border)"[^>]*--ink-ruby-red/);
+    assert.match(optHtml, /#rubyDemo\[data-style="ruby-underline"\][\s\S]{0,320}--demo-tab-wash:\s*transparent/);
+    assert.match(optHtml, /#rubyDemo\[data-style="ruby-border"\][\s\S]{0,320}--demo-tab-wash:\s*transparent/);
+    assert.match(indexSrc, /::highlight\(jyutping-ruby-tab-underline\)\s*\{\s*background-color:\s*transparent\s*!important/);
+    assert.match(indexSrc, /::highlight\(jyutping-ruby-tab-border\)\s*\{\s*background-color:\s*transparent\s*!important/);
+
+    // options.js：未設定時預設 'tab'，切換時同步預覽並通知開啟中的分頁
+    assert.match(optJs, /rubyDemo\.classList\.remove\('with-bg',\s*'fade-bg',\s*'tab-bg'\)/);
+    assert.match(optJs, /bgVal\s*===\s*'tab'[\s\S]{0,120}rubyDemo\.classList\.add\('tab-bg'\)/);
+    assert.match(optJs, /action:\s*'changeRubyRtBackground'/);
+  });
+
+  test('真實網頁內嵌注音 1:1 對齊 Rubi 架構：全程使用 CSS.highlights 零 DOM 注入零抖動，並徹底隔離 .popup-inner 圓角裁切與書布投影', () => {
+    const indexSrc = read('src/content/index.js');
+    const popupCss = read('popup.css');
+
+    // 1. content script 引入 normalizeRubyRtBackground 與 resolveRubyTabPalette，預設值為 'tab'
+    assert.match(indexSrc, /normalizeRubyRtBackground/);
+    assert.match(indexSrc, /resolveRubyTabPalette/);
+    assert.match(indexSrc, /let\s+rubyRtBackground\s*=\s*'tab'/);
+
+    // 2. 零文字抖動：現代瀏覽器下內嵌注音走 CSS.highlights（::highlight(jyutping-ruby-...)），不插入 <ruby> 也不加左右 padding
+    assert.match(indexSrc, /::highlight\(jyutping-ruby-tab-red\)/);
+    assert.match(indexSrc, /text-decoration:\s*underline double\s+#[0-9A-Fa-f]{6}\s+2px\s*!important/);
+    assert.doesNotMatch(indexSrc, /ruby\.jyutping-hover-ruby\.tab-bg[\s\S]{0,200}padding:\s*1px 1px/, '絕不對行內元素加左右 padding 以免推擠文字造成抖動');
+
+    // 3. 浮動色籤：首段 clientRect 錨定、0px 頂貼（anchorRect.top - tabHeight）及視口頂端反轉 tab-below
+    assert.match(indexSrc, /getClientRects\(\)/);
+    assert.match(indexSrc, /classList\.(?:add|toggle)\('tab-below'/);
+
+    // 4. popup.css：在檔案後段（覆蓋 .popup-theme-bookcloth 與 #cantonese-popup-dict .popup-inner 9px 圓角）徹底清除裁切與陰影，
+    //    並採用與 Rubi PronounceBadge.vue 完全一致的 4px 4px 0 0、padding 2px 4px 1px 4px 與 #1a1a1a 疊色公式
+    const bookclothRuleIdx = popupCss.indexOf('#cantonese-popup-dict.popup-theme-bookcloth .popup-inner');
+    const rubyInnerOverrideIdx = popupCss.lastIndexOf('#cantonese-popup-dict.popup-ruby-mode .popup-inner');
+    assert.ok(bookclothRuleIdx > 0 && rubyInnerOverrideIdx > bookclothRuleIdx, '.popup-ruby-mode .popup-inner 覆寫必須位於書布規則之後，防止被 9px 圓角裁成膠囊');
+    assert.match(popupCss, /#cantonese-popup-dict\.popup-ruby-mode\s*\{[\s\S]*?filter:\s*none\s*!important/);
+    assert.match(popupCss, /#cantonese-popup-dict\.popup-ruby-mode\s+\.popup-inner\s*\{[\s\S]*?border-radius:\s*0\s*!important[\s\S]*?overflow:\s*visible\s*!important/);
+    assert.match(popupCss, /#cantonese-popup-dict\.popup-ruby-mode\.tab-bg\s+\.ruby-floating-text\s*\{[\s\S]*?linear-gradient\(#1a1a1a,\s*#1a1a1a\)[\s\S]*?padding:\s*2px 4px 1px 4px\s*!important[\s\S]*?border-radius:\s*4px 4px 0 0\s*!important/);
+    assert.match(popupCss, /#cantonese-popup-dict\.popup-ruby-mode\.tab-bg\.tab-below\s+\.ruby-floating-text[\s\S]{0,120}?\{[\s\S]*?border-radius:\s*0 0 4px 4px\s*!important/);
   });
 });
 

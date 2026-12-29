@@ -16,7 +16,7 @@
     "message": "<b>問題修復</b>：其他 Bug 修復。"
   },
   "clItem20": {
-    "message": "<b>全新 iOS App「JHK 粵語詞典」登場</b>：離線查詞、地道粵語發音、生詞字卡複習，隨時隨地學粵語。<a class=\"changelog-link\" href=\"https://jyut.hk/#ios\" target=\"_blank\" rel=\"noopener noreferrer\">前往 jyut.hk 預覽及下載 →</a>"
+    "message": "<b>全新 iOS App「JHK粵語詞典」登場</b>：離線查詞、地道粵語發音、生詞字卡複習，隨時隨地學粵語。<a class=\"changelog-link\" href=\"https://jyut.hk/#ios\" target=\"_blank\" rel=\"noopener noreferrer\">前往 jyut.hk 預覽及下載 →</a>"
   },
   "clItem21": {
     "message": "<b>生詞本雲端同步</b>：以電郵驗證碼或 Google 登入（可選），生詞本會在擴展、iOS App 及你其他已登入的瀏覽器之間自動同步；不登入亦照常在本機使用。"
@@ -48,6 +48,9 @@
   "cmdInspectRuby": {
     "message": "區塊粵語注音切換"
   },
+  "cmdToggleFullTranslate": {
+    "message": "全文自動翻譯切換"
+  },
   "ctxMenuDisable": {
     "message": "暫停粵語懸浮詞典",
     "description": "Context menu to disable extension"
@@ -64,6 +67,10 @@
     "message": "全文粵語注音",
     "description": "Context menu to toggle full page ruby annotations"
   },
+  "ctxMenuToggleFullTrans": {
+    "message": "全文自動翻譯",
+    "description": "Context menu to toggle full page bidirectional translation"
+  },
   "ctxAddWord": {
     "message": "加入生詞本",
     "description": "Context menu to add word to wordbook"
@@ -77,7 +84,7 @@
     "description": "extActionTitle"
   },
   "extDescription": {
-    "message": "滑鼠懸停中文字，即睇粵拼、釋義同發音；生詞本可同 iPhone 上嘅 JHK 粵語詞典同步",
+    "message": "瀏覽網頁時隨時查閱粵拼、聆聽發音、翻譯與收藏生詞。",
     "description": "extDescription"
   },
   "extName": {
@@ -96,7 +103,7 @@
     "message": "你是一個粵語語言專家。用戶在閱讀粵語文章時選中了一個詞語，請根據上下文語境，用{targetLang}簡要解釋這個詞在句中的具體含義（1-2句話）。只需要回覆解釋內容本身，不需要任何格式標記。\n\n【詞語】{word}\n【句子】{sentence}"
   },
   "optAIEnable": {
-    "message": "啟用 AI 翻譯",
+    "message": "啟用長按 AI 語境解析",
     "description": "optAIEnable"
   },
   "optAIEnableDesc": {
@@ -110,7 +117,7 @@
     "message": "英文 (English)"
   },
   "optAILangJA": {
-    "message": "日本語 (日文)"
+    "message": "日文 (日本語)"
   },
   "optAILangKO": {
     "message": "韓文 (한국어)"
@@ -392,6 +399,14 @@
     "message": "詞典與譯文數據授權（版權告示與全文）",
     "description": "optFooterDataLicense"
   },
+  "optAnalyticsTitle": {
+    "message": "匿名使用統計",
+    "description": "optAnalyticsTitle"
+  },
+  "optAnalyticsDesc": {
+    "message": "傳送匿名的功能使用次數與擴展版本以協助改進產品（絕不包含瀏覽網址、查詞文字、生詞本或帳號資料）",
+    "description": "optAnalyticsDesc"
+  },
   "optFormat": {
     "message": "發音顯示格式",
     "description": "optFormat"
@@ -422,6 +437,12 @@
     "message": "懸停觸發按鍵",
     "description": "optHoverModifier"
   },
+  "optCompactExpandKey": {
+    "message": "展開完整詞典按鍵"
+  },
+  "optCompactExpandKeyNone": {
+    "message": "無"
+  },
   "optHoverModifierDesc": {
     "message": "按住特定按鍵時才顯示完整詞典，避免日常干擾",
     "description": "optHoverModifierDesc"
@@ -449,6 +470,24 @@
   },
   "optInspectModeTitle": {
     "message": "全文注音"
+  },
+  "optInspectEngineTitle": {
+    "message": "注音渲染方式"
+  },
+  "optInspectEngineDesc": {
+    "message": "選擇整頁注音的排版引擎。"
+  },
+  "optInspectEngineRuby": {
+    "message": "詞典分詞標註"
+  },
+  "optInspectEngineJyutfont": {
+    "message": "粵拼字體模式"
+  },
+  "optInspectEngineHintRuby": {
+    "message": "詞典分詞＋上下文消歧，支援逐詞懸停查詞與自訂音標樣式。"
+  },
+  "optInspectEngineHintJyutfont": {
+    "message": "以內置 OpenType 粵拼字體直接渲染（盲測準確率 97.7%），不改動網頁結構，拖選複製仍為純漢字。"
   },
   "optInspectOpacityDesc": {
     "message": "調整上方注音的透明度。"
@@ -482,7 +521,7 @@
     "message": "音標排版風格"
   },
   "optInspectToneStyleDesc": {
-    "message": "選擇全文注音時，音調數字是顯示在後方還是右上角上標。"
+    "message": "選擇全文注音時，聲調數字顯示在後方、右上角上標或隱藏。"
   },
   "optInspectToneStyleTitle": {
     "message": "音調數字顯示方式"
@@ -592,7 +631,7 @@
     "message": "點擊中間箭頭可切換「譯為目標語言」或「譯為粵語」"
   },
   "optParaTransEngine": {
-    "message": "段落翻譯引擎"
+    "message": "翻譯引擎"
   },
   "optParaTransEngineAI": {
     "message": "AI"
@@ -608,8 +647,23 @@
     "description": "optParaTransKey"
   },
   "optParaTransKeyDesc": {
-    "message": "滑鼠停在一段文字上時，按此鍵進行段落翻譯，顯示在原文下方；再按一次移除（需先配置 AI 翻譯）",
+    "message": "滑鼠停在一段文字上時，按此鍵進行段落雙向翻譯；再按一次還原",
     "description": "optParaTransKeyDesc"
+  },
+  "optFullPageTransKey": {
+    "message": "全文翻譯快捷鍵"
+  },
+  "optFullPageTransKeyDesc": {
+    "message": "一鍵開啟整頁自動雙向翻譯（僅翻譯視口可見段落並隨滾動載入；再按一次還原整頁）"
+  },
+  "optFullPageTransRecording": {
+    "message": "請按下組合鍵…"
+  },
+  "optFullPageTransDisable": {
+    "message": "關閉"
+  },
+  "optFullPageTransReset": {
+    "message": "恢復預設"
   },
   "optParaTransLangYue": {
     "message": "粵語 (廣東話)"
@@ -638,7 +692,7 @@
     "description": "optParaTransModeReplace"
   },
   "optParaTransTitle": {
-    "message": "段落翻譯"
+    "message": "段落與全文翻譯"
   },
   "optPlaying": {
     "message": "正在播放..."
@@ -648,7 +702,7 @@
     "description": "optPopupStyle"
   },
   "optPopupStyleDesc": {
-    "message": "完整模式顯示詞義；精簡模式僅顯示音標",
+    "message": "完整模式顯示詞義與例句；精簡模式僅顯示音標小籤；內嵌注音直接在字頂嵌上粵拼",
     "description": "optPopupStyleDesc"
   },
   "optPopupStyleHanaMin": {
@@ -681,16 +735,19 @@
   "optRubyBgSolid": {
     "message": "實色背景"
   },
+  "optRubyBgTab": {
+    "message": "書籤色籤"
+  },
   "optRubyHoverStyle": {
     "message": "懸停字體樣式",
     "description": "optRubyHoverStyle"
   },
   "optRubyHoverStyleDesc": {
-    "message": "選擇 Ruby 模式下懸停時的字體顏色效果",
+    "message": "選擇內嵌注音模式下懸停詞語的著色與標記方式",
     "description": "optRubyHoverStyleDesc"
   },
   "optRubyRtBgToggle": {
-    "message": "Ruby 注音背景模式"
+    "message": "注音背景樣式"
   },
   "optSend": {
     "message": "發送反饋",
@@ -735,7 +792,7 @@
     "description": "optStyleFull"
   },
   "optStyleRuby": {
-    "message": "網頁內嵌 Ruby",
+    "message": "內嵌注音",
     "description": "optStyleRuby"
   },
   "optSubtitle": {
@@ -787,6 +844,9 @@
   },
   "optThemeModeDesc": {
     "message": "選擇書布版本，紙面可固定淺色 / 深色，或跟隨系統、網頁明暗自動切換"
+  },
+  "optThemeCompactDesc": {
+    "message": "選擇精簡音標小籤的書布配色"
   },
   "optThemeModeAutoTime": {
     "message": "定時自動切換（白天 / 夜間）",
@@ -870,11 +930,11 @@
     "message": "右上角上標 (如 jyut⁶)"
   },
   "optTransDesc1": {
-    "message": "選中粵語文本後雙擊選區，同時顯示普通話和英文翻譯",
+    "message": "雙擊（或單擊）選中的粵語文本，即可在懸浮窗同時查看多語對照譯文",
     "description": "optTransDesc1"
   },
   "optTransDesc2": {
-    "message": "使用 Bing 翻譯引擎（原生支持粵語，免費無需配置）",
+    "message": "預設採用 Bing 翻譯引擎（原生支援粵語，免配置），亦可切換為自訂 AI",
     "description": "optTransDesc2"
   },
   "optTransEnglish": {
@@ -918,7 +978,7 @@
     "description": "optTransTriggerDblclick"
   },
   "optTransTriggerDesc": {
-    "message": "選擇如何觸發 Bing 翻譯功能",
+    "message": "選擇如何觸發選區劃詞翻譯",
     "description": "optTransTriggerDesc"
   },
   "optVoice": {
@@ -1193,7 +1253,7 @@
     "message": "粵語釋義目標語言"
   },
   "optTargetLangFollowsUiLangNote": {
-    "message": "💡 目標語言將自動跟隨當前「介面語言」（當前：$LANG$）。如需更改，請在頁面右上角切換「介面語言」。",
+    "message": "💡 目前生效的目標語言為：$LANG$（預設自動跟隨介面語言，亦可在頁面中單獨指定）。",
     "placeholders": {
       "lang": {
         "content": "$1"
@@ -1527,7 +1587,7 @@
     "message": "取消"
   },
   "dictReportSend": {
-    "message": "發送報告"
+    "message": "發送"
   },
   "dictReportSent": {
     "message": "報告已送出"
@@ -1650,7 +1710,7 @@
     "description": "wnHeroEyebrow"
   },
   "wnAppName": {
-    "message": "JHK 粵語詞典",
+    "message": "JHK粵語詞典",
     "description": "wnAppName"
   },
   "wnHeroTagline": {
@@ -1718,7 +1778,7 @@
     "description": "wnSyncTitle"
   },
   "wnSyncBody": {
-    "message": "以電郵驗證碼或 Google 登入後，瀏覽器裡的生詞本會自動與 iPhone 上的 JHK 粵語詞典，以及你其他已登入的瀏覽器同步。登入完全可選——不登入，一切照常在本機運作。",
+    "message": "以電郵驗證碼或 Google 登入後，瀏覽器裡的生詞本會自動與 iPhone 上的 JHK粵語詞典，以及你其他已登入的瀏覽器同步。登入完全可選——不登入，一切照常在本機運作。",
     "description": "wnSyncBody"
   },
   "wnSyncCta": {
@@ -1823,5 +1883,146 @@
   "optFooterPrivacy": {
     "message": "隱私政策",
     "description": "optFooterPrivacy"
+  },
+  "optToggleExtShortcutTitle": {
+    "message": "詞典總開關快捷鍵"
+  },
+  "optPopupAlign": {
+    "message": "彈窗對齊"
+  },
+  "optPopupAlignLeft": {
+    "message": "左對齊單詞"
+  },
+  "optPopupAlignCenter": {
+    "message": "居中對齊"
+  },
+  "optAccountSettings": {
+    "message": "帳號與同步"
+  },
+  "optContrastTargetLang": {
+    "message": "翻譯對照語言"
+  },
+  "optContrastTargetLangDesc": {
+    "message": "當原文已是粵語時（段落雙向翻譯、Telegram 翻譯、[粵] 釋義翻譯），預設翻譯成此語言"
+  },
+  "optContrastLangAuto": {
+    "message": "自動跟隨介面（粵文介面預設繁體書面語）"
+  },
+  "optContrastLangZhHant": {
+    "message": "繁體中文（書面語）"
+  },
+  "optContrastLangZhHans": {
+    "message": "簡體中文"
+  },
+  "optContrastLangEn": {
+    "message": "英文 (English)"
+  },
+  "optContrastLangJa": {
+    "message": "日文 (日本語)"
+  },
+  "optContrastLangKo": {
+    "message": "韓文 (한국어)"
+  },
+  "optAiExplainLang": {
+    "message": "AI 解說語言"
+  },
+  "optAiExplainLangDesc": {
+    "message": "選擇 AI 語境詞義解析與 AI 隨身問答所使用的講解語言"
+  },
+  "optAiExplainLangAuto": {
+    "message": "自動跟隨介面語言"
+  },
+  "optAiExplainLangYue": {
+    "message": "粵文（廣東話口語）"
+  },
+  "optAiExplainLangZhHK": {
+    "message": "繁體中文（書面語）"
+  },
+  "optAiExplainLangZhCN": {
+    "message": "簡體中文"
+  },
+  "optAiExplainLangEn": {
+    "message": "英文 (English)"
+  },
+  "optAiExplainLangJa": {
+    "message": "日文 (日本語)"
+  },
+  "optAiExplainLangKo": {
+    "message": "韓文 (한국어)"
+  },
+  "optSettings": {
+    "message": "設定"
+  },
+  "optAzureRegionPlaceholder": {
+    "message": "區域 (例如: eastasia, koreacentral, southeastasia)"
+  },
+  "optUiThemeLight": {
+    "message": "淺色模式"
+  },
+  "optUiThemeDark": {
+    "message": "深色模式"
+  },
+  "optUiThemeAuto": {
+    "message": "跟隨系統"
+  },
+  "optSwatchYellow": {
+    "message": "暖金黃"
+  },
+  "optSwatchBlue": {
+    "message": "天青藍"
+  },
+  "optSwatchRed": {
+    "message": "珊瑚紅"
+  },
+  "optSwatchGreen": {
+    "message": "松青綠"
+  },
+  "optSwatchGray": {
+    "message": "暖石灰"
+  },
+  "optSwatchUnderline": {
+    "message": "虛線底線"
+  },
+  "optSwatchBorder": {
+    "message": "虛線外框"
+  },
+  "optClothWine": {
+    "message": "酒紅"
+  },
+  "optClothHarbour": {
+    "message": "維港靛"
+  },
+  "optClothPine": {
+    "message": "松綠"
+  },
+  "optClothPuerh": {
+    "message": "普洱琥珀"
+  },
+  "optClothAubergine": {
+    "message": "茄紫"
+  },
+  "optPreviewSpeakWord": {
+    "message": "點擊朗讀整詞 (TTS)"
+  },
+  "optPreviewSpeakChars": {
+    "message": "點擊逐字朗讀 (真人單字錄音)"
+  },
+  "optPreviewToggleExamples": {
+    "message": "點擊展開／收起例句"
+  },
+  "optPreviewTranslateDef": {
+    "message": "點擊翻譯此釋義"
+  },
+  "optPreviewPlayExample": {
+    "message": "播放例句 (TTS)"
+  },
+  "optPreviewPlayYueTrans": {
+    "message": "朗讀粵語譯文"
+  },
+  "optPreviewPlayAudio": {
+    "message": "播放發音"
+  },
+  "optLightboxClose": {
+    "message": "關閉 (Esc)"
   }
 }

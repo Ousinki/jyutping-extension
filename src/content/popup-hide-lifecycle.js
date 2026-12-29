@@ -60,14 +60,14 @@ export function createPopupHideLifecycle({
     return !isAutoHideBlocked();
   }
 
-  // 延遲隱藏（滑鼠離開彈窗等情況）
-  function scheduleHide(delay = 150) {
+  // 延遲隱藏（滑鼠離開彈窗或斜向寬限期）
+  function scheduleHide(delay = 150, meta = undefined) {
     cancelScheduledHide();
     if (!canAutoHide()) return false;
     hideTimer = setTimer(() => {
       hideTimer = null;
       // 計時期間可能又進入了粘滯狀態或滑鼠移回彈窗
-      if (!isMouseOverPopup() && canAutoHide()) hide();
+      if (!isMouseOverPopup() && canAutoHide()) hide(meta);
     }, getHideDelay(delay));
     return true;
   }
@@ -82,7 +82,7 @@ export function createPopupHideLifecycle({
 
   /**
    * 套用 decideHoverDismiss 的結果。
-   * @param {{action:'keep'|'grace'|'hide', delay?:number}} decision
+   * @param {{action:'keep'|'grace'|'hide', delay?:number, approaching?:boolean}} decision
    * @returns {'keep'|'grace'|'hidden'|'blocked'}
    */
   function applyDismissDecision(decision) {
@@ -92,8 +92,11 @@ export function createPopupHideLifecycle({
     }
     if (decision.action === 'grace') {
       if (!canAutoHide()) return 'blocked';
-      // 已有寬限計時器時不重置：寬限從離開詞語那一刻起算，游標停滯在途中也會按時收起
-      if (hideTimer === null) scheduleHide(decision.delay);
+      // 一般寬限只排一次計時器；若游標正持續拉近與彈窗的距離（approaching），則隨進度刷新看門狗，
+      // 讓長距離慢速斜移不會半途斷掉，而一旦游標中途停在鄰字上仍會按時觸發重掃
+      if (hideTimer === null || decision.approaching) {
+        scheduleHide(decision.delay, { fromGraceTimer: true });
+      }
       return 'grace';
     }
     return hideNow() ? 'hidden' : 'blocked';

@@ -13,6 +13,18 @@ function registerWordbookPopover(opts) {
 (function () {
   'use strict';
 
+  function trackWordbookEvent(name, params) {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.sendMessage === 'function') {
+        chrome.runtime.sendMessage({ action: 'trackEvent', name, params: params || {} }, () => {
+          if (chrome.runtime.lastError) { /* ignore */ }
+        });
+      }
+    } catch (e) {}
+  }
+
+  trackWordbookEvent('page_view', { page_title: 'Wordbook Page', page_location: '/wordbook.html' });
+
   function escapeHtml(text) {
     const div = document.createElement('div');
     div.textContent = text;
@@ -128,6 +140,8 @@ function registerWordbookPopover(opts) {
   const tsvCell = (ZhT && ZhT.tsvCell) || ((v) => String(v == null ? '' : v).replace(/[\t\r\n]+/g, ' '));
   let defTranslationLangSetting;
   let zhScriptSetting; // 普通話字形：'auto' | 'hans' | 'hant'（與懸浮窗共用 chrome.storage.sync.zhScript）
+  let contrastTargetLangSetting; // 翻譯對照語言：'auto' | 'zh-Hant' | 'zh-Hans' | 'en' | 'ja' | 'ko'
+  let aiExplainLangSetting; // AI 解說語言：'auto' | 'yue' | 'zh-HK' | 'zh-CN' | 'en' | 'ja' | 'ko'
   const zhLoader = ZhT ? ZhT.createZhTranslationLoader({ getUrl: (file) => chrome.runtime.getURL(file) }) : null;
 
   function isZhDefMode() {
@@ -440,7 +454,7 @@ function registerWordbookPopover(opts) {
       dictReportTitle: '報告錯誤',
       dictReportWord: '詞語：',
       dictReportPlaceholder: '請描述具體的錯誤（例如讀音不正確、釋義有誤等）...',
-      dictReportSend: '發送報告',
+      dictReportSend: '發送',
       dictReportSending: '發送中...',
       dictReportSent: '報告已送出',
       dictReportFailed: '發送失敗',
@@ -479,6 +493,254 @@ function registerWordbookPopover(opts) {
       wordbookSave: '保存',
       folderSetDefaultDesc: '新收藏的生詞將自動存入此生詞本。',
       folderDeleted: '已刪除資料夾「$1」'
+    },
+    'yue': {
+      wordbookAiSettingsTitle: 'AI 設定',
+      wordbookAiSettingsDesc: '自訂詞典面板下低嘅快捷問答掣，一撳就即刻送出預設問題。',
+      wordbookAiTabQuickActions: '快捷指令',
+      wordbookAiTabCustomPrompt: '全域 Prompt',
+      wordbookAiTabInteraction: '互動設定',
+      wordbookAiTabInteractionDesc: '自訂 AI 回答入面嘅浮動音標、單詞吸附同劃詞朗讀等互動功能。',
+      aiHoverTtsSettingTitle: 'AI 回答指住吸附音標同劃詞朗讀',
+      aiHoverTtsSettingDesc: '滑鼠指住 AI 回答入面嘅粵語詞嗰陣吸附顯示音標發音膠囊，拖選文字就彈出朗讀細窗。',
+      wordbookEnableAiQuickActions: '顯示快捷指令欄',
+      wordbookAddQuickAction: '加新指令',
+      wordbookAiQuery1: '用呢個詞造一個地道粵語例句，再講解吓點用',
+      wordbookAiQuery2: '呢個詞嘅粵語語源同來歷係咩？唔該詳細講解吓',
+      wordbookAiQuery3: '呢個詞喺日常廣東話入面點用？唔該畀幾個生活例句',
+      wordbookAiQuery4: '呢個詞有咩近義詞同反義詞？唔該列出嚟同埋講解分別',
+      wordbookTitle: '我嘅生詞本',
+      wordbookSubtitle: 'My Cantonese Word Book',
+      wordbookBackToSettings: '返去設定',
+      wordbookBackToWordbook: '返去生詞本',
+      wordbookWarning: '生詞本預設儲喺本機；可以去設定頁登入 JYUT.HK 帳號開雲端同步（同 App 互通），或者定期',
+      wordbookWarningExport: '匯出備份',
+      wordbookWarningEnd: '費事唔見咗資料。',
+      wordbookTotal: '夾埋',
+      wordbookWords: '詞',
+      wordbookToday: '今日',
+      wordbookWeek: '今個禮拜',
+      wordbookSearchPlaceholder: '搵生詞…',
+      wordbookSortNewest: '最新',
+      wordbookSortOldest: '最舊',
+      wordbookSortAlpha: '字形',
+      wordbookSortJyutping: '粵拼',
+      wordbookExport: '匯出',
+      wordbookSelectAll: '全選',
+      wordbookDeleteSelected: '刪走揀中項',
+      wordbookCancel: '取消',
+      wordbookConfirmImport: '確認匯入',
+      wordbookImportTitle: '匯入生詞',
+      wordbookImportDropText: '拖個檔案過嚟呢度，或者',
+      wordbookImportChooseFile: '揀檔案',
+      wordbookImportFormatHint: '支援 JSON、CSV 格式',
+      wordbookImportTotalWords: '總詞數：{count}',
+      wordbookImportStats: '新增：{new} | 重複（跳過）：{skip}',
+      wordbookEmptyTitle: '仲未有生詞',
+      wordbookEmptyDesc: '喺網頁指住查詞嗰陣，撳懸浮窗入面粒 ⭐ 掣就可以收藏。<br>亦都可以喺任何模式撳 <kbd class="kbd">S</kbd> 鍵快手儲低而家標亮緊嘅詞。',
+      wordbookDeleteConfirm: '肯定要刪走揀中嘅 {n} 個詞？',
+      wordbookImportSuccess: '成功匯入 {added} 個新詞（跳過咗 {skipped} 個重複）',
+      wordbookExported: '匯出咗 {format} 檔案',
+      wordbookDetailMode: '詞典模式',
+      wordbookEmptyDetail: '撳左邊嘅詞語<br>睇詳細詞典解釋',
+      wordbookModeWord: '生詞',
+      wordbookModeDict: '詞典',
+      wordbookExportJson: 'JSON (完整備份)',
+      wordbookExportCsv: 'CSV (Excel 兼容)',
+      wordbookExportMd: 'Markdown',
+      wordbookExportTxt: '純文字 TXT',
+      wordbookExportImport: '匯入...',
+      wordbookSpeak: '讀出嚟',
+      aiActionRegenerate: '重新生成',
+      aiActionFeedback: '意見反饋',
+      aiFeedbackModalTitle: '問題同意見反饋',
+      aiFeedbackContextLabel: '提問同 AI 回答上文下理',
+      aiFeedbackMessageLabel: '反饋建議同問題描述',
+      aiFeedbackMessagePlaceholder: '唔該講吓呢條 AI 回答有咩問題或者你嘅改善建議...',
+      aiFeedbackTagWord: '詞',
+      aiFeedbackTagQuestion: '問',
+      aiFeedbackTagAi: 'AI',
+      aiFeedbackSending: '傳送緊...',
+      aiFeedbackSuccess: '傳送成功！多謝你嘅意見',
+      aiFeedbackFail: '傳送失敗，陣間再試吓',
+      aiFeedbackNetError: '傳送失敗，唔該檢查吓網絡連線',
+      optRequired: '必填',
+      optOptional: '選填',
+      optEmailLabel: '聯絡電郵',
+      optEmailPlaceholder: 'your@email.com (方便覆返你)',
+      optSend: '送出意見',
+      titleClose: '關閉',
+      dictSearchFallback: '搵詞典',
+      dictMatchStartsWith: '開頭',
+      dictMatchEndsWith: '收尾',
+      dictSearchEmpty: '喺詞典入面搵唔到相符結果',
+      dictSearchNoDetail: '詞典入面搵唔到 <strong>$1</strong> 嘅詳細解釋。',
+      wordbookAiChat: 'AI 問答',
+      wordbookAiAction1: '造句',
+      wordbookAiAction2: '語源',
+      wordbookAiAction3: '日常用法',
+      wordbookAiAction4: '近義反義',
+      wordbookAiInputPlaceholder: '問吓關於「$1」嘅問題...',
+      wordbookAiInputPlaceholderGeneric: '問任何關於廣東話嘅問題...',
+      wordbookEmptyDetail1: '撳左邊嘅詞語睇詳情',
+      wordbookEmptyDetail2: '或者直接喺下低發問',
+      wordbookAiActionNamePlaceholder: '指令名 (例如: 造句)',
+      wordbookAiActionPromptPlaceholder: 'AI 提示詞 (例如: 用呢個詞造句...)',
+      wordbookConfirmRestorePrompt: '肯定要還原預設 Prompt？噉會清走你自訂嘅系統提示詞。',
+      badgeClickToTranslate: '撳一下翻譯呢條解釋',
+      badgeTranslating: '翻譯緊...',
+      badgeTranslationError: '翻譯失敗',
+      badgeClickToRestore: '撳一下轉返做粵語原文',
+      wordbookTabAll: '全部生詞',
+      wordbookTabTrash: '垃圾桶',
+      wordbookTrashBannerNotice: '刪走咗嘅生詞會喺垃圾桶留低 30 日，過期就會自動徹底清走。',
+      wordbookEmptyTrash: '清晒垃圾桶',
+      wordbookEmptyTrashConfirm: '肯定要清晒垃圾桶？噉會永久刪走晒入面嘅生詞，救唔返㗎。',
+      wordbookRestoreAll: '全部救返',
+      wordbookRestoreAllConfirm: '肯定要救返垃圾桶入面所有生詞？',
+      wordbookRestoreSelected: '救返揀中項',
+      wordbookDeletePermanentSelected: '徹底刪走',
+      wordbookDeletePermanentConfirm: '肯定要永久刪走揀中嘅生詞？呢步返唔到轉頭。',
+      wordbookRestoreSingle: '救返',
+      wordbookDeletePermanentSingle: '徹底刪走',
+      wordbookColActions: '操作',
+      wordbookTrashEmptyTitle: '垃圾桶空晒',
+      wordbookTrashEmptyDesc: '冇刪走過嘅生詞',
+      wordbookMovedToTrash: '搬咗去垃圾桶',
+      wordbookRestored: '救返晒',
+      wordbookTabContextMenu: '右鍵搜尋',
+      wordbookContextMenuDesc: '自訂喺生詞本右鍵撳單詞嗰陣彈出嚟嘅第三方詞典同搜尋引擎，支援用 {word} 做詞語佔位符。',
+      wordbookAddSearchEngine: '加新搜尋源',
+      wordbookRestoreSearchEngines: '還原預設搜尋源',
+      wordbookEngineNamePlaceholder: '搜尋源名 (例如: Wiki 粵語詞典)',
+      wordbookEngineUrlPlaceholder: '搜尋 URL 範本 (例如: https://.../{word})',
+      wordbookSearchSettings: '管理搜尋源...',
+      wordbookSearchPrefix: '搜尋',
+      spellingQuizBtn: '拼寫練習',
+      spellingQuizTitle: '拼寫練習',
+      spellingQuizBack: '返去生詞本',
+      spellingQuizSkip: '跳過',
+      spellingQuizConfirm: '確認',
+      spellingQuizHint: '貼士',
+      spellingQuizShowHint: '睇貼士',
+      spellingQuizCorrect: '啱晒！',
+      spellingQuizWrong: '啱嘅答案係',
+      spellingQuizNext: '下一題',
+      spellingQuizComplete: '練完喇！',
+      spellingQuizAccuracy: '命中率',
+      spellingQuizTime: '用咗時間',
+      spellingQuizRetry: '玩多轉',
+      spellingQuizRetryWrong: '淨係練錯題',
+      spellingQuizNoWords: '唔夠題目練習',
+      spellingQuizNoWordsDetail: '唔該儲多幾個有例句嘅生詞先（起碼要 3 個）',
+      spellingQuizInputPlaceholder: '喺度打答案…',
+      spellingQuizProgress: '$1 / $2',
+      spellingQuizResultCorrect: '答啱',
+      spellingQuizResultWrong: '答錯',
+      spellingQuizResultSkipped: '跳過',
+      spellingQuizSeconds: '秒',
+      spellingQuizReviewTitle: '題目重溫',
+      wordbookNote: '筆記',
+      wordbookAddNote: '寫筆記',
+      wordbookShowExamples: '睇例句',
+      wordbookHideExamples: '收埋例句',
+      wordbookEditNote: '改筆記',
+      wordbookDeleteNote: '刪筆記',
+      wordbookNoteTitle: '自訂筆記',
+      wordbookNotePlaceholder: '喺度記低記憶貼士、日常例句或者備註...',
+      wordbookNoteSave: '儲低筆記',
+      wordbookNoteCancel: '取消',
+      wordbookNoteDeleteConfirm: '肯定要刪走呢條筆記？',
+      wordbookNoteShortcutHint: 'Cmd/Ctrl + Enter 儲存',
+      wordbookAiEditingPlaceholder: 'AI 幫你寫緊...',
+      wordbookAiGenerating: '生成緊...',
+      wordbookAiGenerateSelected: 'AI 筆記',
+      wordbookAiAddNotes: 'AI 寫筆記',
+      wordbookAiTooltipDesc: '先剔選想寫筆記嘅詞條，再撳掣等 AI 一次過幫你生成。',
+      wordbookSelectUnannotated: '撳一下揀晒所有未寫筆記嘅詞條',
+      wordbookAllHaveNotes: '而家清單入面所有詞條都寫晒筆記喇！',
+      wordbookAiBulkConfirm: '肯定要用 AI 幫揀中嘅 {n} 個詞條生成筆記解釋？',
+      wordbookAiBulkTooltip: '幫揀中嘅 {n} 個詞條生成 AI 筆記',
+      wordbookAiBulkDisabledTooltip: '唔該剔選詞條先',
+      wordbookTabShortcuts: '快捷鍵同朗讀',
+      wordbookShortcutsDesc: '生詞表鍵盤快捷鍵一覽，同埋自訂轉生詞嗰陣嘅發音行為。',
+      shortcutNextWord: '跳去下一個生詞',
+      shortcutPrevWord: '跳返上一個生詞',
+      shortcutPronounceActive: '手動讀出而家揀中嘅生詞',
+      shortcutCloseModal: '關閉目前彈窗或者右鍵選單',
+      settingAutoPronounceTitle: '轉生詞嗰陣自動讀出嚟',
+      settingAutoPronounceDesc: '用 ↑ / ↓ 方向鍵轉生詞嗰陣，自動播嗰個生詞嘅粵語讀音。',
+      settingsCategoryWordbook: '生詞表設定',
+      settingsCategoryAi: 'AI 助手設定',
+      wordbookSettingsModalTitle: '設定',
+      wordbookAiTabCustomPromptDesc: '自訂 AI 隨身問答嘅系統提示詞（System Prompt），用嚟引導 AI 答問題嗰陣嘅語氣同風格。',
+      wordbookAiCustomPromptPlaceholder: '打入自訂全域系統提示詞...',
+      wordbookAiTabNotePrompt: '筆記 Prompt',
+      wordbookAiTabNotePromptDesc: '自訂生詞本入面 AI 改筆記或者批量寫筆記嗰陣嘅提示詞（Prompt），等 AI 寫出合你心水嘅筆記。',
+      wordbookAiNotePromptPlaceholder: '打入自訂 AI 筆記提示詞...',
+      wordbookTagPronunciation: '讀音',
+      wordbookTagDefinitions: '詞典解釋',
+      wordbookAiInsertVariable: '插入變數：',
+      wordbookTagTargetLang: '目標語言',
+      wordbookTagWord: '揀中詞',
+      wordbookClickToInsert: '撳一下插入',
+      wordbookRestoreDefaultPrompt: '還原預設 Prompt',
+      wordbookPromptSaved: '✓ 儲好咗',
+      wordbookRestoreDefaultActions: '還原預設指令',
+      wordbookRestoreDefaultEngines: '還原預設搜尋源',
+      engineWiki: 'Wiki 粵語詞典',
+      engineWordsHk: 'Words.hk 粵典',
+      engineSheik: '羊羊粵語詞典',
+      engineTwitter: 'X (Twitter) 搜尋',
+      engineGoogle: 'Google 粵語搜尋',
+      dictLabelJyutping: '粵拼:',
+      dictLabelYale: '耶魯:',
+      dictLabelSims: '近義：',
+      dictLabelAnts: '反義：',
+      dictLabelVariants: '異體：',
+      dictBtnReport: '報錯',
+      dictReportTitle: '回報問題',
+      dictReportWord: '詞語：',
+      dictReportPlaceholder: '唔該講吓邊度出錯（例如讀音唔啱、解釋有誤等）...',
+      dictReportSend: '送出',
+      dictReportSending: '傳送緊...',
+      dictReportSent: '報錯送出咗',
+      dictReportFailed: '傳送失敗',
+      dictBookmarkAdd: '儲入生詞本',
+      dictBookmarkRemove: '由生詞本拎走',
+      wordbookSelectItem: '撳一下揀選',
+      wordbookDeselectItem: '撳一下取消揀選',
+      wordbookAiNotConfigured: '仲未設定 AI API，',
+      wordbookAiGoToSettings: '去設定頁',
+      aiFeedbackConfigureTip: '唔該去設定頁填好 AI 服務 (API Key) 先',
+      folderAll: '全部生詞',
+      folderDefault: '生詞本',
+      folderNew: '開新資料夾',
+      folderEdit: '改資料夾',
+      folderDelete: '刪資料夾',
+      folderSetDefault: '設做預設生詞本',
+      folderDefaultBadge: '預設',
+      folderMoveTo: '搬去資料夾',
+      folderMoveHere: '搬揀中嘅 $1 個生詞過嚟呢度',
+      folderMovedSuccess: '搬咗 $1 個生詞去「$2」',
+      folderNameLabel: '資料夾名',
+      folderNamePlaceholder: '打個資料夾名（例如：日常口語、茶記飲食）…',
+      folderColorLabel: '標籤顏色',
+      folderDeleteConfirmTitle: '刪走資料夾',
+      folderDeleteConfirmDesc: '資料夾「$1」入面有 $2 個生詞，你想點處理？',
+      folderDeleteMoveOption: '留返啲生詞（搬去預設資料夾）',
+      folderDeleteMoveOptionDesc: '生詞唔會唔見，會自動搬返去預設資料夾。',
+      folderDeletePurgeOption: '連埋入面啲生詞一齊丟落垃圾桶',
+      folderDeletePurgeOptionDesc: '生詞會搬去垃圾桶，30 日內都可以救返。',
+      folderDeleteEmptyConfirm: '肯定要刪走資料夾「$1」？',
+      quizFolderScope: '練習生詞範圍',
+      quizFolderAll: '全部生詞',
+      quizFolderInsufficient: '呢個資料夾入面唔夠生詞練習（起碼要 3 個詞）',
+      folderUncategorized: '未分類',
+      folderBelongsTo: '所屬資料夾',
+      wordbookSave: '儲存',
+      folderSetDefaultDesc: '新收藏嘅生詞會自動儲入呢本生詞本。',
+      folderDeleted: '刪走咗資料夾「$1」'
     },
     'zh-CN': {
       wordbookAiSettingsTitle: 'AI 设置',
@@ -689,7 +951,7 @@ function registerWordbookPopover(opts) {
       dictReportTitle: '报告错误',
       dictReportWord: '词语：',
       dictReportPlaceholder: '请描述具体的错误（例如读音不正确、释义有误等）...',
-      dictReportSend: '发送报告',
+      dictReportSend: '发送',
       dictReportSending: '发送中...',
       dictReportSent: '报告已送出',
       dictReportFailed: '发送失败',
@@ -938,7 +1200,7 @@ function registerWordbookPopover(opts) {
       dictReportTitle: 'Report Issue',
       dictReportWord: 'Word: ',
       dictReportPlaceholder: 'Please describe the issue (e.g. incorrect pronunciation, definition error)...',
-      dictReportSend: 'Send Report',
+      dictReportSend: 'Send',
       dictReportSending: 'Sending...',
       dictReportSent: 'Report Sent',
       dictReportFailed: 'Failed to send',
@@ -1187,7 +1449,7 @@ function registerWordbookPopover(opts) {
       dictReportTitle: 'エラーを報告',
       dictReportWord: '単語：',
       dictReportPlaceholder: '具体的なエラー（発音の間違い、解説の誤りなど）を入力してください...',
-      dictReportSend: '報告を送信',
+      dictReportSend: '送信',
       dictReportSending: '送信中...',
       dictReportSent: '報告を送信しました',
       dictReportFailed: '送信に失敗しました',
@@ -1434,7 +1696,7 @@ function registerWordbookPopover(opts) {
       dictReportTitle: '오류 신고',
       dictReportWord: '단어: ',
       dictReportPlaceholder: '구체적인 오류(발음 오류, 뜻 오류 등)를 입력해 주세요...',
-      dictReportSend: '신고 보내기',
+      dictReportSend: '전송',
       dictReportSending: '보내는 중...',
       dictReportSent: '신고가 제출되었습니다',
       dictReportFailed: '제출 실패',
@@ -1480,16 +1742,24 @@ function registerWordbookPopover(opts) {
 
   function normalizeLang(lang) {
     if (!lang) return 'zh-HK';
-    if (lang === 'zh-CN' || lang === 'zh_CN' || lang === 'zh-Hans' || lang === 'zh_Hans') return 'zh-CN';
-    if (lang === 'zh-TW' || lang === 'zh_TW' || lang === 'zh-HK' || lang === 'zh_HK' || lang === 'zh-Hant' || lang === 'zh_Hant') return 'zh-HK';
-    if (lang.startsWith('en')) return 'en';
-    if (lang.startsWith('ja')) return 'ja';
-    if (lang.startsWith('ko')) return 'ko';
+    if (ZhT && typeof ZhT.normalizeUiLang === 'function') {
+      return ZhT.normalizeUiLang(lang);
+    }
+    const s = String(lang).trim();
+    if (s === 'yue' || /^yue[-_]/i.test(s)) return 'yue';
+    if (s === 'zh-CN' || s === 'zh_CN' || s === 'zh-Hans' || s === 'zh_Hans') return 'zh-CN';
+    if (s === 'zh-TW' || s === 'zh_TW' || s === 'zh-HK' || s === 'zh_HK' || s === 'zh-Hant' || s === 'zh_Hant') return 'zh-HK';
+    if (s.startsWith('en')) return 'en';
+    if (s.startsWith('ja')) return 'ja';
+    if (s.startsWith('ko')) return 'ko';
     return 'zh-HK';
   }
 
   function getDefaultSystemPrompt(lang) {
     const l = normalizeLang(lang || currentLang);
+    if (l === 'yue') {
+      return '你係一位地道香港粵語（廣東話）語言專家。唔該用{targetLang}幫用戶解答關於揀中字詞或者句子嘅疑問，講解要簡明扼要、準確可靠。';
+    }
     if (l === 'zh-CN') {
       return '你是一个粤语语言专家。请用{targetLang}回答用户关于选中字词或句子的疑问，解答要简明扼要、准确可靠。';
     }
@@ -1507,6 +1777,9 @@ function registerWordbookPopover(opts) {
 
   function getDefaultNotePrompt(lang) {
     const l = normalizeLang(lang || currentLang);
+    if (l === 'yue') {
+      return '唔該用{targetLang}幫粵語詞條「{word}」寫一句精簡清晰嘅解釋或者備忘筆記（15字以內）。如果有幾個唔同意思，用分號「；」隔開。只輸出文字本身，唔好加引號或者多餘說明。';
+    }
     if (l === 'zh-CN') {
       return '请用{targetLang}为粤语词条「{word}」提供精简清晰的释义或备忘笔记（15字以内）。若包含多个不同释义，请用分号「；」隔开。只输出文字本身，不要有引号或额外说明。';
     }
@@ -1523,6 +1796,7 @@ function registerWordbookPopover(opts) {
   }
 
   const ALL_DEFAULT_SYSTEM_PROMPTS = [
+    '你係一位地道香港粵語（廣東話）語言專家。唔該用{targetLang}幫用戶解答關於揀中字詞或者句子嘅疑問，講解要簡明扼要、準確可靠。',
     '你是一個粵語語言專家。請用{targetLang}回答用戶關於選中字詞或句子的疑問，解答要簡明扼要、準確可靠。',
     '你是一个粤语语言专家。请用{targetLang}回答用户关于选中字词或句子的疑问，解答要简明扼要、准确可靠。',
     'You are an expert in Cantonese linguistics. Please answer the user\'s questions about the selected words or sentences in {targetLang}. Provide concise, accurate, and reliable explanations.',
@@ -1531,6 +1805,7 @@ function registerWordbookPopover(opts) {
   ];
 
   const ALL_DEFAULT_NOTE_PROMPTS = [
+    '唔該用{targetLang}幫粵語詞條「{word}」寫一句精簡清晰嘅解釋或者備忘筆記（15字以內）。如果有幾個唔同意思，用分號「；」隔開。只輸出文字本身，唔好加引號或者多餘說明。',
     '請用{targetLang}為粵語詞條「{word}」提供一句精簡清晰的釋義或備忘筆記（15字以內），適合放在生詞本中快速記憶。只輸出文字本身，不要有引號或額外說明。',
     '请用{targetLang}为粤语词条「{word}」提供一句精简清晰的释义或备忘笔记（15字以内），适合放在生词本中快速记忆。只输出文字本身，不要有引号或额外说明。',
     'Please provide a concise definition or note in {targetLang} for the Cantonese word "{word}" (under 15 words) for quick vocabulary memorization. Output only the note text without quotes or explanations.',
@@ -1553,24 +1828,41 @@ function registerWordbookPopover(opts) {
     return ALL_DEFAULT_NOTE_PROMPTS.some(p => p.trim() === prompt.trim());
   }
 
+  function resolveWordbookAiExplainLang({
+    aiExplainLang = aiExplainLangSetting,
+    uiLang = currentLang,
+  } = {}) {
+    if (ZhT && typeof ZhT.resolveAiExplainLang === 'function') {
+      return ZhT.resolveAiExplainLang({ aiExplainLang, uiLang });
+    }
+    return normalizeLang(uiLang);
+  }
+
+  function getCustomSystemPromptForRuntime() {
+    if (!globalAiCustomSystemPrompt || isDefaultSystemPrompt(globalAiCustomSystemPrompt)) {
+      return '';
+    }
+    return globalAiCustomSystemPrompt;
+  }
+
   function getEffectiveSystemPrompt(lang) {
     if (!globalAiCustomSystemPrompt || isDefaultSystemPrompt(globalAiCustomSystemPrompt)) {
-      return getDefaultSystemPrompt(lang || currentLang);
+      return getDefaultSystemPrompt(lang || resolveWordbookAiExplainLang());
     }
     return globalAiCustomSystemPrompt;
   }
 
   function getEffectiveNotePrompt(lang) {
     if (!globalAiCustomNotePrompt || isDefaultNotePrompt(globalAiCustomNotePrompt)) {
-      return getDefaultNotePrompt(lang || currentLang);
+      return getDefaultNotePrompt(lang || resolveWordbookAiExplainLang());
     }
     return globalAiCustomNotePrompt;
   }
 
-  function resolveNotePrompt(template, word, pronunciation, definitions, targetLang) {
+  function resolveNotePrompt(template, word, pronunciation, definitions, targetLang, explainLang) {
     const rawTemplate = (template && !isDefaultNotePrompt(template))
       ? template.trim()
-      : getDefaultNotePrompt(currentLang);
+      : getDefaultNotePrompt(explainLang || resolveWordbookAiExplainLang());
     return rawTemplate
       .replace(/\{targetLang\}/g, targetLang || '繁體中文')
       .replace(/\{word\}/g, word || '')
@@ -1712,6 +2004,8 @@ function registerWordbookPopover(opts) {
   }
 
   function applyI18n() {
+    const langKey = normalizeLang(currentLang);
+    document.documentElement.lang = langKey === 'yue' ? 'yue-Hant-HK' : (langKey || 'zh-HK');
     document.querySelectorAll('[data-i18n]').forEach(el => {
       const key = el.getAttribute('data-i18n');
       const val = t(key);
@@ -1846,6 +2140,9 @@ function registerWordbookPopover(opts) {
       await chrome.storage.local.set({ [WORDBOOK_DEFAULT_FOLDER_KEY]: newFolder.id });
     }
     await saveFolders(folders);
+    if (!isDef) {
+      trackWordbookEvent('wordbook_action', { action: 'folder_create', source: 'wordbook_page' });
+    }
     return newFolder;
   }
 
@@ -2848,6 +3145,7 @@ function registerWordbookPopover(opts) {
         const dictMap = {
           'zh-HK': '搜索詞典...',
           'zh-TW': '搜索詞典...',
+          'yue': '搵吓詞典...',
           'zh-CN': '搜索词典...',
           'en': 'Search dictionary...',
           'ja': '辞書を検索...',
@@ -3316,6 +3614,7 @@ function registerWordbookPopover(opts) {
     const item = e.target.closest('.dict-dropdown-item');
     if (item) {
       const idx = parseInt(item.dataset.idx);
+      trackWordbookEvent('wordbook_action', { action: 'search_dict', source: 'wordbook_page' });
       selectDictItem(idx);
     }
   });
@@ -3632,7 +3931,7 @@ function registerWordbookPopover(opts) {
     startSpeaking(ttsBtn);
 
     chrome.storage.sync.get([
-      'ttsEngine', 'edgeTtsMode', 'edgeTtsUrl', 'azureTtsKey', 'azureTtsRegion', 'azureTtsVoice', 'ttsRate'
+      'ttsEngine', 'edgeTtsMode', 'edgeTtsUrl', 'azureTtsRegion', 'azureTtsVoice', 'ttsRate'
     ], async (result) => {
       if (reqId !== currentTtsRequestId) return; // Superseded by a newer request
 
@@ -3692,6 +3991,7 @@ function registerWordbookPopover(opts) {
 
         try {
           const baseUrl = result.edgeTtsMode === 'custom' ? result.edgeTtsUrl : EDGE_TTS_DEFAULT_URL;
+          trackWordbookEvent('tts_play', { engine: result.edgeTtsMode === 'custom' ? 'customTts' : 'edgeTts', source: 'wordbook' });
           // 逾時改用系統語音；jyut.hk 冷啟動時合成可能超過 2.5 秒
           const blob = await globalThis.JyutEdgeTts.fetchAudio({ text, baseUrl, rate, signal: AbortSignal.timeout(6000) });
           if (reqId !== currentTtsRequestId) return;
@@ -3817,9 +4117,11 @@ function registerWordbookPopover(opts) {
       } else if (engine === 'azureTts') {
         const msg = {
           action: 'azureTtsSpeak',
+          source: 'wordbook',
           text,
           rate,
-          azureKey: result.azureTtsKey,
+          // Azure 金鑰只存在本機（chrome.storage.local），不經瀏覽器同步
+          azureKey: (await chrome.storage.local.get(['azureTtsKey'])).azureTtsKey || '',
           azureRegion: result.azureTtsRegion,
           azureVoice: result.azureTtsVoice || 'zh-HK-HiuMaanNeural'
         };
@@ -4049,16 +4351,30 @@ function registerWordbookPopover(opts) {
       if (!bulkAiBtn.classList.contains('active') || bulkAiBtn.classList.contains('loading')) return;
       if (selectedIds.size === 0) return;
 
-      const settings = await chrome.storage.local.get(['aiBaseUrl', 'aiApiKey', 'aiModel', 'uiLang', 'extensionLang', 'aiCustomSystemPrompt', 'aiNotePrompt']);
+      const [settings, syncSettings] = await Promise.all([
+        chrome.storage.local.get(['aiBaseUrl', 'aiApiKey', 'aiModel', 'uiLang', 'extensionLang', 'aiCustomSystemPrompt', 'aiNotePrompt']),
+        chrome.storage.sync.get(['aiExplainLang']),
+      ]);
       if (!settings.aiBaseUrl || !settings.aiApiKey || !settings.aiModel) {
         alert(t('aiFeedbackConfigureTip') || '請先在設定中配置 AI 服務 (API Key)');
         chrome.runtime.sendMessage({ action: 'openOptionsPage' });
         return;
       }
 
-      const currentUi = settings.uiLang || settings.extensionLang || (typeof currentLang !== 'undefined' ? currentLang : 'zh-HK');
-      const langMap = { 'zh-HK': '繁體中文', 'zh-TW': '繁體中文', 'zh-CN': '簡體中文', 'en': 'English', 'ja': '日本語', 'ko': '한국어' };
-      const targetLang = langMap[currentUi] || '繁體中文';
+      const currentUi = normalizeLang(settings.uiLang || settings.extensionLang || (typeof currentLang !== 'undefined' ? currentLang : 'zh-HK'));
+      const explainLang = (ZhT && typeof ZhT.resolveAiExplainLang === 'function')
+        ? ZhT.resolveAiExplainLang({ aiExplainLang: syncSettings ? syncSettings.aiExplainLang : aiExplainLangSetting, uiLang: currentUi })
+        : currentUi;
+      const langMap = {
+        'zh-HK': '繁體中文（現代標準漢語書面語）',
+        'zh-TW': '繁體中文（現代標準漢語書面語）',
+        'yue': '地道香港廣東話口語（繁體粵文）',
+        'zh-CN': '簡體中文',
+        'en': 'English',
+        'ja': '日本語',
+        'ko': '한국어'
+      };
+      const targetLang = langMap[explainLang] || '繁體中文';
 
       const totalCount = selectedIds.size;
       const confirmMsg = (t('wordbookAiBulkConfirm') || '確定要使用 AI 為選中的 {n} 個詞條生成筆記釋義嗎？').replace('{n}', totalCount);
@@ -4080,11 +4396,12 @@ function registerWordbookPopover(opts) {
           .filter(Boolean)
           .join('; ');
 
-        const promptQuestion = resolveNotePrompt(settings.aiNotePrompt || globalAiCustomNotePrompt, char, pronunciation, definitions, targetLang);
+        const promptQuestion = resolveNotePrompt(settings.aiNotePrompt || globalAiCustomNotePrompt, char, pronunciation, definitions, targetLang, explainLang);
 
         return new Promise((resolve) => {
           chrome.runtime.sendMessage({
             action: 'aiChatQuery',
+            source: 'wordbook',
             word: char,
             sentence: `${char}（${pronunciation}）：${definitions}`,
             originalTranslation: definitions,
@@ -4146,6 +4463,7 @@ function registerWordbookPopover(opts) {
     });
     selectedIds.clear();
     await saveWordbook(wordbook);
+    trackWordbookEvent('wordbook_action', { action: 'remove', source: 'wordbook_page' });
     renderFolderTabs();
     initFolderEvents();
     renderList();
@@ -4225,6 +4543,7 @@ function registerWordbookPopover(opts) {
   // ==================== Export ====================
 
   async function doExport(format) {
+    trackWordbookEvent('wordbook_action', { action: 'export', source: 'wordbook_page' });
     const allWb = await getWordbook();
     const wb = allWb.filter(w => !w.deletedAt);
 
@@ -4417,6 +4736,7 @@ function registerWordbookPopover(opts) {
     }
 
     await saveWordbook(wordbook);
+    trackWordbookEvent('wordbook_action', { action: 'import', source: 'wordbook_page' });
     importModal.classList.remove('show');
     document.body.classList.remove('modal-open');
     resetImportUI();
@@ -4657,12 +4977,13 @@ function registerWordbookPopover(opts) {
 
       chrome.runtime.sendMessage({
         action: 'aiChatQuery',
+        source: 'wordbook',
         word: '',
         sentence: '',
         originalTranslation: '',
         question: question,
         history: aiChatHistory,
-        systemPrompt: getEffectiveSystemPrompt(currentLang)
+        systemPrompt: getCustomSystemPromptForRuntime()
       }, (response) => {
         aiIsLoading = false;
         aiSendBtn.disabled = false;
@@ -4971,7 +5292,7 @@ function registerWordbookPopover(opts) {
         <textarea id="detailReportTextarea" class="detail-report-textarea" placeholder="${t('dictReportPlaceholder') || '請描述具體的錯誤（例如讀音不正確、釋義有誤等）...'}"></textarea>
         <div class="detail-report-actions">
           <button class="btn" id="detailReportCancelBtn">${t('wordbookNoteCancel') || '取消'}</button>
-          <button class="btn btn-primary" id="detailReportSendBtn">${t('dictReportSend') || '發送報告'}</button>
+          <button class="btn btn-primary" id="detailReportSendBtn">${t('dictReportSend') || '發送'}</button>
         </div>
       </div>
     `;
@@ -5181,15 +5502,7 @@ function registerWordbookPopover(opts) {
     }
 
     function getYueDefTargetLangCode() {
-      switch (currentLang) {
-        case 'zh-CN': return 'zh-Hans';
-        case 'zh-TW':
-        case 'zh-HK': return 'zh-Hant';
-        case 'en': return 'en';
-        case 'ja': return 'ja';
-        case 'ko': return 'ko';
-        default: return 'zh-Hant';
-      }
+      return resolveWordbookYueDefTarget();
     }
 
     function bindWordbookSeeAlsoLinks(rootEl) {
@@ -5403,6 +5716,7 @@ function registerWordbookPopover(opts) {
           };
           wordbook.unshift(newWord);
           await saveWordbook(wordbook);
+          trackWordbookEvent('wordbook_action', { action: 'add', source: 'wordbook_page' });
           renderList();
           updateStats();
           updateStorage();
@@ -5439,15 +5753,20 @@ function registerWordbookPopover(opts) {
       if (reportSend) {
         reportSend.addEventListener('click', async (e) => {
           e.stopPropagation();
+          const userDesc = document.getElementById('detailReportTextarea').value.trim();
+          if (!userDesc) {
+            document.getElementById('detailReportTextarea').focus();
+            return;
+          }
           const originalText = reportSend.textContent;
           reportSend.textContent = t('dictReportSending') || '發送中...';
           reportSend.style.opacity = '0.8';
           reportSend.style.pointerEvents = 'none';
 
-          const userDesc = document.getElementById('detailReportTextarea').value;
-          const subject = `[Jyutping Extension] 錯誤報告: ${character}`;
-          const message = `【單詞】：${character}\n【來源】：生詞本詞典面板\n\n【錯誤描述】：\n${userDesc || '未提供具體描述'}`;
+          const subject = `[JHK 詞典反饋] ${character}`;
+          const message = `【詞語】：${character}\n【來源】：生詞本詞典面板\n\n【問題描述】：\n${userDesc}`;
 
+          let sentOk = false;
           try {
             const response = await fetch('https://jyut.hk/api/feedback', {
               method: 'POST',
@@ -5460,19 +5779,20 @@ function registerWordbookPopover(opts) {
             });
             const result = await response.json();
             if (response.ok && result.success) {
-              reportSend.textContent = '✓ ' + (t('dictReportSent') || '報告已送出');
-              reportSend.style.background = '#4caf50';
-              reportSend.style.borderColor = '#4caf50';
+              sentOk = true;
+              reportSend.textContent = '✓ ' + (t('dictReportSent') || '已發送');
+              reportSend.style.background = '#2e7d4f';
+              reportSend.style.borderColor = '#2e7d4f';
             } else {
               reportSend.textContent = '❌ ' + (t('dictReportFailed') || '發送失敗');
-              reportSend.style.background = '#f44336';
-              reportSend.style.borderColor = '#f44336';
+              reportSend.style.background = '#d94848';
+              reportSend.style.borderColor = '#d94848';
               console.error('Email API Error:', result);
             }
           } catch (error) {
             reportSend.textContent = '❌ ' + (t('dictReportFailed') || '發送失敗');
-            reportSend.style.background = '#f44336';
-            reportSend.style.borderColor = '#f44336';
+            reportSend.style.background = '#d94848';
+            reportSend.style.borderColor = '#d94848';
             console.error('Network Error:', error);
           }
 
@@ -5482,7 +5802,7 @@ function registerWordbookPopover(opts) {
             reportSend.style.borderColor = '';
             reportSend.style.opacity = '1';
             reportSend.style.pointerEvents = 'auto';
-            closeReport();
+            if (sentOk) closeReport();
           }, 1500);
         });
       }
@@ -5612,7 +5932,10 @@ function registerWordbookPopover(opts) {
       const aiBtn = document.getElementById('detailNoteAiBtn');
 
       // 檢查 AI 配置
-      const settings = await chrome.storage.local.get(['aiBaseUrl', 'aiApiKey', 'aiModel', 'uiLang', 'extensionLang', 'aiCustomSystemPrompt', 'aiNotePrompt']);
+      const [settings, syncSettings] = await Promise.all([
+        chrome.storage.local.get(['aiBaseUrl', 'aiApiKey', 'aiModel', 'uiLang', 'extensionLang', 'aiCustomSystemPrompt', 'aiNotePrompt']),
+        chrome.storage.sync.get(['aiExplainLang']),
+      ]);
       if (!settings.aiBaseUrl || !settings.aiApiKey || !settings.aiModel) {
         showToast(t('aiFeedbackConfigureTip') || '請先在設定中配置 AI 服務 (API Key)', 3000, 'error');
         chrome.runtime.sendMessage({ action: 'openOptionsPage', hash: 'sec-ai' });
@@ -5631,9 +5954,20 @@ function registerWordbookPopover(opts) {
         noteTextarea.placeholder = t('wordbookAiEditingPlaceholder') || '正在使用 AI 進行編輯...';
       }
 
-      const currentUi = settings.uiLang || settings.extensionLang || (typeof currentLang !== 'undefined' ? currentLang : 'zh-HK');
-      const langMap = { 'zh-HK': '繁體中文', 'zh-TW': '繁體中文', 'zh-CN': '簡體中文', 'en': 'English', 'ja': '日本語', 'ko': '한국어' };
-      const targetLang = langMap[currentUi] || '繁體中文';
+      const currentUi = normalizeLang(settings.uiLang || settings.extensionLang || (typeof currentLang !== 'undefined' ? currentLang : 'zh-HK'));
+      const explainLang = (ZhT && typeof ZhT.resolveAiExplainLang === 'function')
+        ? ZhT.resolveAiExplainLang({ aiExplainLang: syncSettings ? syncSettings.aiExplainLang : aiExplainLangSetting, uiLang: currentUi })
+        : currentUi;
+      const langMap = {
+        'zh-HK': '繁體中文（現代標準漢語書面語）',
+        'zh-TW': '繁體中文（現代標準漢語書面語）',
+        'yue': '地道香港廣東話口語（繁體粵文）',
+        'zh-CN': '簡體中文',
+        'en': 'English',
+        'ja': '日本語',
+        'ko': '한국어'
+      };
+      const targetLang = langMap[explainLang] || '繁體中文';
 
       const pronunciation = entry.jyutping || entry.yale || '';
       const definitions = cleanGlossList(entry.english)
@@ -5642,10 +5976,11 @@ function registerWordbookPopover(opts) {
         .filter(Boolean)
         .join('; ');
 
-      const promptQuestion = resolveNotePrompt(settings.aiNotePrompt || globalAiCustomNotePrompt, character, pronunciation, definitions, targetLang);
+      const promptQuestion = resolveNotePrompt(settings.aiNotePrompt || globalAiCustomNotePrompt, character, pronunciation, definitions, targetLang, explainLang);
 
       chrome.runtime.sendMessage({
         action: 'aiChatQuery',
+        source: 'wordbook',
         word: character,
         sentence: `${character}（${pronunciation}）：${definitions}`,
         originalTranslation: definitions,
@@ -5800,12 +6135,13 @@ function registerWordbookPopover(opts) {
         console.log('[AI Chat] Dispatching chrome.runtime.sendMessage aiChatQuery with word:', character, 'question:', question);
         chrome.runtime.sendMessage({
           action: 'aiChatQuery',
+          source: 'wordbook',
           word: character,
           sentence: `${character}（${pronunciation}）：${definitions}`,
           originalTranslation: definitions,
           question: question,
           history: aiChatHistory,
-          systemPrompt: getEffectiveSystemPrompt(currentLang)
+          systemPrompt: getCustomSystemPromptForRuntime()
         }, (response) => {
           aiIsLoading = false;
           if (aiSendBtn) aiSendBtn.disabled = false;
@@ -6555,9 +6891,11 @@ function registerWordbookPopover(opts) {
       }
     } catch (e) {}
     try {
-      const syncRes = await chrome.storage.sync.get(['defTranslationLang', 'zhScript']);
+      const syncRes = await chrome.storage.sync.get(['defTranslationLang', 'zhScript', 'contrastTargetLang', 'aiExplainLang']);
       defTranslationLangSetting = syncRes ? syncRes.defTranslationLang : undefined;
       zhScriptSetting = syncRes ? syncRes.zhScript : undefined;
+      contrastTargetLangSetting = syncRes ? syncRes.contrastTargetLang : undefined;
+      aiExplainLangSetting = syncRes ? syncRes.aiExplainLang : undefined;
     } catch (e) {}
     applyI18n();
 
@@ -6569,6 +6907,13 @@ function registerWordbookPopover(opts) {
       if (area === 'sync' && changes.zhScript) {
         zhScriptSetting = changes.zhScript.newValue;
         refreshForDefTranslationChange();
+      }
+      if (area === 'sync' && changes.contrastTargetLang) {
+        contrastTargetLangSetting = changes.contrastTargetLang.newValue;
+        refreshForDefTranslationChange();
+      }
+      if (area === 'sync' && changes.aiExplainLang) {
+        aiExplainLangSetting = changes.aiExplainLang.newValue;
       }
       if (area === 'local' && (changes[WORDBOOK_FOLDERS_KEY] || changes[WORDBOOK_DEFAULT_FOLDER_KEY])) {
         if (changes[WORDBOOK_FOLDERS_KEY]) folders = changes[WORDBOOK_FOLDERS_KEY].newValue || [];
@@ -8147,6 +8492,7 @@ if (detailPaneElement) {
           });
           if (!result?.ok) return;
 
+          trackWordbookEvent('auth_action', { action: 'login_google', source: 'wordbook' });
           _supabaseSession = result.session;
           _supabaseUser = result.user;
 
@@ -8287,6 +8633,7 @@ if (detailPaneElement) {
         }
 
         ok = true;
+        trackWordbookEvent('auth_action', { action: 'login_otp', source: 'wordbook' });
         stepOtp.style.display = 'none';
         stepSuccess.style.display = 'block';
 
@@ -8392,6 +8739,33 @@ if (detailPaneElement) {
         syncAll();
       }
     });
+  }
+
+  function resolveWordbookYueDefTarget({
+    contrastTargetLang = contrastTargetLangSetting,
+    uiLang = currentLang,
+    zhScript = zhScriptSetting,
+  } = {}) {
+    if (ZhT && typeof ZhT.resolveYueDefTargetLang === 'function') {
+      return ZhT.resolveYueDefTargetLang({ contrastTargetLang, uiLang, zhScript });
+    }
+    const l = normalizeLang(uiLang);
+    if (l === 'zh-CN') return 'zh-Hans';
+    if (l === 'en' || l === 'ja' || l === 'ko') return l;
+    return 'zh-Hant';
+  }
+
+  if (typeof window !== 'undefined') {
+    window.JyutWordbookI18n = {
+      i18nStrings,
+      normalizeLang,
+      getDefaultSystemPrompt,
+      getDefaultNotePrompt,
+      getCustomSystemPromptForRuntime,
+      resolveNotePrompt,
+      resolveWordbookYueDefTarget,
+      resolveWordbookAiExplainLang,
+    };
   }
 
   // Initialize SSO Auth Badge

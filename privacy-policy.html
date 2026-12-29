@@ -162,7 +162,7 @@
 <!-- ==================== 中文版 ==================== -->
 <div class="zh" lang="zh-Hant">
   <h1>粵語懸浮詞典 - 隱私政策</h1>
-  <p class="update-date">最後更新：2026年11月23日</p>
+  <p class="update-date">最後更新：2026年12月29日</p>
 
   <h2>概述</h2>
   <p>「粵語懸浮詞典」（以下簡稱「本擴展」）是 JYUT.HK 開發的瀏覽器擴展，幫助用戶學習粵語發音和詞義。本政策說明本擴展會處理哪些資料、送到哪裡、保存多久，以及你可以怎樣控制或刪除這些資料。</p>
@@ -171,9 +171,9 @@
     <strong>重點：</strong>
     <ul>
       <li>懸停查詞在你的裝置上完成，不會把你瀏覽的網頁內容送到任何伺服器。</li>
-      <li>翻譯、朗讀、AI 解釋只在你主動操作時，把你選取的文字送到對應的服務。</li>
+      <li>翻譯、朗讀、AI 解釋只在你主動操作時，把你選取的文字送到對應的服務。Telegram Web 的對話翻譯預設為手動；只有你在某個對話親自開啟「自動翻譯」後，該對話的訊息才會自動送去翻譯。</li>
       <li>帳號是可選的。登入後，你的生詞本和部分設定會同步到你的 JYUT.HK 帳號；AI 設定中的 API Key 只保存在本機，不會上傳。</li>
-      <li>本擴展使用 Google Analytics 記錄匿名的功能使用次數（不含網址、不含你選取的文字）。</li>
+      <li>本擴展使用 Google Analytics 記錄匿名的功能使用次數與擴展環境類別（不含網址、不含你選取的文字，可隨時在設定中關閉）。</li>
       <li>我們不出售資料，也不顯示廣告。</li>
     </ul>
   </div>
@@ -184,6 +184,7 @@
     <tr><th>功能</th><th>何時傳送</th><th>傳送的資料</th><th>接收方</th></tr>
     <tr><td>懸停查詞</td><td>不傳送</td><td>—</td><td>—（本機詞典）</td></tr>
     <tr><td>翻譯</td><td>你雙擊 / 點擊文字，或使用段落翻譯快捷鍵時</td><td>你選取的文字或段落</td><td>Microsoft Bing（預設）；失敗時改用 Google 翻譯或 MyMemory</td></tr>
+    <tr><td>Telegram Web 對話翻譯（預設手動）</td><td>你點擊訊息上的「譯」時；或你在某個對話開啟「自動翻譯」後，該對話顯示粵語訊息時</td><td>該則訊息的文字</td><td>Microsoft Bing（預設）；如你選擇 AI 引擎，則為你設定的 AI 服務</td></tr>
     <tr><td>語音朗讀</td><td>你點擊朗讀時</td><td>要朗讀的詞語或句子</td><td>依你選擇的語音引擎（見下文）</td></tr>
     <tr><td>AI 解釋 / 翻譯（預設關閉）</td><td>你長按詞語或使用 AI 翻譯時</td><td>選取的詞語及所在段落</td><td>你自行設定的 AI 服務</td></tr>
     <tr><td>帳號與同步（可選）</td><td>登入後，生詞本或設定變更時</td><td>電郵地址、生詞本、同步的設定</td><td>JYUT.HK 帳號服務（Supabase）</td></tr>
@@ -200,6 +201,8 @@
     <li><strong>觸發方式：</strong>預設在你雙擊文字時觸發（可在設定中改為單擊）；段落翻譯在你按下設定的快捷鍵時觸發；「自動翻譯粵語釋義」（預設關閉）會翻譯詞典自身的釋義文字。</li>
     <li><strong>傳送的資料：</strong>需要翻譯的文字。</li>
     <li><strong>接收方：</strong>Microsoft Bing 翻譯；若 Bing 無法使用，會改用 Google 翻譯或 MyMemory（Translated）。如你選擇 AI 引擎，則送到你設定的 AI 服務。</li>
+    <li><strong>翡翠歌詞網（feitsui.com）：</strong>歌詞中詞典沒有收錄的詞語，懸浮窗會顯示「翻譯」按鈕；只有你點擊它，該詞語才會送去翻譯。懸停本身不會傳送任何資料。</li>
+    <li><strong>Telegram Web 對話翻譯：</strong>在 Telegram Web（web.telegram.org）上，本擴展可以在粵語訊息下方顯示譯文。這項功能<strong>預設為手動</strong>：只有你點擊某則訊息上的「譯」，該則訊息的文字才會送去翻譯。你可以在個別對話的頂欄開啟「自動翻譯」；開啟後，該對話中顯示在畫面上、由對方發出的粵語訊息會自動送到翻譯服務（你自己發出的訊息不會），直到你把該對話切換回手動。這個選擇按對話保存在你的瀏覽器中，新的對話一律由手動開始。傳送的只有訊息文字，不包括發送者、對話名稱或你的 Telegram 帳號資料。</li>
     <li>本擴展不保存翻譯記錄。</li>
   </ul>
 
@@ -208,7 +211,7 @@
   <ul>
     <li><strong>Edge 粵語語音（預設）：</strong>文字經 HTTPS 送到 jyut.hk，由它向 Microsoft 語音服務取得音頻（Microsoft 暫時無法使用時改用 Google 粵語語音）；如你設定了自訂伺服器，則送到你設定的地址。</li>
     <li><strong>Google 粵語語音：</strong>文字送到 Google 翻譯的語音服務。</li>
-    <li><strong>Azure 語音：</strong>使用你自己的 Azure 金鑰，文字送到 Microsoft Azure。</li>
+    <li><strong>Azure 語音：</strong>使用你自己的 Azure 金鑰，文字送到 Microsoft Azure。金鑰只保存在這個瀏覽器，不會經瀏覽器同步或上傳到我們的伺服器。</li>
     <li><strong>自訂語音伺服器（如 Bert-VITS2）：</strong>送到你設定的地址。</li>
     <li><strong>系統語音（Web Speech / Chrome TTS）：</strong>由瀏覽器或作業系統在本機處理。</li>
   </ul>
@@ -253,19 +256,21 @@
   <p>這些內容會送到 jyut.hk，以電郵通知開發者，並存入我們的反饋處理系統。我們只用它來回覆你和改進詞典。為了防止濫用，伺服器會使用你的 IP 位址計算提交次數；資料庫只保存經過雜湊處理的識別碼，不保存原始 IP。</p>
 
   <h2>8. 使用統計（Google Analytics）</h2>
-  <p>本擴展使用 Google Analytics 4 了解哪些功能有人使用。會傳送：</p>
+  <p>本擴展使用 Google Analytics 4 了解哪些功能有人使用，協助改進產品。啟用時會傳送：</p>
   <ul>
     <li>一個隨機產生的安裝 ID（與你的身份或帳號無關）和工作階段 ID；</li>
-    <li>事件名稱及少量參數：開啟設定頁、更改設定（設定名稱和選項值，不含 API Key 或網址）、使用朗讀或翻譯（只記錄引擎類型）、開關擴展，以及擴展內部錯誤的錯誤訊息。</li>
+    <li>基本環境類別：擴展版本號、作業系統類別（如 Windows、macOS）、瀏覽器類別（如 Chrome、Edge）及擴展介面語言；</li>
+    <li>匿名功能事件與非敏感選項：每日活躍狀態、開啟擴展內部頁面（含更新頁連結點擊）、更改設定（設定名稱和選項值，不含 API Key、提示詞或自訂網址）、使用朗讀、翻譯或 AI 問答（只記錄引擎或模式）、開啟全文注音／翻譯或站點學習模式（僅記錄啟用狀態，不含網址）、生詞本操作／同步／登入／拼寫練習次數、開關擴展、反饋提交成功狀態，以及經脫敏與截斷的擴展內部錯誤類型。</li>
   </ul>
-  <p><strong>不會傳送</strong>你瀏覽的網址、你選取或朗讀的文字、生詞本內容或帳號資料。Google 會收到發出請求時的 IP 位址，並依其政策處理。</p>
+  <p><strong>懸停查詞完全在你的裝置上離線完成，不會發送任何統計請求。</strong>本擴展<strong>不會傳送</strong>你瀏覽的網址、你選取或朗讀的文字、AI 提問內容、生詞本詞條或帳號資料。Google 會收到發出請求時的 IP 位址，並依其政策處理。</p>
+  <p>你可以在擴展「設定」頁面底部隨時關閉「<strong>匿名使用統計</strong>」開關；關閉後本擴展將完全停止傳送任何使用統計請求。</p>
 
   <h2>9. 本機儲存</h2>
   <p>本擴展在你的瀏覽器中保存：偏好設定、語音及 AI 設定（包括你輸入的 API Key 和 Azure 金鑰）、生詞本的本機副本、登入憑證，以及使用統計的隨機 ID。移除擴展時，瀏覽器會刪除這些資料。</p>
 
   <h2>10. 我們不會做的事</h2>
   <ul>
-    <li>不收集你的瀏覽記錄或網頁內容（除非你主動翻譯、朗讀或報錯那段文字）；</li>
+    <li>不收集你的瀏覽記錄或網頁內容（除非你主動翻譯、朗讀或報錯那段文字，或你在某個 Telegram Web 對話開啟了自動翻譯）；</li>
     <li>不出售或出租任何資料；</li>
     <li>不顯示廣告，不使用廣告追蹤；</li>
     <li>不把資料用於與本擴展功能無關的用途。</li>
@@ -329,19 +334,19 @@
 
 <!-- ==================== English ==================== -->
 <div class="en" lang="en">
-  <h1>Cantonese Popup Dictionary - Privacy Policy</h1>
-  <p class="update-date">Last updated: November 23, 2026</p>
+  <h1>Jyutping Hover Dictionary - Privacy Policy</h1>
+  <p class="update-date">Last updated: December 29, 2026</p>
 
   <h2>Overview</h2>
-  <p>Cantonese Popup Dictionary (the "Extension") is a browser extension made by JYUT.HK that helps you learn Cantonese pronunciation and vocabulary. This policy explains what data the Extension handles, where it goes, how long it is kept, and how you can control or delete it.</p>
+  <p>Jyutping Hover Dictionary (the "Extension") is a browser extension made by JYUT.HK that helps you learn Cantonese pronunciation and vocabulary. This policy explains what data the Extension handles, where it goes, how long it is kept, and how you can control or delete it.</p>
 
   <div class="highlight">
     <strong>In short:</strong>
     <ul>
       <li>Hover lookups happen on your device. The pages you browse are never sent to any server.</li>
-      <li>Translation, speech and AI explanations send the text you selected to the relevant service only when you trigger them.</li>
+      <li>Translation, speech and AI explanations send the text you selected to the relevant service only when you trigger them. Chat translation on Telegram Web is manual by default; a chat's messages are sent for translation automatically only after you turn on "auto translate" for that chat yourself.</li>
       <li>An account is optional. When signed in, your word book and some settings sync to your JYUT.HK account; the API key in your AI settings stays on your device and is never uploaded.</li>
-      <li>The Extension uses Google Analytics to count feature usage anonymously (no URLs, no text you select).</li>
+      <li>The Extension uses Google Analytics to count feature usage anonymously with basic environment categories (no URLs, no text you select; can be turned off anytime in Settings).</li>
       <li>We do not sell data and do not show ads.</li>
     </ul>
   </div>
@@ -352,6 +357,7 @@
     <tr><th>Feature</th><th>When data is sent</th><th>Data sent</th><th>Recipient</th></tr>
     <tr><td>Hover lookup</td><td>Never</td><td>—</td><td>— (local dictionary)</td></tr>
     <tr><td>Translation</td><td>When you double-click / click text, or use the paragraph translation shortcut</td><td>The selected text or paragraph</td><td>Microsoft Bing (default); Google Translate or MyMemory as fallbacks</td></tr>
+    <tr><td>Telegram Web chat translation (manual by default)</td><td>When you click "譯" on a message; or, after you turn on "auto translate" for a chat, when Cantonese messages are shown in that chat</td><td>The text of that message</td><td>Microsoft Bing (default); the AI service you configure if you choose the AI engine</td></tr>
     <tr><td>Text-to-speech</td><td>When you click to play</td><td>The word or sentence to be spoken</td><td>Depends on the voice engine you choose (see below)</td></tr>
     <tr><td>AI explanation / translation (off by default)</td><td>When you long-press a word or use AI translation</td><td>The selected word and its paragraph</td><td>The AI service you configure</td></tr>
     <tr><td>Account and sync (optional)</td><td>After sign-in, when your word book or settings change</td><td>Email address, word book, synced settings</td><td>JYUT.HK account service (Supabase)</td></tr>
@@ -368,6 +374,8 @@
     <li><strong>Trigger:</strong> double-clicking text by default (single click can be chosen in settings); paragraph translation when you press your configured shortcut; "auto-translate Cantonese definitions" (off by default) translates the dictionary's own definition text.</li>
     <li><strong>Data sent:</strong> the text to be translated.</li>
     <li><strong>Recipient:</strong> Microsoft Bing Translator; if Bing is unavailable, Google Translate or MyMemory (Translated). If you choose the AI engine, the text goes to the AI service you configured.</li>
+    <li><strong>Feitsui lyrics (feitsui.com):</strong> for a lyric word that is not in the dictionary, the popup shows a "Translate" button; the word is sent for translation only when you click it. Hovering alone sends nothing.</li>
+    <li><strong>Telegram Web chat translation:</strong> on Telegram Web (web.telegram.org) the Extension can show a translation under Cantonese messages. This is <strong>manual by default</strong>: a message's text is sent for translation only when you click "譯" on that message. You can turn on "auto translate" for an individual chat from its header; once on, Cantonese messages from other people that are shown on screen in that chat are sent to the translation service automatically (your own messages are not), until you switch that chat back to manual. The choice is stored per chat in your browser, and every new chat starts in manual. Only the message text is sent, not the sender, the chat name or your Telegram account details.</li>
     <li>The Extension does not keep a translation history.</li>
   </ul>
 
@@ -376,7 +384,7 @@
   <ul>
     <li><strong>Edge Cantonese voice (default):</strong> the text is sent over HTTPS to jyut.hk, which obtains the audio from Microsoft's speech service (or Google's Cantonese voice when Microsoft is unavailable); if you set a custom server, it goes to that address instead.</li>
     <li><strong>Google Cantonese voice:</strong> the text is sent to Google Translate's speech service.</li>
-    <li><strong>Azure Speech:</strong> uses your own Azure key; the text is sent to Microsoft Azure.</li>
+    <li><strong>Azure Speech:</strong> uses your own Azure key; the text is sent to Microsoft Azure. The key is stored only in this browser; it is not synced by the browser or uploaded to our servers.</li>
     <li><strong>Custom speech server (e.g. Bert-VITS2):</strong> sent to the address you configure.</li>
     <li><strong>System voices (Web Speech / Chrome TTS):</strong> processed locally by your browser or operating system.</li>
   </ul>
@@ -421,19 +429,21 @@
   <p>This is sent to jyut.hk, emailed to the developer and stored in our feedback system. We use it only to reply to you and improve the dictionary. To prevent abuse, the server uses your IP address to count submissions; the database stores only a hashed identifier, never the raw IP.</p>
 
   <h2>8. Usage statistics (Google Analytics)</h2>
-  <p>The Extension uses Google Analytics 4 to understand which features are used. It sends:</p>
+  <p>The Extension uses Google Analytics 4 to understand which features are used and help improve the product. When enabled, it sends:</p>
   <ul>
     <li>a randomly generated install ID (not linked to your identity or account) and a session ID;</li>
-    <li>event names with a few parameters: opening the settings page, changing a setting (the setting's name and chosen option, never API keys or URLs), using speech or translation (the engine type only), turning the Extension on or off, and error messages from the Extension's own code.</li>
+    <li>basic environment categories: Extension version, operating system category (e.g. Windows, macOS), browser category (e.g. Chrome, Edge), and Extension UI language;</li>
+    <li>anonymous feature events and non-sensitive option values: daily active state, opening internal Extension pages (including What's New links), changing a setting (setting name and option value, never API keys, prompts or custom URLs), using speech, translation or AI Q&amp;A (engine or mode only), toggling full-page Jyutping/translation or site learning modes (activation state only, without page URLs), anonymous wordbook/sync/sign-in/spelling practice action counts, turning the Extension on or off, feedback submission success state, and scrubbed, truncated internal error types.</li>
   </ul>
-  <p>It <strong>never sends</strong> the URLs you visit, text you select or play, your word book or account data. Google receives the IP address the request comes from and handles it under its own policy.</p>
+  <p><strong>Hover lookups run entirely on your device and never send any analytics request.</strong> The Extension <strong>never sends</strong> the URLs you visit, text you select, speak or ask AI about, your word book entries, or account data. Google receives the IP address the request comes from and handles it under its own policy.</p>
+  <p>You can turn off <strong>Anonymous Usage Statistics</strong> at any time near the bottom of the Extension's Settings page; once disabled, no analytics requests are sent.</p>
 
   <h2>9. Local storage</h2>
   <p>The Extension stores in your browser: your preferences, speech and AI settings (including any API key and Azure key you enter), a local copy of your word book, your sign-in session, and the random ID used for usage statistics. Removing the Extension deletes this data from your browser.</p>
 
   <h2>10. What we do not do</h2>
   <ul>
-    <li>We do not collect your browsing history or page content (except text you choose to translate, play or report);</li>
+    <li>We do not collect your browsing history or page content (except text you choose to translate, play or report, or the messages of a Telegram Web chat where you turned on auto translate);</li>
     <li>we do not sell or rent any data;</li>
     <li>we do not show ads or use advertising trackers;</li>
     <li>we do not use data for purposes unrelated to the Extension's features.</li>
@@ -496,5 +506,6 @@
 </div>
 </div>
 
+<script src="privacy-policy.js"></script>
 </body>
 </html>

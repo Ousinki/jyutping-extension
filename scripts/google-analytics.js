@@ -5,14 +5,131 @@ const GA_DEBUG_ENDPOINT = 'https://www.google-analytics.com/debug/mp/collect';
 const MEASUREMENT_ID = 'G-3YTJJTTEM4';
 const API_SECRET = 'CxWTgG-FQ9OrCEliKCBRDg';
 
-// 是否開啟除錯模式（開啟後請求會送到 debug endpoint，可在 GA 後台查看是否有錯誤，且不會計入正式數據）
-const IS_DEBUG_MODE = false;
-
 // Session 預設過期時間（分鐘）
 const SESSION_EXPIRATION_IN_MIN = 30;
 const DEFAULT_ENGAGEMENT_TIME_IN_MSEC = 100;
+const MAX_PARAM_STR_LEN = 80;
+
+const SUPPORTED_UI_LANGS = ['zh-HK', 'yue', 'zh-CN', 'en', 'ja', 'ko'];
+const KNOWN_OS_VALUES = new Set(['win', 'mac', 'linux', 'cros', 'android', 'openbsd']);
+const SENSITIVE_KEY_RE = /key|token|secret|password|email|url|prompt|text|word|query|sentence|message_body/i;
+const SENSITIVE_SETTING_RE = /key|url|prompt|token|secret/i;
+const HTTP_URL_RE = /https?:\/\/\S+/gi;
+const EXT_URL_RE = /chrome-extension:\/\/\S+/gi;
+const EMAIL_RE = /\S+@\S+\.\S+/g;
+
+let cachedOs = null;
+let cachedBrowser = null;
+let cachedUiLang = null;
+let storageListenerInstalled = false;
+let memorySessionData = null;
+
+function normalizeUiLang(raw) {
+  if (typeof raw !== 'string') return 'zh-HK';
+  const s = raw.trim();
+  if (!s) return 'zh-HK';
+  if (SUPPORTED_UI_LANGS.includes(s)) return s;
+  const lower = s.toLowerCase().replace(/_/g, '-');
+  if (lower === 'yue' || lower.startsWith('yue-')) return 'yue';
+  if (lower === 'zh-cn' || lower === 'zh-hans' || lower.startsWith('zh-hans-') || lower === 'zh-sg') return 'zh-CN';
+  if (lower.startsWith('en')) return 'en';
+  if (lower.startsWith('ja')) return 'ja';
+  if (lower.startsWith('ko')) return 'ko';
+  return 'zh-HK';
+}
+
+function detectOsFromUA(ua = '') {
+  const s = String(ua || '').toLowerCase();
+  if (s.includes('windows') || s.includes('win32') || s.includes('win64')) return 'win';
+  if (s.includes('cros')) return 'cros';
+  if (s.includes('android')) return 'android';
+  if (s.includes('mac os') || s.includes('macintosh')) return 'mac';
+  if (s.includes('linux')) return 'linux';
+  return 'unknown';
+}
+
+export function detectBrowserFromUA(ua = '', brands = null) {
+  if (Array.isArray(brands)) {
+    const brandNames = brands.map((b) => String(b?.brand || '').toLowerCase());
+    if (brandNames.some((b) => b.includes('microsoft edge'))) return 'edge';
+    if (brandNames.some((b) => b.includes('opera'))) return 'opera';
+    if (brandNames.some((b) => b.includes('brave'))) return 'brave';
+    if (brandNames.some((b) => b.includes('vivaldi'))) return 'vivaldi';
+  }
+  const s = String(ua || '');
+  if (/\bEdg[A-Za-z]*\//.test(s)) return 'edge';
+  if (/\bOPR\/|\bOpera\b/.test(s)) return 'opera';
+  if (/\bBrave\b/i.test(s)) return 'brave';
+  if (/\bVivaldi\b/i.test(s)) return 'vivaldi';
+  if (/\bFirefox\//.test(s)) return 'firefox';
+  if (/\bChrome\/|\bChromium\//.test(s)) return 'chrome';
+  if (/\bSafari\//.test(s)) return 'safari';
+  return 'other';
+}
+
+function scrubString(value) {
+  return String(value)
+    .replace(EXT_URL_RE, '[ext]')
+    .replace(HTTP_URL_RE, '[url]')
+    .replace(EMAIL_RE, '[email]')
+    .slice(0, MAX_PARAM_STR_LEN);
+}
+
+export function sanitizeEventParams(eventName, rawParams = {}) {
+  if (!rawParams || typeof rawParams !== 'object') return {};
+
+  if (eventName === 'change_setting' && typeof rawParams.setting === 'string' && SENSITIVE_SETTING_RE.test(rawParams.setting)) {
+    return null;
+  }
+
+  const sanitized = {};
+  for (const [key, val] of Object.entries(rawParams)) {
+    if (val === undefined || val === null) continue;
+
+    if (key === 'page_location') {
+      if (typeof val === 'string' && val.startsWith('/') && !val.startsWith('//')) {
+        sanitized.page_location = scrubString(val);
+      }
+      continue;
+    }
+
+    if (SENSITIVE_KEY_RE.test(key)) continue;
+
+    const t = typeof val;
+    if (t === 'boolean') {
+      sanitized[key] = String(val);
+    } else if (t === 'number') {
+      if (Number.isFinite(val)) sanitized[key] = val;
+    } else if (t === 'string') {
+      sanitized[key] = scrubString(val);
+    }
+  }
+  return sanitized;
+}
+
+function ensureStorageListener() {
+  if (storageListenerInstalled) return;
+  try {
+    if (typeof chrome !== 'undefined' && chrome.storage?.onChanged?.addListener) {
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area === 'local' && (changes.uiLang !== undefined || changes.extensionLang !== undefined)) {
+          const next = changes.uiLang?.newValue ?? changes.extensionLang?.newValue;
+          if (next !== undefined) cachedUiLang = normalizeUiLang(next);
+        }
+      });
+      storageListenerInstalled = true;
+    }
+  } catch (e) {}
+}
 
 class GoogleAnalytics {
+  static _resetCacheForTests() {
+    cachedOs = null;
+    cachedBrowser = null;
+    cachedUiLang = null;
+    memorySessionData = null;
+  }
+
   /**
    * 生成隨機字串做為 ID
    */
@@ -32,8 +149,7 @@ class GoogleAnalytics {
     const result = await chrome.storage.local.get('ga_clientId');
     let clientId = result.ga_clientId;
     if (!clientId) {
-      // 使用 GA 常見的 <隨機數字>.<時間戳> 格式
-      const unixTimestampSeconds = Math.floor(new Date().getTime() / 1000);
+      const unixTimestampSeconds = Math.floor(Date.now() / 1000);
       clientId = `${this.getRandomId()}.${unixTimestampSeconds}`;
       await chrome.storage.local.set({ ga_clientId: clientId });
     }
@@ -42,34 +158,92 @@ class GoogleAnalytics {
 
   /**
    * 獲取或建立 Session ID (儲存於 session storage，瀏覽器關閉或閒置 30 分鐘後失效)
+   * @returns {Promise<{ sessionId: string, isNewSession: boolean }>}
    */
-  static async getOrCreateSessionId() {
-    let { ga_sessionData } = await chrome.storage.session.get('ga_sessionData');
-    const currentTimeInMs = Date.now();
+  static async getOrCreateSession() {
+    const hasSessionStorage = Boolean(chrome.storage?.session?.get && chrome.storage?.session?.set);
+    let gaSessionData = null;
+    if (hasSessionStorage) {
+      ({ ga_sessionData: gaSessionData } = await chrome.storage.session.get('ga_sessionData'));
+    } else {
+      gaSessionData = memorySessionData;
+    }
 
-    // 檢查 Session 是否仍然有效
-    if (ga_sessionData && ga_sessionData.timestamp) {
-      const durationInMin = (currentTimeInMs - ga_sessionData.timestamp) / 60000;
+    const currentTimeInMs = Date.now();
+    let isNewSession = false;
+
+    if (gaSessionData && gaSessionData.session_id && gaSessionData.timestamp) {
+      const lastTimestamp = Number(gaSessionData.timestamp);
+      const durationInMin = Number.isFinite(lastTimestamp) ? (currentTimeInMs - lastTimestamp) / 60000 : Infinity;
       if (durationInMin > SESSION_EXPIRATION_IN_MIN) {
-        // 超過 30 分鐘無活動，清除舊 Session
-        ga_sessionData = null;
+        gaSessionData = null;
       } else {
-        // 更新時間戳，保持 Session 活躍
-        ga_sessionData.timestamp = currentTimeInMs;
-        await chrome.storage.session.set({ ga_sessionData });
+        gaSessionData = {
+          session_id: String(gaSessionData.session_id),
+          timestamp: currentTimeInMs,
+        };
+      }
+    } else {
+      gaSessionData = null;
+    }
+
+    if (!gaSessionData) {
+      isNewSession = true;
+      gaSessionData = {
+        session_id: String(currentTimeInMs),
+        timestamp: currentTimeInMs,
+      };
+    }
+
+    if (hasSessionStorage) {
+      await chrome.storage.session.set({ ga_sessionData: gaSessionData });
+    } else {
+      memorySessionData = gaSessionData;
+    }
+
+    return { sessionId: gaSessionData.session_id, isNewSession };
+  }
+
+  static async getCommonParams(manifest = {}) {
+    ensureStorageListener();
+
+    if (!cachedOs) {
+      let os = 'unknown';
+      try {
+        if (typeof chrome !== 'undefined' && typeof chrome.runtime?.getPlatformInfo === 'function') {
+          const info = await chrome.runtime.getPlatformInfo();
+          if (info?.os && KNOWN_OS_VALUES.has(info.os)) {
+            os = info.os;
+          }
+        }
+      } catch (e) {}
+      if (os === 'unknown' && typeof navigator !== 'undefined') {
+        os = detectOsFromUA(navigator.userAgent);
+      }
+      cachedOs = os;
+    }
+
+    if (!cachedBrowser) {
+      const ua = typeof navigator !== 'undefined' ? navigator.userAgent : '';
+      const brands = typeof navigator !== 'undefined' ? navigator.userAgentData?.brands : null;
+      cachedBrowser = detectBrowserFromUA(ua, brands);
+    }
+
+    if (!cachedUiLang) {
+      try {
+        const local = await chrome.storage.local.get(['uiLang', 'extensionLang']);
+        cachedUiLang = normalizeUiLang(local?.uiLang || local?.extensionLang);
+      } catch (e) {
+        cachedUiLang = 'zh-HK';
       }
     }
 
-    if (!ga_sessionData) {
-      // 建立新的 Session
-      ga_sessionData = {
-        session_id: currentTimeInMs.toString(),
-        timestamp: currentTimeInMs.toString(),
-      };
-      await chrome.storage.session.set({ ga_sessionData });
-    }
-
-    return ga_sessionData.session_id;
+    return {
+      ext_version: String(manifest.version || 'unknown'),
+      ext_os: cachedOs,
+      ext_browser: cachedBrowser,
+      ui_lang: cachedUiLang,
+    };
   }
 
   /**
@@ -84,54 +258,88 @@ class GoogleAnalytics {
     }
 
     try {
-      const sessionId = await this.getOrCreateSessionId();
-      const clientId = await this.getOrCreateClientId();
-      
+      const manifest = typeof chrome !== 'undefined' && typeof chrome.runtime?.getManifest === 'function'
+        ? (chrome.runtime.getManifest() || {})
+        : {};
+      const hasUpdateUrl = Boolean(manifest.update_url);
+
+      const [syncSettings, localSettings] = await Promise.all([
+        chrome.storage.sync?.get ? chrome.storage.sync.get('analyticsEnabled') : Promise.resolve({}),
+        chrome.storage.local?.get ? chrome.storage.local.get('ga_debug') : Promise.resolve({}),
+      ]);
+
+      if (syncSettings?.analyticsEnabled === false) return;
+
+      const gaDebug = localSettings?.ga_debug;
+      const isDebugActive = gaDebug === true || gaDebug === 'validate';
+      if (!hasUpdateUrl && !isDebugActive) return;
+
+      const sanitizedParams = sanitizeEventParams(eventName, params);
+      if (sanitizedParams === null) return;
+
+      const [{ sessionId, isNewSession }, clientId, commonParams] = await Promise.all([
+        this.getOrCreateSession(),
+        this.getOrCreateClientId(),
+        this.getCommonParams(manifest),
+      ]);
+
+      const baseParams = {
+        session_id: sessionId,
+        engagement_time_msec: DEFAULT_ENGAGEMENT_TIME_IN_MSEC,
+        ...commonParams,
+      };
+      if (isDebugActive) {
+        baseParams.debug_mode = 1;
+      }
+
+      const events = [];
+      if (isNewSession && eventName !== 'session_start') {
+        events.push({
+          name: 'session_start',
+          params: { ...baseParams },
+        });
+      }
+      events.push({
+        name: eventName,
+        params: {
+          ...baseParams,
+          ...sanitizedParams,
+        },
+      });
+
       const payload = {
         client_id: clientId,
-        events: [
-          {
-            name: eventName,
-            params: {
-              session_id: sessionId,
-              engagement_time_msec: DEFAULT_ENGAGEMENT_TIME_IN_MSEC,
-              ...params
-            },
-          },
-        ],
+        events,
       };
 
-      const endpoint = IS_DEBUG_MODE ? GA_DEBUG_ENDPOINT : GA_ENDPOINT;
+      const endpoint = gaDebug === 'validate' ? GA_DEBUG_ENDPOINT : GA_ENDPOINT;
       const url = `${endpoint}?measurement_id=${MEASUREMENT_ID}&api_secret=${API_SECRET}`;
 
+      // 依 Chrome MV3 官方建議省略 Content-Type header，避免觸發多餘 CORS 預檢 (OPTIONS)
       await fetch(url, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
         body: JSON.stringify(payload),
       });
 
-      if (IS_DEBUG_MODE) {
+      if (isDebugActive) {
         console.log(`GA4 Event Sent: ${eventName}`, payload);
       }
     } catch (error) {
-      console.warn('GA4: Failed to send event', error.message || error);
+      console.warn('GA4: Failed to send event', error?.message || error);
     }
   }
 
   /**
    * 記錄頁面瀏覽 (Page View)
    * @param {string} pageTitle 頁面標題
-   * @param {string} pageLocation 頁面路徑或網址
+   * @param {string} pageLocation 擴展內部頁面路徑 (例如 '/options.html')
    */
   static async trackPageView(pageTitle, pageLocation) {
     return this.fireEvent('page_view', {
       page_title: pageTitle,
-      page_location: pageLocation
+      page_location: pageLocation,
     });
   }
 }
 
-// 匯出供外部使用 (ES Module 語法)
 export default GoogleAnalytics;

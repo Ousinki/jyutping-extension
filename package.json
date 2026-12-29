@@ -7,10 +7,13 @@
   "scripts": {
     "build": "node build.mjs",
     "watch": "node build.mjs --watch",
-    "lint": "eslint src bookcloth-editions.js build.mjs auth-session.js wordbook-sync.js storage-migration.js otp-input.js oauth-login.js whats-new.js install-notice.js context-menus.js scripts/sync-app-dictionary.js test",
-    "test": "node --test test/auth-session.test.mjs test/edge-tts-client.test.mjs test/wordbook-sync.test.mjs test/storage-migration.test.mjs test/otp-input.test.mjs test/oauth-login.test.mjs test/popup-hide-lifecycle.test.mjs test/popup-render-mode.test.mjs test/whats-new.test.mjs test/install-notice.test.mjs test/context-menus.test.mjs test/zh-translations.test.mjs test/popup-placement.test.mjs test/hover-intent.test.mjs test/hover-guards.test.mjs test/bookcloth-theme.test.mjs test/popover-dismiss.test.mjs test/popup-qa-layout.test.mjs test/wordbook-detail-pane.test.mjs test/wordbook-senses.test.mjs test/data-licence.test.mjs test/dict-text.test.mjs test/sync-app-dictionary.test.mjs",
+    "lint": "eslint src bookcloth-editions.js lang-preferences.js font-catalog.js build.mjs auth-session.js wordbook-sync.js storage-migration.js otp-input.js oauth-login.js whats-new.js install-notice.js context-menus.js scripts/google-analytics.js scripts/sync-app-dictionary.js scripts/build-char-readings.js scripts/build-word-costs.js scripts/vendor-to-jyutping.js test",
+    "test": "node --test test/auth-session.test.mjs test/edge-tts-client.test.mjs test/wordbook-sync.test.mjs test/storage-migration.test.mjs test/otp-input.test.mjs test/oauth-login.test.mjs test/popup-hide-lifecycle.test.mjs test/popup-render-mode.test.mjs test/whats-new.test.mjs test/install-notice.test.mjs test/context-menus.test.mjs test/zh-translations.test.mjs test/lang-preferences.test.mjs test/font-catalog.test.mjs test/popup-placement.test.mjs test/highlight-boxes.test.mjs test/hover-intent.test.mjs test/hover-guards.test.mjs test/bookcloth-theme.test.mjs test/popover-dismiss.test.mjs test/popup-qa-layout.test.mjs test/report-form.test.mjs test/wordbook-detail-pane.test.mjs test/wordbook-senses.test.mjs test/data-licence.test.mjs test/dict-text.test.mjs test/sync-app-dictionary.test.mjs test/feitsui-enhancer.test.mjs test/to-jyutping-lite.test.mjs test/cantonese-segmenter.test.mjs test/telegram-enhancer.test.mjs test/paragraph-translate.test.mjs test/jyutping-font-corpus.test.mjs test/jyutping-font-gsub.test.mjs test/jyutfont-injector.test.mjs test/google-analytics.test.mjs test/tts-fallback.test.mjs test/privacy-guards.test.mjs",
     "apply-custom": "node scripts/apply-custom-entries.js",
-    "build:zh": "node --max-old-space-size=8192 scripts/build-zh-translations.js"
+    "build:zh": "node --max-old-space-size=8192 scripts/build-zh-translations.js",
+    "build:char-readings": "node --no-warnings=ExperimentalWarning scripts/build-char-readings.js",
+    "build:word-costs": "node --max-old-space-size=8192 scripts/build-word-costs.js",
+    "vendor:to-jyutping": "node scripts/vendor-to-jyutping.js"
   },
   "dependencies": {
     "jsdom": "^29.1.1",
@@ -19,6 +22,7 @@
   "devDependencies": {
     "esbuild": "^0.24.0",
     "eslint": "^10.5.0",
-    "globals": "^17.6.0"
+    "globals": "^17.6.0",
+    "to-jyutping": "^3.1.1"
   }
 }

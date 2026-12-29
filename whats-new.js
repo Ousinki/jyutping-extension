@@ -12,17 +12,30 @@
 (function () {
   'use strict';
 
-  const SUPPORTED_LANGS = ['zh-HK', 'zh-CN', 'en', 'ja', 'ko'];
-  const LOCALE_FOLDERS = { 'zh-HK': 'zh_TW', 'zh-CN': 'zh_CN', en: 'en', ja: 'ja', ko: 'ko' };
-  const HTML_LANG = { 'zh-HK': 'zh-HK', 'zh-CN': 'zh-CN', en: 'en', ja: 'ja', ko: 'ko' };
+  const SUPPORTED_LANGS = ['zh-HK', 'yue', 'zh-CN', 'en', 'ja', 'ko'];
+  const LOCALE_PATHS = {
+    'zh-HK': '_locales/zh_TW/messages.json',
+    yue: 'locales/yue/messages.json',
+    'zh-CN': '_locales/zh_CN/messages.json',
+    en: '_locales/en/messages.json',
+    ja: '_locales/ja/messages.json',
+    ko: '_locales/ko/messages.json',
+  };
+  const HTML_LANG = { 'zh-HK': 'zh-HK', yue: 'yue-Hant-HK', 'zh-CN': 'zh-CN', en: 'en', ja: 'ja', ko: 'ko' };
 
   const DEFAULT_LANG = 'zh-HK';
 
+  function matchLang(raw) {
+    if (typeof raw !== 'string') return null;
+    if (SUPPORTED_LANGS.includes(raw)) return raw;
+    const lower = raw.trim().toLowerCase().replace(/_/g, '-');
+    if (lower === 'yue' || lower.startsWith('yue-')) return 'yue';
+    return null;
+  }
+
   /** 與 options.js / background.js 相同：uiLang → extensionLang → 預設 zh-HK */
   function resolveLang(uiLang, extensionLang) {
-    if (SUPPORTED_LANGS.includes(uiLang)) return uiLang;
-    if (SUPPORTED_LANGS.includes(extensionLang)) return extensionLang;
-    return DEFAULT_LANG;
+    return matchLang(uiLang) || matchLang(extensionLang) || DEFAULT_LANG;
   }
 
   function isDarkTheme(theme, prefersDark) {
@@ -57,9 +70,17 @@
   }
 
   async function loadMessages(lang) {
-    const folder = LOCALE_FOLDERS[lang] || LOCALE_FOLDERS[DEFAULT_LANG];
-    const res = await fetch(chrome.runtime.getURL(`_locales/${folder}/messages.json`));
-    return res.json();
+    const canonical = resolveLang(lang);
+    if (canonical !== 'yue') {
+      const res = await fetch(chrome.runtime.getURL(LOCALE_PATHS[canonical]));
+      return res.json();
+    }
+    const [fbRes, yueRes] = await Promise.all([
+      fetch(chrome.runtime.getURL(LOCALE_PATHS['zh-HK'])),
+      fetch(chrome.runtime.getURL(LOCALE_PATHS.yue)),
+    ]);
+    const [fb, yue] = await Promise.all([fbRes.json(), yueRes.json()]);
+    return { ...fb, ...yue };
   }
 
   let renderSeq = 0;
@@ -209,8 +230,33 @@
     return lang;
   }
 
+  function trackEvent(name, params) {
+    try {
+      if (typeof chrome !== 'undefined' && chrome.runtime && typeof chrome.runtime.sendMessage === 'function') {
+        chrome.runtime.sendMessage({ action: 'trackEvent', name, params: params || {} }, () => {
+          if (chrome.runtime.lastError) { /* ignore */ }
+        });
+      }
+    } catch (e) {}
+  }
+
+  function setupCtaTracking() {
+    const bind = (selector, target) => {
+      document.querySelectorAll(selector).forEach((el) => {
+        el.addEventListener('click', () => trackEvent('whats_new_cta', { target }));
+      });
+    };
+    bind('.hero-actions a[href*="jyut.hk"]', 'ios_hero');
+    bind('a[href*="options.html#sec-account"]', 'sync_account');
+    bind('.footer-links a[href="options.html"]', 'settings');
+    bind('.footer-links a[href="wordbook.html"]', 'wordbook');
+    bind('.footer-links a[href*="jyut.hk"]', 'ios_footer');
+  }
+
   async function init() {
     const version = chrome.runtime.getManifest().version;
+    trackEvent('page_view', { page_title: 'Whats New Page', page_location: '/whats-new.html' });
+    setupCtaTracking();
 
     // 主題
     chrome.storage.sync.get(['uiTheme'], (res) => {
@@ -244,7 +290,7 @@
     });
   }
 
-  window.JyutWhatsNew = { resolveLang, isDarkTheme, applyMessages, init, SUPPORTED_LANGS, LOCALE_FOLDERS, DEFAULT_LANG };
+  window.JyutWhatsNew = { resolveLang, isDarkTheme, applyMessages, init, SUPPORTED_LANGS, LOCALE_PATHS, DEFAULT_LANG };
 
   if (typeof chrome !== 'undefined' && chrome.runtime && chrome.runtime.getManifest) {
     window.JyutWhatsNew.ready = init().catch((e) => console.warn('[WhatsNew] init failed', e));

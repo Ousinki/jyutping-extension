@@ -21,6 +21,7 @@ export const QA_DBLCLICK_EXCLUDE = [
   '.see-also-link',
   '.has-examples',
   '.pos-tab-pill',
+  '.popup-report-form',
 ].join(', ');
 
 /**

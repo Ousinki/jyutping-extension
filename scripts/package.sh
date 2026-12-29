@@ -29,6 +29,21 @@ if [ ! -f dictionary-zh.json ] || [ ! -f zh-hant-to-hans.json ]; then
     echo "🀄 生成普通話離線釋義（dictionary-zh.json / zh-hant-to-hans.json）..."
     npm run build:zh
 fi
+# 翡翠歌詞頁的 to-jyutping 讀音詞表：缺檔時從 node_modules/to-jyutping 取出
+if [ ! -f vendor/to-jyutping/trie.txt ]; then
+    echo "🔤 取出 to-jyutping 詞表（vendor/to-jyutping/trie.txt）..."
+    npm run vendor:to-jyutping
+fi
+# 翡翠歌詞頁的單字讀音統計：缺檔時從 app 詞庫（../app/assets/dict.db.gz）生成
+if [ ! -f char-readings.json ]; then
+    echo "🔤 生成單字讀音統計（char-readings.json）..."
+    npm run build:char-readings
+fi
+# 全網 Viterbi 分詞的對數詞頻代價表：缺檔時從上游開源語料生成
+if [ ! -f word-costs.json ]; then
+    echo "📊 生成對數詞頻代價表（word-costs.json）..."
+    npm run build:word-costs
+fi
 echo "🔍 校驗普通話離線釋義..."
 node --max-old-space-size=8192 --input-type=module -e '
 import { readFileSync, existsSync, statSync } from "node:fs";
@@ -71,6 +86,12 @@ zip -r "$OUTPUT" \
     dictionary.json \
     dictionary-zh.json \
     zh-hant-to-hans.json \
+    char-readings.json \
+    word-costs.json \
+    vendor/jieba/LICENSE \
+    vendor/to-jyutping/trie.txt \
+    vendor/to-jyutping/LICENSE \
+    vendor/to-jyutping/VERSION \
     zh-translations.js \
     popover-dismiss.js \
     wordbook-senses.js \
@@ -81,18 +102,18 @@ zip -r "$OUTPUT" \
     whats-new.css \
     install-notice.js \
     context-menus.js \
+    lang-preferences.js \
+    font-catalog.js \
     wordbook.html \
     wordbook.js \
     spelling.html \
     spelling.js \
-    roadmap.html \
-    roadmap.js \
-    roadmap-data.js \
     jyutping-ime.js \
     marked.min.js \
     theme-init.js \
     popup.css \
     privacy-policy.html \
+    privacy-policy.js \
     data-licence.html \
     data-licence.js \
     icon.svg \
@@ -113,6 +134,7 @@ zip -r "$OUTPUT" \
     assets/bookcloth/ \
     assets/app-icon-ios.png \
     _locales/ \
+    locales/ \
     fonts/ \
     audio/ \
     scripts/google-analytics.js \
@@ -192,6 +214,14 @@ if grep -q '__MSG_' manifest.json; then
             echo "  ❌ 預設語言檔 $EXPECTED 不在 zip 中！"
             ERRORS=$((ERRORS + 1))
         fi
+    fi
+    if echo "$ZIP_LIST" | grep -q '^_locales/yue/'; then
+        echo "  ❌ _locales/ 內不可包含非 Chrome 標準地區碼 yue（應放於 locales/yue/）！"
+        ERRORS=$((ERRORS + 1))
+    fi
+    if ! echo "$ZIP_LIST" | grep -qx "locales/yue/messages.json"; then
+        echo "  ❌ 粵文語言檔 locales/yue/messages.json 不在 zip 中！"
+        ERRORS=$((ERRORS + 1))
     fi
 fi
 

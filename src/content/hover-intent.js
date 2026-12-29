@@ -15,8 +15,16 @@
  */
 
 export const HOVER_INTENT_DEFAULTS = Object.freeze({
-  graceMs: 300, // 移向彈窗時的寬限時間
-  edgeSlack: 24, // 三角形底邊左右放寬（容許輕微斜向移動）
+  graceMs: 300, // 明顯斜向朝彈窗移動時的寬限時間
+  aimGraceMs: 180, // 完整彈窗左翼突出時，向左水平起手（移往詞頭／喇叭手腕弧線初段）的短暫瞄準緩衝；停駐期滿即自動重掃鄰字
+  compactAimGraceMs: 130, // 精簡小籤右翼紫荊花突出時，向右水平起手滑入紫荊花正下方的短暫瞄準緩衝
+  minDiagonalSlope: 0.15, // 斜向移往彈窗的最小斜率門檻（約 8.5°），將斜移與純水平閱讀掃詞精準分流
+  allowLeftHorizontalAim: true, // 是否在彈窗左翼明顯突出於單詞左側時，為向左水平起手保留短暫手腕弧線緩衝
+  allowRightFlowerAim: false, // 精簡音標小籤開啟右側紫荊花按鈕時，是否為右翼正下方的水平起手保留短暫手腕緩衝
+  edgeSlack: 24, // 安全多邊形在彈窗兩側的放寬（容許斜向切入彈窗邊角與紫荊花按鈕）
+  anchorSlack: 8, // 安全多邊形在詞語遠端底邊的微幅放寬
+  targetDepth: 48, // 多邊形延伸進彈窗內部的目標深度（涵蓋紫荊花按鈕與詞頭標題帶）
+  awayTolerance: 3, // 容許手腕橫掃起手時最多 3px 的反向微沉抖動；超過則視為明確移離
   tolerance: 2, // 命中測試容差（次像素 / 邊框）
 });
 
@@ -31,6 +39,23 @@ export function pointInAnyRect(p, rects, tol = 0) {
   if (!rects) return false;
   for (const r of rects) if (pointInRect(p, r, tol)) return true;
   return false;
+}
+
+/**
+ * 游標當前命中的文字插入點 (node, offset) 是否仍屬於當前已高亮詞語的半開區間 Range [start, end)。
+ * CSS Custom Highlight API 不建立 DOM 包裹層，透過此檢查確保多字詞（如「共識」）作為原子整體：
+ * 游標從首字「共」移向精簡小籤右上紫荊花而途經同詞次字「識」時，不會把「共識」重切碎成單字「識」。
+ */
+export function isCaretInsideWordRange(range, node, offset) {
+  if (!range || !node || typeof offset !== 'number' || offset < 0) return false;
+  if (range.collapsed) return false;
+  try {
+    if (!range.isPointInRange(node, offset)) return false;
+    if (node === range.endContainer && offset >= range.endOffset) return false;
+    return true;
+  } catch (_) {
+    return false;
+  }
 }
 
 function cross(o, a, b) {
@@ -77,22 +102,54 @@ export function inCorridor(pointer, anchorRect, popupRect, edge, tol = 2) {
 }
 
 /**
+ * 游標是否位於連接「詞語遠端邊」與「彈窗目標帶」的四頂點安全凸包（Safe Convex Hull）內。
+ * 涵蓋從詞語任意位置出發、以直線或自然手腕弧線（先水平掠過同行鄰字再轉入彈窗角落／紫荊花／詞頭）的所有路徑，
+ * 同時將超出彈窗翼展外的橫向移動排除在外以保持 0ms 即時查詞。
+ */
+export function inSafeHull(pointer, anchorRect, popupRect, edge, opts = {}) {
+  if (!pointer || !anchorRect || !popupRect || !edge) return false;
+  const o = { ...HOVER_INTENT_DEFAULTS, ...opts };
+  const farAnchorY = edge === 'top' ? anchorRect.top : anchorRect.bottom;
+  const edgeY = edge === 'top' ? popupRect.top : popupRect.bottom;
+  const popupHeight = Math.max(0, popupRect.bottom - popupRect.top);
+  const deepY = edge === 'top'
+    ? popupRect.top + Math.min(o.targetDepth, popupHeight)
+    : popupRect.bottom - Math.min(o.targetDepth, popupHeight);
+
+  const yMin = Math.min(farAnchorY, deepY) - o.tolerance;
+  const yMax = Math.max(farAnchorY, deepY) + o.tolerance;
+  if (pointer.y < yMin || pointer.y > yMax) return false;
+
+  const anchorL = anchorRect.left - o.anchorSlack;
+  const anchorR = anchorRect.right + o.anchorSlack;
+  const popupL = Math.min(anchorL, popupRect.left - o.edgeSlack);
+  const popupR = Math.max(anchorR, popupRect.right + o.edgeSlack);
+
+  const span = edgeY - farAnchorY;
+  const t = span === 0 ? 1 : Math.max(0, Math.min(1, (pointer.y - farAnchorY) / span));
+  const l = anchorL + (popupL - anchorL) * t;
+  const r = anchorR + (popupR - anchorR) * t;
+  return pointer.x >= l - o.tolerance && pointer.x <= r + o.tolerance;
+}
+
+/**
  * 游標離開目標詞（且不在彈窗內）時的處理決策。
  *
  * @param {object} p
  * @param {{x:number,y:number}} p.pointer 當前游標
- * @param {{x:number,y:number}|null} [p.prevPointer] 上一個游標位置（三角形頂點）
+ * @param {{x:number,y:number}|null} [p.prevPointer] 上一個游標位置（即時速度向量起點）
+ * @param {{x:number,y:number}|null} [p.exitPointer] 離開目標詞瞬間的錨點
  * @param {{top:number,bottom:number,left:number,right:number}|null} p.anchorRect 目標詞外框
  * @param {{top:number,bottom:number,left:number,right:number}|null} p.popupRect 彈窗外框（不可見時為 null）
  * @param {Partial<typeof HOVER_INTENT_DEFAULTS>} [p.options]
- * @returns {{ action: 'keep'|'grace'|'hide', delay: number, reason: string }}
+ * @returns {{ action: 'keep'|'grace'|'hide', delay: number, reason: string, approaching?: boolean }}
  */
-export function decideHoverDismiss({ pointer, prevPointer = null, anchorRect, popupRect, options = {} }) {
+export function decideHoverDismiss({ pointer, prevPointer = null, exitPointer = null, anchorRect, popupRect, options = {} }) {
   const o = { ...HOVER_INTENT_DEFAULTS, ...options };
   if (!pointer) return { action: 'hide', delay: 0, reason: 'no-pointer' };
 
-  // 仍在詞語或彈窗之上：保持
-  if (anchorRect && pointInRect(pointer, anchorRect, o.tolerance)) return { action: 'keep', delay: 0, reason: 'on-anchor' };
+  // 仍在詞語或彈窗之上：保持（詞語本身不加外擴容差，避免左右緊鄰的漢字在 0..2px 交界帶繞過安全凸包搶焦點）
+  if (anchorRect && pointInRect(pointer, anchorRect, 0)) return { action: 'keep', delay: 0, reason: 'on-anchor' };
   if (popupRect && pointInRect(pointer, popupRect, o.tolerance)) return { action: 'keep', delay: 0, reason: 'on-popup' };
 
   // 彈窗不可見（只有網頁高亮）：直接清除
@@ -101,41 +158,79 @@ export function decideHoverDismiss({ pointer, prevPointer = null, anchorRect, po
   const edge = facingEdge(anchorRect, popupRect);
   if (!edge) return { action: 'hide', delay: 0, reason: 'no-facing-edge' };
 
-  const edgeY = edge === 'top' ? popupRect.top : popupRect.bottom;
-  const left = popupRect.left - o.edgeSlack;
-  const right = popupRect.right + o.edgeSlack;
+  const stepApex = prevPointer || exitPointer || pointer;
+  const stepDx = pointer.x - stepApex.x;
+  const stepDy = pointer.y - stepApex.y;
+  const stepTowardDy = edge === 'top' ? stepDy : -stepDy;
+  const absStepDx = Math.abs(stepDx);
+  const exitDx = exitPointer ? pointer.x - exitPointer.x : stepDx;
+  const exitDy = exitPointer ? pointer.y - exitPointer.y : stepDy;
+  const exitTowardDy = edge === 'top' ? exitDy : -exitDy;
+  const absExitDx = Math.abs(exitDx);
+  const distNow = distanceToRect(pointer, popupRect);
+  const distPrev = prevPointer ? distanceToRect(prevPointer, popupRect) : distNow;
 
-  // 移動方向：朝彈窗一側（或靜止 / 緩慢）
-  const apex = prevPointer || pointer;
-  const dy = pointer.y - apex.y;
-  const towardDy = edge === 'top' ? dy : -dy; // >0 = 朝彈窗
-  const movingAway = towardDy < -o.tolerance;
-
-  // ① 走廊（詞語朝向邊 ↔ 彈窗朝向邊構成的梯形）：只要游標仍在走廊內且沒有往回走，
+  // ① 走廊（詞語朝向邊 ↔ 彈窗朝向邊構成的梯形）：只要游標仍在走廊內且沒有往回退，
   //    就一直保持（不設計時器）——慢速直線移向彈窗也不會在半途被收起。
-  if (!movingAway && inCorridor(pointer, anchorRect, popupRect, edge, o.tolerance)) {
+  const backingOutOfCorridor = stepTowardDy < -o.tolerance;
+  if (!backingOutOfCorridor && inCorridor(pointer, anchorRect, popupRect, edge, o.tolerance)) {
     return { action: 'keep', delay: 0, reason: 'in-corridor' };
   }
 
-  // ② 走廊外、但仍朝彈窗方向（安全三角形）：給一次短暫寬限，容許斜向快速移動
-  if (towardDy >= 0 && prevPointer) {
-    const a = { x: left, y: edgeY };
-    const b = { x: right, y: edgeY };
-    if (pointInTriangle(pointer, apex, a, b)) return { action: 'grace', delay: o.graceMs, reason: 'toward-popup' };
+  // ② 四頂點安全凸包（Safe Convex Hull）+ 速度三角形聯集（非對稱水平分流）：
+  //    - 斜向移往彈窗（斜率 ≥ minDiagonalSlope，例如移往右上紫荊花按鈕或左下詞頭）：左右兩側皆全程保護；
+  //    - 純水平閱讀掃詞：向右（順向閱讀 dx ≥ 0）永遠 0ms 零延遲立即切換；
+  //      向左（dx < 0）僅當完整彈窗左翼明顯突出於單詞左側（居中對齊或近右緣左推）時給予短暫手腕弧線緩衝，
+  //      左對齊彈窗與精簡小籤左右雙向水平掃詞皆 0ms 零延遲。
+  const movingVerticallyAway = stepTowardDy < -o.awayTolerance;
+  if (!movingVerticallyAway) {
+    const stepDiagonal = stepTowardDy >= 0.6 && stepTowardDy >= absStepDx * o.minDiagonalSlope;
+    const exitDiagonal = exitPointer !== null && stepTowardDy >= 0 && exitTowardDy >= 1.2 && exitTowardDy >= absExitDx * o.minDiagonalSlope;
+    const hasDiagonalAngle = stepDiagonal || exitDiagonal;
+    const leftWingProtrudes = popupRect.left < anchorRect.left - 20;
+    const isLeftHorizontalAim = o.allowLeftHorizontalAim !== false && leftWingProtrudes && stepDx < -0.5;
+    const rightWingProtrudes = popupRect.right > anchorRect.right + 10;
+    const isRightFlowerAim = (
+      o.allowRightFlowerAim === true &&
+      rightWingProtrudes &&
+      stepDx > 0.5 &&
+      pointer.x <= popupRect.right + 12
+    );
+
+    if (hasDiagonalAngle || isLeftHorizontalAim || isRightFlowerAim) {
+      const edgeY = edge === 'top' ? popupRect.top : popupRect.bottom;
+      const left = popupRect.left - o.edgeSlack;
+      const right = popupRect.right + o.edgeSlack;
+      const triApex = exitPointer || prevPointer;
+      const inHull = inSafeHull(pointer, anchorRect, popupRect, edge, o);
+      const inVelocityTri = !!(
+        triApex &&
+        stepTowardDy >= 0 &&
+        pointInTriangle(pointer, triApex, { x: left, y: edgeY }, { x: right, y: edgeY })
+      );
+
+      if (inHull || inVelocityTri) {
+        const approaching = prevPointer !== null && distNow + 0.5 < distPrev;
+        const delay = (approaching || hasDiagonalAngle)
+          ? o.graceMs
+          : (isRightFlowerAim ? o.compactAimGraceMs : o.aimGraceMs);
+        return { action: 'grace', delay, reason: 'toward-popup', approaching };
+      }
+    }
   }
 
   return { action: 'hide', delay: 0, reason: 'away' };
 }
 
 /**
- * 彈窗可見時，游標是否正位於彈窗內或「詞語 → 彈窗」走廊內（且沒有往回退）。
- * 此時應暫停掃描縫隙底下露出的相鄰行文字，避免游標跨過 10px 間距移入彈窗時，
- * 誤觸上一行／下一行漢字而把當前彈窗頂掉或翻邊收起。
+ * 彈窗可見時，游標是否正位於彈窗內、梯形走廊內或斜向安全多邊形（toward-popup）內。
+ * 此時應暫停掃描途經的同行鄰字與相鄰行文字，避免斜向移往紫荊花按鈕或左上角詞頭時，
+ * 被途經的鄰字搶走焦點導致原彈窗消失或跳詞。
  */
-export function isMovingToPopupCorridor({ pointer, prevPointer = null, anchorRect, popupRect, options = {} }) {
+export function isMovingToPopupCorridor({ pointer, prevPointer = null, exitPointer = null, anchorRect, popupRect, options = {} }) {
   if (!pointer || !popupRect) return false;
-  const d = decideHoverDismiss({ pointer, prevPointer, anchorRect, popupRect, options });
-  return d.reason === 'on-popup' || d.reason === 'in-corridor';
+  const d = decideHoverDismiss({ pointer, prevPointer, exitPointer, anchorRect, popupRect, options });
+  return d.reason === 'on-popup' || d.reason === 'in-corridor' || d.reason === 'toward-popup';
 }
 
 /**

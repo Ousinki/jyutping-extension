@@ -32,52 +32,52 @@ export const LINEN_INK = '#211A17';
 export const EDITIONS = Object.freeze([
   Object.freeze({
     id: 'wine',
-    names: { 'zh-HK': '酒紅', 'zh-CN': '酒红', en: 'Wine', ja: 'ワイン', ko: '와인' },
+    names: { 'zh-HK': '酒紅', yue: '酒紅', 'zh-CN': '酒红', en: 'Wine', ja: 'ワイン', ko: '와인' },
     light: tone('#8A333E', '#6E2831', '#541D23', '#2A0A10', '#F0B8BC', GLOW_ALPHA_LIGHT),
     dark: tone('#7C2D38', '#61222B', '#46171D', '#1C0509', '#F0B8BC', GLOW_ALPHA_DARK),
     hub: { x: 0.62, y: 0.30 }, turn: 0, mirrored: false,
   }),
   Object.freeze({
     id: 'harbour',
-    names: { 'zh-HK': '維港靛', 'zh-CN': '维港靛', en: 'Harbour', ja: 'ハーバー', ko: '하버' },
+    names: { 'zh-HK': '維港靛', yue: '維港靛', 'zh-CN': '维港靛', en: 'Harbour', ja: 'ハーバー', ko: '하버' },
     light: tone('#394C70', '#2C3C5C', '#1E2A44', '#0B1224', '#B9C8EA', GLOW_ALPHA_LIGHT),
     dark: tone('#314263', '#263450', '#19233A', '#070C1A', '#B9C8EA', GLOW_ALPHA_DARK),
     hub: { x: 0.70, y: 0.55 }, turn: 0.08, mirrored: false,
   }),
   Object.freeze({
     id: 'pine',
-    names: { 'zh-HK': '松綠', 'zh-CN': '松绿', en: 'Pine', ja: 'パイン', ko: '파인' },
+    names: { 'zh-HK': '松綠', yue: '松綠', 'zh-CN': '松绿', en: 'Pine', ja: 'パイン', ko: '파인' },
     light: tone('#2F4F44', '#2A463C', '#1C322A', '#0A1C15', '#BFE0D0', GLOW_ALPHA_LIGHT),
     dark: tone('#2E4C41', '#233B32', '#172A23', '#06140F', '#BFE0D0', GLOW_ALPHA_DARK),
     hub: { x: 0.56, y: 0.10 }, turn: 0.31, mirrored: true,
   }),
   Object.freeze({
     id: 'puerh',
-    names: { 'zh-HK': '普洱', 'zh-CN': '普洱', en: 'Pu-erh', ja: 'プーアル', ko: '보이차' },
+    names: { 'zh-HK': '普洱', yue: '普洱', 'zh-CN': '普洱', en: 'Pu-erh', ja: 'プーアル', ko: '보이차' },
     light: tone('#684128', '#5A3823', '#402616', '#200F06', '#ECCFA8', GLOW_ALPHA_LIGHT),
     dark: tone('#664028', '#4E301E', '#372012', '#170A04', '#ECCFA8', GLOW_ALPHA_DARK),
     hub: { x: 0.74, y: 0.02 }, turn: 0.55, mirrored: false,
   }),
   Object.freeze({
     id: 'aubergine',
-    names: { 'zh-HK': '茄紫', 'zh-CN': '茄紫', en: 'Aubergine', ja: 'オーベルジーヌ', ko: '가지색' },
+    names: { 'zh-HK': '茄紫', yue: '茄紫', 'zh-CN': '茄紫', en: 'Aubergine', ja: 'オーベルジーヌ', ko: '가지색' },
     light: tone('#5E3A5C', '#482B48', '#331C34', '#180A1A', '#E2C2E0', GLOW_ALPHA_LIGHT),
     dark: tone('#53324F', '#3F253D', '#2B172B', '#110613', '#E2C2E0', GLOW_ALPHA_DARK),
     hub: { x: 0.52, y: 0.62 }, turn: 0.72, mirrored: true,
   }),
   Object.freeze({
     id: 'ink',
-    names: { 'zh-HK': '墨', 'zh-CN': '墨', en: 'Ink', ja: '墨', ko: '먹' },
+    names: { 'zh-HK': '墨', yue: '墨', 'zh-CN': '墨', en: 'Ink', ja: '墨', ko: '먹' },
     light: tone('#4C4245', '#3A3134', '#282023', '#0E090B', '#E6D6D8', GLOW_ALPHA_LIGHT),
     dark: tone('#453B3E', '#342B2E', '#231B1E', '#080405', '#E6D6D8', GLOW_ALPHA_DARK),
     hub: { x: 0.80, y: 0.40 }, turn: 0.90, mirrored: false,
   }),
   // 素麻：未漂白的檔案亞麻布面。唯一的淺色布面——前景改用暖深炭墨（onCloth），花瓣是極淡的暖褐「素壓」，
   // 白色花瓣像布面受光；細紙紋加上一層橫向的麻紗紋理。點綴色用克制的 JHK 深紅。
-  // app 的 bookcloth.dart 沒有這一款：只在擴展提供，且不加入每日輪換（見 DAILY_EDITION_IDS）。
+  // app 的 bookcloth.dart 與 ios/JyutShared/Bookcloth.swift 也有這一款（色值相同）；三處都不加入每日輪換（見 DAILY_EDITION_IDS）。
   Object.freeze({
     id: 'linen',
-    names: { 'zh-HK': '素麻', 'zh-CN': '素麻', en: 'Linen', ja: 'リネン', ko: '리넨' },
+    names: { 'zh-HK': '素麻', yue: '素麻', 'zh-CN': '素麻', en: 'Linen', ja: 'リネン', ko: '리넨' },
     light: tone('#F1EBDF', '#E7DECF', '#DCD1BE', '#5E4C38', '#FFFFFF', 0.40, 0.075),
     dark: tone('#E6DDCD', '#DBD0BD', '#CFC2AB', '#56442F', '#FFFFFF', 0.32, 0.075),
     hub: { x: 0.58, y: 0.48 }, turn: 0.42, mirrored: true,
@@ -94,7 +94,7 @@ export const EDITIONS = Object.freeze([
 export const EDITION_IDS = Object.freeze(EDITIONS.map((e) => e.id));
 /**
  * 每日輪換只在 app 同款的六款之間（同 Bookcloth.forDate，與 app 同一天顯示同一款）；
- * 素麻是擴展獨有的淺色版本，需手動選擇。
+ * 素麻是淺色布面（app 也有這一款，同樣不輪換），需手動選擇。
  */
 export const DAILY_EDITION_IDS = Object.freeze(['wine', 'harbour', 'pine', 'puerh', 'aubergine', 'ink']);
 export const DEFAULT_EDITION = 'wine';

@@ -1,0 +1,82 @@
+<!doctype html>
+<!--
+  Promo tiles: 440x280 (small) and 1400x560 (marquee). compose.py fills in __CONFIG__.
+  Small: full-bleed bookcloth with the name set in ivory serif, like a cloth cover.
+  Marquee: the cloth cover on the left, a crop of the real hover capture on the right.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { overflow: hidden; }
+  body { position: relative; background: #EBE1E1; -webkit-font-smoothing: antialiased; text-rendering: geometricPrecision; }
+  #cloth, #text, #crop { position: absolute; }
+  #cloth { overflow: hidden; }
+  #cloth canvas { display: block; width: 100%; height: 100%; }
+  #text { color: #FFF7F3; display: flex; flex-direction: column; }
+  .rule { width: 2.2em; height: 2px; background: rgba(255, 247, 243, 0.7); }
+  .title { font-family: "Songti TC", "Songti SC", serif; font-weight: 700; letter-spacing: 0.04em; line-height: 1.2; }
+  .latin { font-family: "Iowan Old Style", "Charter", Georgia, serif; font-weight: 600; letter-spacing: 0.01em; color: rgba(255, 247, 243, 0.94); }
+  .tag { font-family: "PingFang HK", "PingFang TC", -apple-system, sans-serif; letter-spacing: 0.06em; color: rgba(255, 247, 243, 0.88); }
+  .tag-latin { font-family: -apple-system, "SF Pro Text", "Helvetica Neue", sans-serif; color: rgba(255, 247, 243, 0.88); }
+  #crop {
+    overflow: hidden; border-radius: 12px; background-repeat: no-repeat;
+    box-shadow: 0 2px 4px rgba(40,22,22,0.14), 0 10px 22px rgba(40,22,22,0.14), 0 28px 56px rgba(40,22,22,0.18), 0 0 0 1px rgba(64,40,40,0.14);
+  }
+</style>
+</head>
+<body>
+<div id="cloth"><canvas></canvas></div>
+<div id="text">
+  <div class="rule"></div>
+  <div class="title" id="title"></div>
+  <div class="latin" id="latin"></div>
+  <div class="tag" id="tag"></div>
+  <div class="tag-latin" id="tag-latin"></div>
+</div>
+<div id="crop" hidden></div>
+<script src="__CLOTH_JS__"></script>
+<script>
+const CONFIG = /*__CONFIG__*/null;
+const px = (v) => `${Math.round(v)}px`;
+function build(c) {
+  const [W, H] = c.size;
+  Object.assign(document.body.style, { width: px(W), height: px(H) });
+  document.documentElement.style.width = px(W); document.documentElement.style.height = px(H);
+  const cloth = document.getElementById('cloth'), text = document.getElementById('text');
+  const el = (id) => document.getElementById(id);
+  el('title').textContent = c.title; el('latin').textContent = c.latin;
+  if (c.kind === 'small') {
+    Object.assign(cloth.style, { left: 0, top: 0, width: px(W), height: px(H) });
+    paintCloth(cloth.querySelector('canvas'), W, H, 1, c.edition, 'bauhinia');
+    Object.assign(text.style, { left: px(34), right: px(34), bottom: px(34) });
+    el('title').style.fontSize = '46px'; el('title').style.marginTop = '16px';
+    el('latin').style.fontSize = '17px'; el('latin').style.marginTop = '8px';
+    el('tag').remove(); el('tag-latin').remove();
+  } else {
+    const m = 28, cw = 588;
+    Object.assign(cloth.style, { left: px(m), top: px(m), width: px(cw), height: px(H - 2 * m), borderRadius: '18px',
+      boxShadow: '0 1px 2px rgba(64,40,40,0.10), 0 6px 16px rgba(64,40,40,0.10), 0 0 0 1px rgba(64,40,40,0.12)' });
+    paintCloth(cloth.querySelector('canvas'), cw, H - 2 * m, 1, c.edition, 'bauhinia');
+    Object.assign(text.style, { left: px(m + 48), width: px(cw - 96), bottom: px(m + 48) });
+    el('title').style.fontSize = '68px'; el('title').style.marginTop = '26px';
+    el('latin').style.fontSize = '25px'; el('latin').style.marginTop = '10px';
+    el('tag').textContent = c.tagline; el('tag').style.fontSize = '21px'; el('tag').style.marginTop = '34px';
+    el('tag-latin').textContent = c.taglineLatin; el('tag-latin').style.fontSize = '16px'; el('tag-latin').style.marginTop = '6px';
+    // Crop of the real capture: c.crop is [x, y, w, h] in the capture's CSS pixels.
+    const crop = el('crop'); crop.hidden = false;
+    const x0 = m + cw + 52, dw = W - x0 - 60, k = dw / c.crop[2], dh = c.crop[3] * k;
+    Object.assign(crop.style, {
+      left: px(x0), top: px((H - dh) / 2), width: px(dw), height: px(dh),
+      backgroundImage: `url("${c.shot}")`,
+      backgroundSize: `${c.viewport[0] * k}px ${c.viewport[1] * k}px`,
+      backgroundPosition: `${-c.crop[0] * k}px ${-c.crop[1] * k}px`,
+    });
+  }
+  document.body.dataset.ready = '1';
+}
+if (CONFIG) document.fonts.ready.then(() => build(CONFIG));
+</script>
+</body>
+</html>

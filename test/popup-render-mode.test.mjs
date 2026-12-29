@@ -3,7 +3,9 @@
 import assert from 'node:assert/strict';
 import { test, describe } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { resolvePopupRenderMode } from '../src/content/popup-render-mode.js';
+import { resolvePopupRenderMode, resolveCompactExpandKeyAction } from '../src/content/popup-render-mode.js';
+
+const read = (rel) => readFileSync(new URL(`../${rel}`, import.meta.url), 'utf8');
 
 describe('resolvePopupRenderMode', () => {
   test('一般懸停依設定的懸浮窗樣式', () => {
@@ -47,5 +49,97 @@ describe('src/content/index.js 彈窗內導航', () => {
     assert.match(src, /popupShowingFull = renderMode === 'full'/);
     assert.doesNotMatch(src, /popupDisplayStyle === 'compact' && !forceFull/);
     assert.doesNotMatch(src, /popupDisplayStyle === 'ruby' && !forceFull/);
+  });
+});
+
+describe('精簡音標 / 內嵌注音：按鍵展開與收起完整詞典（resolveCompactExpandKeyAction）', () => {
+  test('預設為 none（關閉）或在完整模式下皆忽略', () => {
+    assert.equal(resolveCompactExpandKeyAction({
+      displayStyle: 'compact',
+      expandKey: 'none',
+      key: 'Alt',
+      popupVisible: true,
+      showingFull: false,
+    }), 'ignore');
+
+    assert.equal(resolveCompactExpandKeyAction({
+      displayStyle: 'full',
+      expandKey: 'alt',
+      key: 'Alt',
+      popupVisible: true,
+      showingFull: false,
+    }), 'ignore');
+  });
+
+  test('精簡音標與內嵌注音模式下，小籤顯示中單獨敲擊設定按鍵展開完整詞典；再按一次收起', () => {
+    const pairs = [
+      ['alt', 'Alt'],
+      ['ctrl', 'Control'],
+      ['shift', 'Shift'],
+      ['meta', 'Meta'],
+    ];
+    for (const displayStyle of ['compact', 'ruby']) {
+      for (const [expandKey, key] of pairs) {
+        assert.equal(resolveCompactExpandKeyAction({
+          displayStyle,
+          expandKey,
+          key,
+          popupVisible: true,
+          showingFull: false,
+        }), 'expand', `${displayStyle} + ${expandKey} expand`);
+
+        assert.equal(resolveCompactExpandKeyAction({
+          displayStyle,
+          expandKey,
+          key,
+          popupVisible: true,
+          showingFull: true,
+        }), 'collapse', `${displayStyle} + ${expandKey} collapse`);
+      }
+    }
+  });
+
+  test('防誤觸：輸入框內、組合鍵、同時按住其他修飾鍵、或當前無小籤顯示時一律忽略', () => {
+    const base = {
+      displayStyle: 'compact',
+      expandKey: 'shift',
+      key: 'Shift',
+      popupVisible: true,
+      showingFull: false,
+    };
+    assert.equal(resolveCompactExpandKeyAction({ ...base, isEditable: true }), 'ignore');
+    assert.equal(resolveCompactExpandKeyAction({ ...base, hadNonModifierKeyPressed: true }), 'ignore');
+    assert.equal(resolveCompactExpandKeyAction({ ...base, otherModifiersHeld: true }), 'ignore');
+    assert.equal(resolveCompactExpandKeyAction({ ...base, popupVisible: false }), 'ignore');
+    assert.equal(resolveCompactExpandKeyAction({ ...base, key: 'Alt' }), 'ignore');
+  });
+
+  test('設定頁、content script 與五語系文案完整接線，且預設值為 none', () => {
+    const optHtml = read('options.html');
+    const optJs = read('options.js');
+    const indexSrc = read('src/content/index.js');
+
+    assert.match(optHtml, /id="compactExpandKeyContainer"/);
+    assert.match(optHtml, /<select id="compactExpandKey"/);
+    for (const v of ['none', 'alt', 'ctrl', 'shift', 'meta']) {
+      assert.match(optHtml, new RegExp(`<select id="compactExpandKey"[\\s\\S]*?<option value="${v}"`), `option ${v}`);
+    }
+
+    assert.match(optJs, /compactExpandKeyContainer\.style\.display\s*=\s*\(isCompact\s*\|\|\s*isRuby\)\s*\?\s*'flex'\s*:\s*'none'/);
+    assert.match(optJs, /result\.compactExpandKey\s*\|\|\s*'none'/);
+    assert.match(optJs, /action:\s*'changeCompactExpandKey'/);
+
+    assert.match(indexSrc, /let compactExpandKey = 'none'/);
+    assert.match(indexSrc, /resolveCompactExpandKeyAction\(/);
+    // keyup 中展開詞典判定必須先於段落翻譯，避免兩者設同一按鍵時同時觸發
+    const expandIdx = indexSrc.indexOf('resolveCompactExpandKeyAction(');
+    const paraIdx = indexSrc.indexOf("paragraphTransKey === 'double_shift'");
+    assert.ok(expandIdx > 0 && paraIdx > expandIdx, '展開完整詞典優先於段落翻譯判定');
+
+    for (const loc of ['zh_TW', 'zh_CN', 'en', 'ja', 'ko']) {
+      const msgs = JSON.parse(read(`_locales/${loc}/messages.json`));
+      assert.ok(msgs.optCompactExpandKey && msgs.optCompactExpandKey.message, `${loc}.optCompactExpandKey`);
+      assert.ok(msgs.optCompactExpandKeyNone && msgs.optCompactExpandKeyNone.message, `${loc}.optCompactExpandKeyNone`);
+    }
   });
 });

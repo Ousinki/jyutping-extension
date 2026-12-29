@@ -1,0 +1,95 @@
+# Chrome Web Store / Edge Add-ons storyboard: five slides, three locales.
+# `shot` is the raw capture (raw/<locale>/<shot>.png, written by capture.py).
+# `edition` is a bookcloth id from bookcloth-editions.js; `motif` is the overprint artwork
+# (bauhinia | acousticArcs | bookSpines); `ground` is stone | paper.
+
+[series]
+"zh-Hant" = "粵語懸浮詞典 · 瀏覽器擴展"
+"zh-Hans" = "粤语悬浮词典 · 浏览器扩展"
+"en" = "Jyutping Hover Dictionary · Browser extension"
+
+[[slide]]
+id = "01-hover"
+edition = "wine"
+motif = "bauhinia"
+ground = "stone"
+[slide.copy."zh-Hant"]
+headline = "指一指，\n即刻識讀"
+sub = "滑鼠停喺中文字上面，粵拼、解釋、發音即刻有"
+[slide.copy."zh-Hans"]
+headline = "指一指，\n马上会读"
+sub = "鼠标停在中文字上，粤拼、释义、发音立刻出现"
+[slide.copy."en"]
+headline = "Point at any word"
+sub = "Jyutping, meaning and audio appear as you hover over Chinese text."
+
+[[slide]]
+id = "02-ruby"
+edition = "harbour"
+motif = "acousticArcs"
+ground = "paper"
+[slide.copy."zh-Hant"]
+headline = "成篇文，\n逐粒字有粵拼"
+sub = "撳一下快捷鍵，全頁加上注音"
+[slide.copy."zh-Hans"]
+headline = "整篇文章，\n逐字注音"
+sub = "按一下快捷键，全页加上粤拼"
+[slide.copy."en"]
+headline = "Jyutping over every line"
+sub = "One shortcut annotates the whole page."
+
+[[slide]]
+id = "03-paragraph"
+edition = "pine"
+motif = "bookSpines"
+ground = "stone"
+[slide.copy."zh-Hant"]
+headline = "撳一下 Shift，\n成段即譯"
+sub = "粵語譯書面語、英文，調轉譯返廣東話都得；譯文就喺原文下面"
+[slide.copy."zh-Hans"]
+headline = "按一下 Shift，\n整段即译"
+sub = "粤语译成普通话、英文，反过来也可以；译文就在原文下方"
+[slide.copy."en"]
+headline = "Press Shift to translate"
+sub = "Hover a paragraph and press Shift. The translation appears right below it, to or from Cantonese."
+
+[[slide]]
+id = "04-spelling"
+edition = "puerh"
+motif = "acousticArcs"
+ground = "paper"
+[slide.copy."zh-Hant"]
+headline = "聽住讀音，\n自己拼返出嚟"
+sub = "用你儲低嘅生詞，練粵拼同聆聽"
+[slide.copy."zh-Hans"]
+headline = "听着读音，\n自己拼出来"
+sub = "用你收藏的生词，练粤拼和听力"
+[slide.copy."en"]
+headline = "Hear it, then spell it"
+sub = "Practise Jyutping spelling and listening with the words you’ve saved."
+
+[[slide]]
+id = "05-wordbook"
+edition = "aubergine"
+motif = "bookSpines"
+ground = "stone"
+# The real iPhone capture from the app pipeline, by locale folder there.
+phone = "05-wordbook"
+[slide.copy."zh-Hant"]
+headline = "生詞本，\n同 iPhone 同步"
+sub = "喺瀏覽器儲低嘅字，去到 JHK App 繼續溫"
+[slide.copy."zh-Hans"]
+headline = "生词本，\n与 iPhone 同步"
+sub = "浏览器里收藏的词，到 JHK App 接着复习"
+[slide.copy."en"]
+headline = "Your wordbook, on every device"
+sub = "Words you save in the browser sync to the JHK iPhone app."
+
+# Promo tiles are global (the stores take one of each), so they are bilingual.
+[promo]
+edition = "wine"
+title = "粵語懸浮詞典"
+latin = "Jyutping Hover Dictionary"
+tagline = "指一指，即刻識讀"
+tagline_latin = "Hover any Chinese word for Cantonese"
+shot = "01-hover"        # raw/zh-Hant/01-hover.png, cropped around the popup

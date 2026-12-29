@@ -133,8 +133,8 @@ describe('wordbook.js 接線', () => {
     assert.match(html, /\.def-examples-chevron \{[^}]*transition: transform/);
   });
 
-  test('顯示 / 收起例句文案五種語言齊全', () => {
-    assert.equal((js.match(/wordbookShowExamples: '/g) || []).length, 5);
-    assert.equal((js.match(/wordbookHideExamples: '/g) || []).length, 5);
+  test('顯示 / 收起例句文案六種語言齊全（含粵文）', () => {
+    assert.equal((js.match(/wordbookShowExamples: '/g) || []).length, 6);
+    assert.equal((js.match(/wordbookHideExamples: '/g) || []).length, 6);
   });
 });

@@ -7,9 +7,10 @@ import GoogleAnalytics from './scripts/google-analytics.js';
 import './edge-tts-client.js';
 import { createAuthSession, SESSION_KEY, USER_KEY } from './auth-session.js';
 import { createWordbookSync, WORDBOOK_KEY, FOLDERS_KEY } from './wordbook-sync.js';
-import { migrateStorage, migrateThemeSettings } from './storage-migration.js';
+import { migrateStorage, migrateThemeSettings, migrateAzureTtsKey } from './storage-migration.js';
 import { installNoticeAction } from './install-notice.js';
 import { buildContextMenuItems, contextMenuUpdates, loadMenuTranslator, menuCommand, resolveUiLang } from './context-menus.js';
+import { localeMessagesPath, resolveContrastTargetLang, resolveAiExplainLang } from './lang-preferences.js';
 
 // 記錄背景腳本未捕捉的錯誤
 addEventListener('unhandledrejection', async (event) => {
@@ -66,10 +67,58 @@ function dlog(...args) {
   if (debugLogging || globalThis.__jyutpingDebug === true) console.log(...args);
 }
 
+// ── 擴展內部統計轉發白名單（content script 與非模組頁面統一經此上報） ──
+const ALLOWED_TRACK_EVENTS = new Set([
+  'page_view',
+  'whats_new_cta',
+  'tts_play',
+  'translate',
+  'full_page_ruby',
+  'full_page_translate',
+  'site_enhancer',
+  'wordbook_action',
+  'spelling_practice',
+  'auth_action',
+  'change_setting',
+]);
+
+let dailyActiveCheckedThisWake = false;
+async function maybeFireDailyActive() {
+  try {
+    const today = new Date().toISOString().slice(0, 10);
+    const [local, sync] = await Promise.all([
+      chrome.storage.local.get('ga_lastActiveDate'),
+      chrome.storage.sync.get(['enabled', 'popupDisplayStyle']),
+    ]);
+    if (local?.ga_lastActiveDate === today) return;
+    await chrome.storage.local.set({ ga_lastActiveDate: today });
+    GoogleAnalytics.fireEvent('daily_active', {
+      enabled: sync?.enabled !== false,
+      display_style: sync?.popupDisplayStyle || 'full',
+    });
+  } catch (e) {}
+}
+
 // 監聽來自 content script 的消息
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  if (!dailyActiveCheckedThisWake && sender?.id === chrome.runtime.id) {
+    dailyActiveCheckedThisWake = true;
+    maybeFireDailyActive();
+  }
+  if (request.action === 'trackEvent') {
+    if (sender?.id === chrome.runtime.id && typeof request.name === 'string' && ALLOWED_TRACK_EVENTS.has(request.name)) {
+      GoogleAnalytics.fireEvent(
+        request.name,
+        request.params && typeof request.params === 'object' ? request.params : {}
+      );
+      if (typeof sendResponse === 'function') sendResponse({ ok: true });
+    } else if (typeof sendResponse === 'function') {
+      sendResponse({ ok: false });
+    }
+    return false;
+  }
   if (request.action === 'chromeTtsSpeak') {
-    GoogleAnalytics.fireEvent('tts_play', { engine: 'chromeTts' });
+    GoogleAnalytics.fireEvent('tts_play', { engine: 'chromeTts', source: request.source || 'popup' });
     chrome.tts.speak(request.text, {
       lang: request.options.lang || 'zh-HK',
       rate: request.options.rate || 0.9,
@@ -85,16 +134,16 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       }
     });
   } else if (request.action === 'edgeTtsSpeak') {
-    GoogleAnalytics.fireEvent('tts_play', { engine: 'edgeTts' });
-    handleEdgeTts(request.text, request.baseUrl, request.rate, sender.tab.id, request.jyutping, request.sessionId);
+    GoogleAnalytics.fireEvent('tts_play', { engine: 'edgeTts', source: request.source || 'popup' });
+    handleEdgeTts(request.text, request.baseUrl, request.rate, sender.tab?.id, request.jyutping, request.sessionId);
   } else if (request.action === 'googleTtsSpeak') {
-    GoogleAnalytics.fireEvent('tts_play', { engine: 'googleTts' });
-    handleGoogleTts(request.text, request.rate, sender.tab.id, request.sessionId);
+    GoogleAnalytics.fireEvent('tts_play', { engine: 'googleTts', source: request.source || 'popup' });
+    handleGoogleTts(request.text, request.rate, sender.tab?.id, request.sessionId);
   } else if (request.action === 'azureTtsSpeak') {
-    GoogleAnalytics.fireEvent('tts_play', { engine: 'azureTts' });
-    handleAzureTts(request.text, request.azureKey, request.azureRegion, request.azureVoice, request.rate, sender.tab.id, request.jyutping, request.sessionId);
+    GoogleAnalytics.fireEvent('tts_play', { engine: 'azureTts', source: request.source || 'popup' });
+    handleAzureTts(request.text, request.azureKey, request.azureRegion, request.azureVoice, request.rate, sender.tab?.id, request.jyutping, request.sessionId);
   } else if (request.action === 'translate') {
-    GoogleAnalytics.fireEvent('translate', { type: 'bing' });
+    GoogleAnalytics.fireEvent('translate', { type: request.transType || 'bing' });
     handleTranslate(request, sender.tab.id);
   } else if (request.action === 'aiTranslate') {
     GoogleAnalytics.fireEvent('translate', { type: 'ai' });
@@ -103,14 +152,27 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     GoogleAnalytics.fireEvent('translate', { type: 'ai_paragraph' });
     handleAiTranslateParagraph(request, sender.tab.id);
   } else if (request.action === 'aiTranslateSentenceLang') {
+    GoogleAnalytics.fireEvent('translate', { type: 'ai_sentence' });
     handleAiTranslateSentenceLang(request, sender.tab.id);
   } else if (request.action === 'submitFeedback') {
-    submitFeedback(request.payload).then(sendResponse);
+    submitFeedback(request.payload).then((res) => {
+      GoogleAnalytics.fireEvent('feedback_submit', { ok: Boolean(res?.ok) });
+      sendResponse(res);
+    });
     return true; // Keep channel open for async response
   } else if (request.action === 'translateYueDef') {
+    GoogleAnalytics.fireEvent('translate', { type: 'yue_def', engine: request.engine || 'bing' });
     handleTranslateYueDef(request, sendResponse);
     return true; // Keep channel open for async response
+  } else if (request.action === 'translateTelegramBatch') {
+    GoogleAnalytics.fireEvent('translate', { type: 'telegram_batch', engine: request.engine || 'bing' });
+    handleTranslateTelegramBatch(request, sendResponse);
+    return true; // Keep channel open for async response
   } else if (request.action === 'aiChatQuery') {
+    GoogleAnalytics.fireEvent('ai_chat', {
+      source: request.source || 'popup',
+      turn: Array.isArray(request.history) && request.history.length > 0 ? 'followup' : 'initial',
+    });
     handleAiChatQuery(request, sendResponse);
     return true; // Keep channel open
   } else if (request.action === 'openOptionsPage') {
@@ -132,10 +194,27 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   }
 });
 
+/**
+ * 雲端語音取不到音頻（逾時、離線、伺服器錯誤）時通知發起的分頁，
+ * 由 content script 改用系統語音（Web Speech）並收起喇叭動畫；不通知的話朗讀會無聲無息地失敗。
+ */
+function notifyTtsFailed(tabId, engine, sessionId, error) {
+  if (typeof tabId !== 'number') return;
+  chrome.tabs.sendMessage(tabId, {
+    action: 'ttsFailed',
+    engine,
+    sessionId,
+    reason: error && error.name === 'TimeoutError' ? 'timeout' : 'error',
+  }).catch(() => {});
+}
+
 // Edge TTS 請求處理
 async function handleEdgeTts(text, baseUrl, rate, tabId, jyutping, sessionId = 0) {
   try {
-    const blob = await globalThis.JyutEdgeTts.fetchAudio({ text, baseUrl, rate, jyutping });
+    const blob = await globalThis.JyutEdgeTts.fetchAudio({
+      text, baseUrl, rate, jyutping,
+      timeoutMs: globalThis.JyutEdgeTts.DEFAULT_TIMEOUT_MS,
+    });
     const arrayBuffer = await blob.arrayBuffer();
     const bytes = new Uint8Array(arrayBuffer);
     let binary = '';
@@ -157,6 +236,7 @@ async function handleEdgeTts(text, baseUrl, rate, tabId, jyutping, sessionId = 0
     
   } catch (error) {
     console.error('Edge TTS error:', error);
+    notifyTtsFailed(tabId, 'edgeTts', sessionId, error);
   }
 }
 
@@ -166,7 +246,7 @@ async function handleGoogleTts(text, rate, tabId, sessionId = 0) {
     const encodedText = encodeURIComponent(text.slice(0, 200));
     const url = `https://translate.google.com/translate_tts?ie=UTF-8&client=gtx&tl=yue&q=${encodedText}`;
 
-    const response = await fetch(url);
+    const response = await fetch(url, { signal: AbortSignal.timeout(globalThis.JyutEdgeTts.DEFAULT_TIMEOUT_MS) });
     if (!response.ok) {
       throw new Error(`Google TTS error: ${response.status}`);
     }
@@ -192,6 +272,7 @@ async function handleGoogleTts(text, rate, tabId, sessionId = 0) {
 
   } catch (error) {
     console.error('Google TTS error:', error);
+    notifyTtsFailed(tabId, 'googleTts', sessionId, error);
   }
 }
 
@@ -218,7 +299,8 @@ async function handleAzureTts(text, apiKey, region, voice, rate, tabId, jyutping
           'Content-Type': 'application/ssml+xml',
           'X-Microsoft-OutputFormat': 'audio-16khz-128kbitrate-mono-mp3'
         },
-        body: ssml
+        body: ssml,
+        signal: AbortSignal.timeout(globalThis.JyutEdgeTts.DEFAULT_TIMEOUT_MS)
       }
     );
     
@@ -239,6 +321,7 @@ async function handleAzureTts(text, apiKey, region, voice, rate, tabId, jyutping
     
   } catch (error) {
     console.error('Azure TTS error:', error);
+    notifyTtsFailed(tabId, 'azureTts', sessionId, error);
   }
 }
 
@@ -565,20 +648,137 @@ async function handleTranslateYueDef(request, sendResponse) {
   }
 }
 
+// 處理 Telegram Web 粵語對話氣泡批量翻譯（明確指定源語言為 yue，避免繁體粵語被 auto-detect 誤判為普通話而原樣返回）
+async function translateOneCantoneseMessage(text, targetLang) {
+  try {
+    return await translateWithBing(text, 'yue', targetLang);
+  } catch (bingErr) {
+    dlog('[Telegram Translate] Bing yue failed, falling back to multi-engine:', bingErr?.message);
+    return await translateWithWebEngines(text, targetLang);
+  }
+}
+
+async function handleTranslateTelegramBatch(request, sendResponse) {
+  try {
+    const rawItems = Array.isArray(request.items) ? request.items.slice(0, 10) : [];
+    const targetLang = request.targetLang || 'zh-Hans';
+    const engine = request.engine === 'ai' ? 'ai' : 'bing';
+
+    const items = rawItems
+      .map((item) => ({
+        id: String(item?.id || ''),
+        text: String(item?.text || '').trim(),
+        replyContext: String(item?.replyContext || '').trim().slice(0, 200),
+        glossaryHints: Array.isArray(item?.glossaryHints) ? item.glossaryHints.slice(0, 6) : [],
+      }))
+      .filter((item) => item.id && item.text);
+
+    if (items.length === 0) {
+      sendResponse({ success: true, translations: {} });
+      return;
+    }
+
+    const translations = {};
+
+    // 可選 AI 語境翻譯（僅當用戶在選項頁自行配置並選擇 AI 段落引擎時啟用；未配置或失敗時自動回退至免費內置引擎）
+    if (engine === 'ai') {
+      try {
+        const settings = await chrome.storage.local.get(['aiBaseUrl', 'aiApiKey', 'aiModel']);
+        if (settings.aiBaseUrl && settings.aiApiKey && settings.aiModel) {
+          const langLabelMap = {
+            'zh-Hans': '简体中文（现代标准汉语/普通话）',
+            'zh-CN': '简体中文（现代标准汉语/普通话）',
+            'zh-Hant': '繁體中文（現代標準漢語書面語）',
+            'zh-TW': '繁體中文（現代標準漢語書面語）',
+            'zh-HK': '繁體中文（現代標準漢語書面語）',
+            en: 'English',
+            ja: '日本語',
+            ko: '한국어',
+          };
+          const targetLabel = langLabelMap[targetLang] || targetLang;
+          const payloadForAi = items.map((it, idx) => {
+            const obj = { index: idx, text: it.text };
+            if (it.replyContext) obj.replyTo = it.replyContext;
+            if (it.glossaryHints.length > 0) obj.glossary = it.glossaryHints;
+            return obj;
+          });
+
+          const prompt = `Translate each Cantonese chat message in the JSON array below into natural, idiomatic ${targetLabel}.
+Rules:
+1. "replyTo" and "glossary" are read-only context to disambiguate slang/idioms (e.g. 去馬 = go ahead/take action); translate ONLY "text".
+2. Preserve line breaks (\\n), emojis, @mentions, and English technical terms (e.g. Wiki, vibe writing, AI).
+3. Return ONLY valid JSON in the exact format: {"results":[{"index":0,"translation":"..."}]} with no markdown explanation.
+
+Input:
+${JSON.stringify(payloadForAi)}`;
+
+          const aiUrl = settings.aiBaseUrl.replace(/\/$/, '') + '/chat/completions';
+          const aiResp = await fetch(aiUrl, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              Authorization: `Bearer ${settings.aiApiKey}`,
+            },
+            body: JSON.stringify({
+              model: settings.aiModel,
+              messages: [
+                { role: 'system', content: 'You are a native Cantonese-to-Mandarin/English chat translator. Output strict JSON only.' },
+                { role: 'user', content: prompt },
+              ],
+              temperature: 0.2,
+            }),
+            signal: AbortSignal.timeout(9000),
+          });
+
+          if (aiResp.ok) {
+            const aiData = await aiResp.json();
+            let rawContent = aiData.choices?.[0]?.message?.content?.trim() || '';
+            rawContent = rawContent.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+            const parsed = JSON.parse(rawContent);
+            const arr = Array.isArray(parsed?.results) ? parsed.results : Array.isArray(parsed) ? parsed : [];
+            for (const row of arr) {
+              const idx = Number(row?.index);
+              const tr = typeof row?.translation === 'string' ? row.translation.trim() : '';
+              if (Number.isInteger(idx) && idx >= 0 && idx < items.length && tr) {
+                translations[items[idx].id] = tr;
+              }
+            }
+          }
+        }
+      } catch (aiErr) {
+        console.warn('[Telegram Translate] AI batch failed, falling back to Bing yue:', aiErr?.message || aiErr);
+      }
+    }
+
+    const remaining = items.filter((it) => !translations[it.id]);
+    if (remaining.length > 0) {
+      await getBingAccessToken().catch(() => null);
+      await Promise.all(
+        remaining.map(async (it) => {
+          try {
+            const res = await translateOneCantoneseMessage(it.text, targetLang);
+            if (res && res.trim()) {
+              translations[it.id] = res.trim();
+            }
+          } catch (itemErr) {
+            console.warn('[Telegram Translate] Item failed:', itemErr?.message || itemErr);
+          }
+        })
+      );
+    }
+
+    sendResponse({ success: true, translations });
+  } catch (err) {
+    console.error('handleTranslateTelegramBatch error:', err);
+    sendResponse({ success: false, error: err.message || String(err) });
+  }
+}
+
 // ==================== AI 語境翻譯 ====================
 
-const localeFolders = {
-  'zh-HK': 'zh_TW',
-  'zh-CN': 'zh_CN',
-  'en': 'en',
-  'ja': 'ja',
-  'ko': 'ko'
-};
-
-async function getDefaultPrompt(uiLang) {
-  const folder = localeFolders[uiLang] || 'zh_TW';
+async function getDefaultPrompt(lang) {
   try {
-    const res = await fetch(chrome.runtime.getURL(`_locales/${folder}/messages.json`));
+    const res = await fetch(chrome.runtime.getURL(localeMessagesPath(lang)));
     const data = await res.json();
     return data.optAIDefaultPrompt?.message || '';
   } catch (err) {
@@ -591,20 +791,32 @@ async function handleAiTranslate(request, tabId) {
   const { word, sentence } = request;
   
   try {
-    // 從 storage 讀取 AI 設定
-    const settings = await chrome.storage.local.get(['aiBaseUrl', 'aiApiKey', 'aiModel', 'aiPrompt', 'uiLang', 'extensionLang']);
+    // 從 storage 讀取 AI 設定與獨立的 AI 解說語言偏好
+    const [settings, syncSettings] = await Promise.all([
+      chrome.storage.local.get(['aiBaseUrl', 'aiApiKey', 'aiModel', 'aiPrompt', 'uiLang', 'extensionLang']),
+      chrome.storage.sync.get(['aiExplainLang']),
+    ]);
     const { aiBaseUrl, aiApiKey, aiModel, aiPrompt } = settings;
     
     if (!aiBaseUrl || !aiApiKey || !aiModel) {
       throw new Error('請先在設定頁面配置 AI 翻譯');
     }
     
-    const currentUi = settings.uiLang || settings.extensionLang || 'zh-HK';
-    const langMap = { 'zh-HK': '繁體中文', 'zh-TW': '繁體中文', 'zh-CN': '簡體中文', 'en': 'English', 'ja': '日本語', 'ko': '한국어' };
-    const targetLang = langMap[currentUi] || '繁體中文';
+    const currentUi = resolveUiLang(settings.uiLang, settings.extensionLang);
+    const explainLang = resolveAiExplainLang({ aiExplainLang: syncSettings.aiExplainLang, uiLang: currentUi });
+    const langMap = {
+      'zh-HK': '繁體中文（現代標準漢語書面語）',
+      'zh-TW': '繁體中文（現代標準漢語書面語）',
+      yue: '地道香港廣東話口語（繁體粵文，例如使用「係、嘅、喺、唔、咁、呢個」等自然口語表達）',
+      'zh-CN': '簡體中文',
+      en: 'English',
+      ja: '日本語',
+      ko: '한국어',
+    };
+    const targetLang = langMap[explainLang] || '繁體中文';
     let promptTemplate = aiPrompt ? aiPrompt.trim() : '';
     if (!promptTemplate) {
-      const dynamicDefault = await getDefaultPrompt(currentUi);
+      const dynamicDefault = await getDefaultPrompt(explainLang);
       promptTemplate = dynamicDefault || `你是一個粵語語言專家。用戶在閱讀粵語文章時選中了一個詞語，請根據上下文語境，用{targetLang}簡要解釋這個詞在句中的具體含義（1-2句話）。只需要回覆解釋內容本身，不需要任何格式標記。
 
 【詞語】{word}
@@ -758,11 +970,23 @@ async function handleAiTranslateParagraph(request, tabId) {
     const settings = await chrome.storage.local.get(['aiBaseUrl', 'aiApiKey', 'aiModel', 'uiLang', 'extensionLang']);
     const syncSettings = await chrome.storage.sync.get([
       'paragraphTransEngine',
-      'paragraphTransDirection'
+      'paragraphTransDirection',
+      'contrastTargetLang',
+      'zhScript',
     ]);
     const engine = syncSettings.paragraphTransEngine || 'bing';
-    const direction = syncSettings.paragraphTransDirection || 'yue_to_target';
-    const uiLang = settings.uiLang || settings.extensionLang || 'zh-HK';
+    const direction =
+      request.direction && request.direction !== 'auto'
+        ? request.direction
+        : syncSettings.paragraphTransDirection && syncSettings.paragraphTransDirection !== 'auto'
+          ? syncSettings.paragraphTransDirection
+          : 'yue_to_target';
+    const uiLang = resolveUiLang(settings.uiLang, settings.extensionLang);
+    const fallbackContrastTarget = resolveContrastTargetLang({
+      contrastTargetLang: syncSettings.contrastTargetLang,
+      uiLang,
+      zhScript: syncSettings.zhScript,
+    });
     const { aiBaseUrl, aiApiKey, aiModel } = settings;
 
     if (!html || !html.trim()) {
@@ -784,22 +1008,15 @@ async function handleAiTranslateParagraph(request, tabId) {
       return `<${tag}>`;
     });
 
+    const explicitSourceLang =
+      request.sourceLang || (direction === 'yue_to_target' ? 'yue' : 'auto');
+
     if (engine === 'bing') {
       await getBingAccessToken();
 
-      let bingTarget = 'yue';
-      if (direction === 'yue_to_target') {
-        switch (uiLang) {
-          case 'zh-CN':
-          case 'zh-Hans': bingTarget = 'zh-Hans'; break;
-          case 'zh-Hant':
-          case 'zh-TW':
-          case 'zh-HK': bingTarget = 'zh-Hant'; break;
-          case 'en': bingTarget = 'en'; break;
-          case 'ja': bingTarget = 'ja'; break;
-          case 'ko': bingTarget = 'ko'; break;
-          default: bingTarget = 'zh-Hant'; break;
-        }
+      let bingTarget = request.targetLang || 'yue';
+      if ((!request.targetLang || request.targetLang === 'yue') && direction === 'yue_to_target') {
+        bingTarget = fallbackContrastTarget;
       }
 
       if (cleanHtml.length > 950) {
@@ -818,15 +1035,15 @@ async function handleAiTranslateParagraph(request, tabId) {
         if (currentBatch) batches.push(currentBatch);
 
         // 並行翻譯所有分段
-        const promises = batches.map(batch => translateWithBing(batch, 'auto', bingTarget));
+        const promises = batches.map(batch => translateWithBing(batch, explicitSourceLang, bingTarget));
         const results = await Promise.all(promises);
         
         reply({ success: true, html: results.join('') });
         return;
       }
 
-      // 使用 Bing 進行極速段落翻譯
-      const result = await translateWithBing(cleanHtml, 'auto', bingTarget);
+      // 使用 Bing 進行極速段落翻譯（顯式傳入 yue / zh-Hans / zh-Hant，避免繁體粵語被 auto 誤判不翻譯）
+      const result = await translateWithBing(cleanHtml, explicitSourceLang, bingTarget);
       if (!result) {
         throw new Error('Bing Translate 返回空結果');
       }
@@ -839,8 +1056,12 @@ async function handleAiTranslateParagraph(request, tabId) {
       throw new Error('請先在設定頁面配置 AI 翻譯');
     }
 
-    let targetLangPromptLabel = '繁體中文（現代標準漢語書面語）';
-    switch (uiLang) {
+    let targetLangPromptLabel = '簡體中文（現代標準漢語/普通話）';
+    const resolvedAiTarget =
+      direction === 'yue_to_target' && (!request.targetLang || request.targetLang === 'yue')
+        ? fallbackContrastTarget
+        : (request.targetLang || fallbackContrastTarget);
+    switch (resolvedAiTarget) {
       case 'zh-CN':
       case 'zh-Hans': targetLangPromptLabel = '簡體中文（普通話/國語）'; break;
       case 'zh-Hant':
@@ -849,12 +1070,12 @@ async function handleAiTranslateParagraph(request, tabId) {
       case 'en': targetLangPromptLabel = 'English (英語)'; break;
       case 'ja': targetLangPromptLabel = '日本語 (日語)'; break;
       case 'ko': targetLangPromptLabel = '한국어 (韓語)'; break;
-      default: targetLangPromptLabel = '繁體中文（現代標準漢語書面語）'; break;
+      default: targetLangPromptLabel = '簡體中文（普通話/國語）'; break;
     }
 
     let prompt = '';
     if (direction === 'target_to_yue') {
-      prompt = `你是一位專業的粵語（廣東話）翻譯。請將下面這段文字翻譯成自然、地道的粵語（廣東話口語/書面語）。
+      prompt = `你是一位地道香港粵語（廣東話）母語翻譯專家。請將下面這段文字（可能是普通話、繁體書面語或外語）翻譯成自然、生動的地道香港粵語口語（使用「係、嘅、咗、冇、唔、佢、呢個、幾時」等地道口語表達，不要保留書面語「的、了、不是、沒有、他們」）。
 
 嚴格要求：
 1. 只輸出翻譯後的結果本身，不要任何前後綴或解釋。
@@ -918,9 +1139,17 @@ chrome.commands.onCommand.addListener((command) => {
       dlog('[Background] Found active tabs:', tabs);
       if (tabs.length > 0) {
         dlog('[Background] Sending toggleRuby message to tab:', tabs[0].id);
-        chrome.tabs.sendMessage(tabs[0].id, { action: 'toggleRuby' }).catch(err => {
+        chrome.tabs.sendMessage(tabs[0].id, { action: 'toggleRuby', trigger: 'shortcut' }).catch(err => {
           // Do not use console.error here as it triggers extension error badges for chrome:// URLs or unrefreshed tabs
           console.warn('[Background] Failed to send toggleRuby message (page might need refresh or is a chrome:// URL):', err.message);
+        });
+      }
+    });
+  } else if (command === 'toggle-full-translate') {
+    chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
+      if (tabs.length > 0) {
+        chrome.tabs.sendMessage(tabs[0].id, { action: 'toggleFullTranslate', trigger: 'shortcut' }).catch(err => {
+          console.warn('[Background] Failed to send toggleFullTranslate message:', err.message);
         });
       }
     });
@@ -949,6 +1178,18 @@ chrome.runtime.onInstalled.addListener((details) => {
 
   initState();
 
+  // 記錄安裝 / 升級事件
+  try {
+    if (details?.reason === 'install') {
+      GoogleAnalytics.fireEvent('ext_lifecycle', { reason: 'install' });
+    } else if (details?.reason === 'update') {
+      GoogleAnalytics.fireEvent('ext_lifecycle', {
+        reason: 'update',
+        prev_version: String(details.previousVersion || 'unknown'),
+      });
+    }
+  } catch (e) {}
+
   // 安裝：開啟設定引導頁；版本升級：開啟獨立的「最新功能」介紹頁（見 install-notice.js）
   try {
     const currentVersion = chrome.runtime.getManifest().version;
@@ -970,7 +1211,12 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
   } else if (command === 'toggle-ruby') {
     if (tab && tab.id) {
       const options = info.frameId !== undefined ? { frameId: info.frameId } : {};
-      chrome.tabs.sendMessage(tab.id, { action: 'toggleRuby' }, options).catch(() => {});
+      chrome.tabs.sendMessage(tab.id, { action: 'toggleRuby', trigger: 'context_menu' }, options).catch(() => {});
+    }
+  } else if (command === 'toggle-full-translate') {
+    if (tab && tab.id) {
+      const options = info.frameId !== undefined ? { frameId: info.frameId } : {};
+      chrome.tabs.sendMessage(tab.id, { action: 'toggleFullTranslate', trigger: 'context_menu' }, options).catch(() => {});
     }
   } else if (command === 'mode-full') {
     await chrome.storage.sync.set({ popupDisplayStyle: 'full' });
@@ -1021,6 +1267,7 @@ async function initState() {
   const displayStyle = result.popupDisplayStyle || 'full';
   updateActionBadge(isEnabled);
   updateContextMenuState(isEnabled, displayStyle);
+  maybeFireDailyActive();
 }
 
 // 統一設置擴展狀態（保存、更新 UI、通知 Tab）
@@ -1093,10 +1340,9 @@ function updateContextMenuState(_isEnabled, _displayStyle) {
 }
 
 function updateActionBadge(isEnabled) {
+  chrome.action.setBadgeText({ text: '' });
   if (isEnabled) {
-    // 啟用時顯示 ON，並使用彩色圖標
-    chrome.action.setBadgeText({ text: 'ON' });
-    chrome.action.setBadgeBackgroundColor({ color: '#8A1C1C' }); // 香港紅
+    // 啟用時不顯示文字角標，僅使用彩色圖標
     chrome.action.setIcon({
       path: {
         "16": "icon_action_16.png",
@@ -1107,7 +1353,6 @@ function updateActionBadge(isEnabled) {
     });
   } else {
     // 停用時不顯示文字角標，僅顯示灰色圖標
-    chrome.action.setBadgeText({ text: '' });
     chrome.action.setIcon({
       path: {
         "16": "icon_action_gray_16.png",
@@ -1126,7 +1371,10 @@ async function handleAiChatQuery(request, sendResponse) {
   dlog('[AI Chat Background] Received query request:', { word, question, historyLength: history?.length });
 
   try {
-    const settings = await chrome.storage.local.get(['aiBaseUrl', 'aiApiKey', 'aiModel', 'uiLang', 'extensionLang', 'aiCustomSystemPrompt']);
+    const [settings, syncSettings] = await Promise.all([
+      chrome.storage.local.get(['aiBaseUrl', 'aiApiKey', 'aiModel', 'uiLang', 'extensionLang', 'aiCustomSystemPrompt']),
+      chrome.storage.sync.get(['aiExplainLang']),
+    ]);
     const { aiBaseUrl, aiApiKey, aiModel, aiCustomSystemPrompt } = settings;
 
     dlog('[AI Chat Background] Settings loaded:', { aiBaseUrl, aiModel, hasApiKey: !!aiApiKey });
@@ -1136,9 +1384,18 @@ async function handleAiChatQuery(request, sendResponse) {
       throw new Error('請先在設定頁面配置 AI 翻譯');
     }
 
-    const currentUi = settings.uiLang || settings.extensionLang || 'zh-HK';
-    const langMap = { 'zh-HK': '繁體中文', 'zh-TW': '繁體中文', 'zh-CN': '簡體中文', 'en': 'English', 'ja': '日本語', 'ko': '한국어' };
-    const targetLang = langMap[currentUi] || '繁體中文';
+    const currentUi = resolveUiLang(settings.uiLang, settings.extensionLang);
+    const explainLang = resolveAiExplainLang({ aiExplainLang: syncSettings.aiExplainLang, uiLang: currentUi });
+    const langMap = {
+      'zh-HK': '繁體中文（現代標準漢語書面語）',
+      'zh-TW': '繁體中文（現代標準漢語書面語）',
+      yue: '地道香港廣東話口語（繁體粵文）',
+      'zh-CN': '簡體中文',
+      en: 'English',
+      ja: '日本語',
+      ko: '한국어',
+    };
+    const targetLang = langMap[explainLang] || '繁體中文';
 
     const messages = [];
 
@@ -1155,14 +1412,16 @@ async function handleAiChatQuery(request, sendResponse) {
       });
     } else {
       let defaultSystemPrompt = '';
-      if (currentUi === 'en') {
+      if (explainLang === 'en') {
         defaultSystemPrompt = `You are an expert in Cantonese linguistics. Please explain and answer the user's questions about the selected Cantonese words or sentences entirely in English. All definitions, meanings, and explanations must be 100% written in English (keep Cantonese characters and Jyutping romanization intact). Output clear Markdown format without JSON.`;
-      } else if (currentUi === 'ko') {
+      } else if (explainLang === 'ko') {
         defaultSystemPrompt = `당신은 광둥어 언어 전문가입니다. 선택한 광둥어 단어나 문장에 대한 사용자의 질문에 모든 설명과 뜻풀이를 반드시 100% 한국어로 작성해 주세요 (광둥어 단어와 粤拼 발음은 그대로 유지하되, 모든 해설과 의미는 반드시 한국어로 작성해야 합니다). 깔끔한 Markdown 형식으로 답변하고 JSON은 출력하지 마세요.`;
-      } else if (currentUi === 'ja') {
-        defaultSystemPrompt = `あなたは広東語の言語専門家です。選択された広東語の単語や文章に関する質問について、すべての解説と意味の説明を必ず100%日本語で回答してください（広東語の単語と発音記号はそのまま維持し、解説と意味は日本語で分かりやすく説明してください）。Markdown形式で自然に出力し、JSONは出力しないでください。`;
-      } else if (currentUi === 'zh-CN') {
+      } else if (explainLang === 'ja') {
+        defaultSystemPrompt = `あなたは広東語の言語専門家です. 選択された広東語の単語や文章に関する質問について、すべての解説と意味の説明を必ず100%日本語で回答してください（広東語の単語と発音記号はそのまま維持し、解説と意味は日本語で分かりやすく説明してください）。Markdown形式で自然に出力し、JSONは出力しないでください。`;
+      } else if (explainLang === 'zh-CN') {
         defaultSystemPrompt = `你是一个粤语语言专家。请用规范的简体中文为用户解答关于选中字词或句子的疑问，所有词义解析、说明文字均使用简体中文输出（粤语字词及拼音音标保持原文）。解答要简明扼要、准确可靠。请直接使用 Markdown 格式，不要输出 JSON 代码。`;
+      } else if (explainLang === 'yue') {
+        defaultSystemPrompt = `你係一位地道香港粵語（廣東話）語言專家。唔該全程用自然、親切、地道嘅香港廣東話口語（繁體粵文，例如「係、嘅、喺、唔、咁、呢個、點解」等日常表達，唔好用書面語「的、是、在、不」）幫用戶解答關於揀中字詞或者句子嘅疑問（粵拼標音保持原樣）。講解要簡明扼要、準確可靠。直接使用 Markdown 格式回覆，唔好輸出 JSON 代碼。`;
       } else {
         defaultSystemPrompt = `你是一個粵語語言專家。請用繁體中文（標準書面語）為用戶解答關於選中字詞或句子的疑問，所有詞義解析與說明文字均使用繁體中文輸出（粵語字詞及拼音音標保持原文）。解答要簡明扼要、準確可靠。請直接使用 Markdown 格式，不要輸出 JSON 代碼。`;
       }
@@ -1187,19 +1446,23 @@ async function handleAiChatQuery(request, sendResponse) {
     let labelWord = '選中短語';
     let labelSentence = '所在句子';
     let labelQuestion = '問題';
-    if (currentUi === 'en') {
+    if (explainLang === 'yue') {
+      labelWord = '揀中字詞';
+      labelSentence = '所在句子';
+      labelQuestion = '問題';
+    } else if (explainLang === 'en') {
       labelWord = 'Selected Term';
       labelSentence = 'Context';
       labelQuestion = 'Question';
-    } else if (currentUi === 'ko') {
+    } else if (explainLang === 'ko') {
       labelWord = '선택된 단어';
       labelSentence = '문맥';
       labelQuestion = '질문';
-    } else if (currentUi === 'ja') {
+    } else if (explainLang === 'ja') {
       labelWord = '選択された語彙';
       labelSentence = '文脈';
       labelQuestion = '質問';
-    } else if (currentUi === 'zh-CN') {
+    } else if (explainLang === 'zh-CN') {
       labelWord = '选中短语';
       labelSentence = '所在句子';
       labelQuestion = '问题';
@@ -1335,6 +1598,8 @@ chrome.runtime.onStartup.addListener(() => {
   ensureAlarms();
   // 舊主題 → 書布版本（冪等；已遷移時不寫入）
   migrateThemeSettings({ sync: syncArea }).catch((e) => console.warn('[Theme] migration failed', e));
+  // Azure 語音金鑰只留在本機：另一部舊版裝置寫回 sync 的金鑰在啟動時搬到 local 並從 sync 刪除（冪等）
+  migrateAzureTtsKey({ local: localStore, sync: syncArea }).catch((e) => console.warn('[TTS] Azure key migration failed', e));
   maintainAuth().then(() => scheduleWordbookSync(3000));
 });
 chrome.runtime.onInstalled.addListener(async (details) => {
@@ -1389,14 +1654,34 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   const pageOnly = (fn) => (fromExtensionPage ? fn() : Promise.resolve({ ok: false, error: 'not_allowed' }));
   const run = {
     JYUT_AUTH_ENSURE_FRESH: () => authSession.refreshIfNeeded({ force: !!request.force }).then((s) => ({ ok: !!s })),
-    JYUT_AUTH_LOGOUT: () => authSession.logout().then(() => ({ ok: true })),
-    JYUT_AUTH_PULL_DESKTOP: () => pageOnly(() => authSession.pullFromDesktop()),
-    JYUT_AUTH_OFFER_DESKTOP: () => authSession.offerToDesktop(),
+    JYUT_AUTH_LOGOUT: () => authSession.logout().then(() => {
+      GoogleAnalytics.fireEvent('auth_action', { action: 'logout' });
+      return { ok: true };
+    }),
+    JYUT_AUTH_PULL_DESKTOP: () => pageOnly(() => authSession.pullFromDesktop().then((r) => {
+      GoogleAnalytics.fireEvent('auth_action', { action: 'desktop_handoff', ok: Boolean(r?.ok) });
+      return r;
+    })),
+    JYUT_AUTH_OFFER_DESKTOP: () => authSession.offerToDesktop().then((r) => {
+      GoogleAnalytics.fireEvent('auth_action', { action: 'desktop_handoff', ok: Boolean(r?.ok) });
+      return r;
+    }),
     JYUT_DESKTOP_STATUS: () => authSession.desktopStatus(),
-    JYUT_DESKTOP_PAIR: () => pageOnly(() => authSession.pairDesktop(request.code)),
-    JYUT_DESKTOP_UNPAIR: () => pageOnly(() => authSession.unpairDesktop()),
+    JYUT_DESKTOP_PAIR: () => pageOnly(() => authSession.pairDesktop(request.code).then((r) => {
+      GoogleAnalytics.fireEvent('auth_action', { action: 'desktop_pair', ok: Boolean(r?.ok) });
+      return r;
+    })),
+    JYUT_DESKTOP_UNPAIR: () => pageOnly(() => authSession.unpairDesktop().then((r) => {
+      GoogleAnalytics.fireEvent('auth_action', { action: 'desktop_unpair' });
+      return r;
+    })),
     JYUT_OPEN_OPTIONS: () => chrome.tabs.create({ url: chrome.runtime.getURL('options.html#sec-account') }).then(() => ({ ok: true })),
-    JYUT_WORDBOOK_SYNC: () => wordbookSync.sync({ manual: !!request.manual, full: !!request.full }).then((r) => ({ ok: !!r.ok, error: r.error, skipped: r.skipped, status: r.status })),
+    JYUT_WORDBOOK_SYNC: () => wordbookSync.sync({ manual: !!request.manual, full: !!request.full }).then((r) => {
+      if (request.manual === true) {
+        GoogleAnalytics.fireEvent('wordbook_sync', { trigger: 'manual', ok: Boolean(r?.ok) });
+      }
+      return { ok: !!r.ok, error: r.error, skipped: r.skipped, status: r.status };
+    }),
     JYUT_WORDBOOK_SYNC_STATUS: () => wordbookSync.status().then((status) => ({ ok: true, status })),
   }[request?.type];
   if (!run) return false;

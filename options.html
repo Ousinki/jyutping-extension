@@ -6,15 +6,21 @@
     <title>粵語懸浮詞典 - 設定</title>
     <script src="theme-init.js"></script>
     <link rel="icon" type="image/svg+xml" href="icon_favicon.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@600;700&display=swap"
-      rel="stylesheet"
-    />
     <link rel="stylesheet" href="popup.css" />
     <link rel="stylesheet" href="otp-input.css" />
     <style>
+      @font-face {
+        font-family: "HanaMinB";
+        src: url("fonts/HanaMinB.ttf");
+        font-display: swap;
+      }
+
+      @font-face {
+        font-family: "JHKJyutpingSans";
+        src: url("fonts/jyutfont/JHKJyutpingSans.woff2") format("woff2");
+        font-display: swap;
+      }
+
       :root {
         --primary: #8A1C1C;
         --primary-light: #A82626;
@@ -51,6 +57,29 @@
         --jy-masthead-btn-bg: rgba(255, 247, 243, 0.11);
         --jy-masthead-btn-hover: rgba(255, 247, 243, 0.2);
         --jy-masthead-line: #541D23;
+        --ink-ruby-red: #8A1C1C;
+        --ink-ruby-blue: #2B4C7E;
+        --ink-ruby-green: #2A5C48;
+        --ink-ruby-orange: #8C4A1C;
+        --ink-ruby-purple: #5C3566;
+        --dot-ruby-red: #9E2A2F;
+        --dot-ruby-blue: #32588E;
+        --dot-ruby-green: #2E6852;
+        --dot-ruby-orange: #9C5422;
+        --dot-ruby-purple: #693D75;
+      }
+
+      :root:lang(zh-CN),
+      :root:lang(zh-Hans) {
+        --font-serif: "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+      }
+
+      :root:lang(ja) {
+        --font-serif: "Hiragino Mincho ProN", "Yu Mincho", "BIZ UDPMincho", "Noto Serif JP", "Noto Serif TC", Georgia, serif;
+      }
+
+      :root:lang(ko) {
+        --font-serif: "AppleMyungjo", "Batang", "Malgun Gothic", "Noto Serif KR", Georgia, serif;
       }
 
       :root[data-theme="dark"] {
@@ -86,6 +115,16 @@
         --jy-masthead-btn-bg: rgba(255, 247, 243, 0.10);
         --jy-masthead-btn-hover: rgba(255, 247, 243, 0.18);
         --jy-masthead-line: #46171D;
+        --ink-ruby-red: #EA8085;
+        --ink-ruby-blue: #8AB0E8;
+        --ink-ruby-green: #82C9A8;
+        --ink-ruby-orange: #E5A86E;
+        --ink-ruby-purple: #C99CE0;
+        --dot-ruby-red: #D85C64;
+        --dot-ruby-blue: #5E8AD4;
+        --dot-ruby-green: #4EA885;
+        --dot-ruby-orange: #D48E4D;
+        --dot-ruby-purple: #A673C2;
       }
 
       * {
@@ -198,26 +237,67 @@
         background: color-mix(in srgb, var(--toc-accent) 12%, transparent);
       }
 
-      kbd {
+      .kbd-combo {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        vertical-align: middle;
+        margin: 0 2px 0 4px;
+        transform: translateY(-1px);
+      }
+
+      .kbd-sep {
         display: inline-block;
-        padding: 3px 6px;
-        font-family: Consolas, "SF Mono", ui-monospace, monospace;
-        font-size: 12px;
-        font-weight: 500;
+        margin: 0 6px;
+        color: var(--text-muted);
+        font-weight: 600;
+      }
+
+      kbd {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 22px;
+        height: 22px;
+        padding: 0 6px;
+        font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+        font-size: 11.5px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
         color: var(--text-primary);
-        background-color: var(--bg-card);
-        border: 1px solid var(--border);
-        border-radius: 4px;
-        box-shadow: 0 1px 1px rgba(0, 0, 0, 0.1);
-        border-bottom-width: 2px;
-        line-height: 1.2;
+        background: linear-gradient(180deg, #FFFDF9 0%, #F2EBE0 100%);
+        border: 1px solid var(--border-strong);
+        border-radius: 5px;
+        box-shadow:
+          0 1.5px 0 rgba(62, 46, 36, 0.16),
+          0 2px 3px rgba(42, 34, 36, 0.05),
+          inset 0 1px 0 rgba(255, 255, 255, 0.92);
+        line-height: 1;
         margin: 0 2px;
+        vertical-align: middle;
+        transform: translateY(-1px);
+        user-select: none;
+      }
+
+      .kbd-combo kbd {
+        margin: 0;
+        transform: none;
+      }
+
+      kbd.kbd-symbol {
+        font-size: 13px;
+        font-weight: 500;
+        padding: 0 4px;
       }
 
       :root[data-theme="dark"] kbd {
-        background-color: var(--bg-input);
-        border-color: var(--border);
-        box-shadow: 0 1px 1px rgba(0, 0, 0, 0.3);
+        color: var(--text-primary);
+        background: linear-gradient(180deg, #342F30 0%, #272324 100%);
+        border-color: rgba(255, 247, 243, 0.17);
+        box-shadow:
+          0 1.5px 0 rgba(0, 0, 0, 0.62),
+          0 2px 4px rgba(0, 0, 0, 0.28),
+          inset 0 1px 0 rgba(255, 247, 243, 0.09);
       }
 
       .container {
@@ -277,6 +357,7 @@
       }
 
       .header-utility-bar {
+        position: relative;
         display: flex;
         align-items: center;
         justify-content: space-between;
@@ -284,13 +365,19 @@
         margin-bottom: 14px;
       }
 
+      .header-utility-right {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
       .header-masthead {
         position: relative;
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 20px;
-        padding: 22px 24px;
+        gap: 14px;
+        padding: 20px 22px;
         border-radius: var(--radius);
         background-color: var(--jy-masthead-bg);
         background-image: var(--jy-masthead-img);
@@ -307,13 +394,14 @@
       .header-brand {
         display: flex;
         align-items: center;
-        gap: 16px;
+        gap: 14px;
+        flex: 1 1 auto;
         min-width: 0;
       }
 
       .header-icon {
-        width: 60px;
-        height: 60px;
+        width: 56px;
+        height: 56px;
         display: flex;
         align-items: center;
         justify-content: center;
@@ -321,8 +409,8 @@
       }
 
       .header-icon img {
-        width: 60px;
-        height: 60px;
+        width: 56px;
+        height: 56px;
         display: block;
         filter: drop-shadow(0 4px 12px rgba(0, 0, 0, 0.28));
       }
@@ -334,17 +422,29 @@
         align-items: flex-start;
       }
 
-      .header h1 {
+      .header-titles h1 {
         font-family: var(--font-serif);
-        font-size: 24px;
+        font-size: 23px;
         font-weight: 700;
         color: var(--jy-masthead-fg);
         margin: 0;
         letter-spacing: 0.03em;
         line-height: 1.25;
+        white-space: nowrap;
       }
 
-      .header p {
+      :root:lang(en) .header-titles h1 {
+        font-size: 20.5px;
+        letter-spacing: -0.01em;
+      }
+
+      :root:lang(ja) .header-titles h1,
+      :root:lang(ko) .header-titles h1 {
+        font-size: 21.5px;
+        letter-spacing: 0.01em;
+      }
+
+      .header-titles p {
         color: var(--jy-masthead-fg-soft);
         font-size: 13px;
         margin-top: 3px;
@@ -358,17 +458,17 @@
       .header-actions {
         display: flex;
         align-items: center;
-        gap: 8px;
+        gap: 6px;
         flex-shrink: 0;
       }
 
       .masthead-btn {
         display: inline-flex;
         align-items: center;
-        gap: 7px;
-        padding: 8px 14px;
-        border-radius: 9px;
-        font-size: 13px;
+        gap: 6px;
+        padding: 7px 11px;
+        border-radius: 8px;
+        font-size: 12.5px;
         font-weight: 500;
         text-decoration: none;
         color: var(--jy-masthead-fg);
@@ -387,7 +487,7 @@
         background: transparent;
         border-color: transparent;
         color: var(--jy-masthead-fg-soft);
-        padding: 8px 10px;
+        padding: 7px 9px;
       }
 
       .masthead-btn-ghost:hover {
@@ -412,6 +512,9 @@
           flex-direction: column;
           align-items: flex-start;
           padding: 18px 20px;
+        }
+        .header-titles h1 {
+          white-space: normal;
         }
         .header-actions {
           width: 100%;
@@ -456,6 +559,14 @@
         height: 24px;
         flex-shrink: 0;
         display: inline-block;
+      }
+
+      .changelog-rocket-porthole {
+        display: none;
+      }
+
+      :root[data-theme="dark"] .changelog-rocket-porthole {
+        display: inline;
       }
 
       /* Setting Item */
@@ -631,9 +742,50 @@
 
       /* 緊湊微縮直角下拉欄 (用於主題預覽切換) */
       /* 選項頁的懸浮窗預覽：以自然高度完整顯示、內部不滾動，滑鼠滾輪照常捲動設定頁
-         （真實網頁上的懸浮窗仍保留高度上限與內部滾動） */
+         （真實網頁上的懸浮窗仍保留高度上限與內部滾動）
+         以靜態外框 #fullPopupPreviewGroup (container-type: inline-size) 鎖定單欄目標寬度 --preview-pane-w：
+         1. 左右兩欄皆用 flex: 0 0 var(--preview-pane-w)，避免 flex-basis:0% 因 padding 不對稱導致右欄多出 33px；
+         2. 展開/收起過渡期間欄寬恆定不變，靠 .popup-inner { overflow: hidden } 向右平滑拉開，零文字重排與下跳閃爍。 */
+      #fullPopupPreviewGroup {
+        container-type: inline-size;
+        --preview-flyout-offset: 68px;
+      }
+      #fullPopupPreviewGroup #previewSentenceRow {
+        margin-left: var(--preview-flyout-offset, 68px) !important;
+        width: min(calc(640px - var(--preview-flyout-offset, 68px)), calc(100cqi - var(--preview-flyout-offset, 68px))) !important;
+        max-width: calc(640px - var(--preview-flyout-offset, 68px)) !important;
+      }
+      #cantonese-popup-dict.popup-preview-box {
+        --preview-stage-w: min(calc(640px - var(--preview-flyout-offset, 68px)), calc(100cqi - var(--preview-flyout-offset, 68px)));
+        --preview-pane-w: calc((var(--preview-stage-w) - 2px) / 2);
+      }
       #cantonese-popup-dict.popup-preview-box:not(.compact-mode):not(.popup-ruby-mode) > .popup-inner {
         max-height: none !important;
+      }
+      #cantonese-popup-dict.popup-preview-box.expanded-mode:not(.compact-mode):not(.popup-ruby-mode) {
+        margin-left: var(--preview-flyout-offset, 68px) !important;
+        width: var(--preview-stage-w) !important;
+        max-width: var(--preview-stage-w) !important;
+      }
+      #cantonese-popup-dict.popup-preview-box:not(.expanded-mode):not(.compact-mode):not(.popup-ruby-mode) {
+        margin-left: var(--preview-flyout-offset, 68px) !important;
+        width: calc(var(--preview-pane-w) + 2px) !important;
+        max-width: calc(var(--preview-pane-w) + 2px) !important;
+      }
+      #fullPopupPreviewGroup[data-align="center"] #cantonese-popup-dict.popup-preview-box:not(.expanded-mode):not(.compact-mode):not(.popup-ruby-mode) {
+        margin-left: calc(var(--preview-flyout-offset, 68px) + (var(--preview-stage-w) - (var(--preview-pane-w) + 2px)) / 2) !important;
+      }
+      #cantonese-popup-dict.popup-preview-box:not(.compact-mode):not(.popup-ruby-mode) .popup-main,
+      #cantonese-popup-dict.popup-preview-box:not(.compact-mode):not(.popup-ruby-mode) .popup-examples {
+        flex: 0 0 var(--preview-pane-w) !important;
+        width: var(--preview-pane-w) !important;
+        min-width: var(--preview-pane-w) !important;
+        max-width: var(--preview-pane-w) !important;
+        box-sizing: border-box !important;
+      }
+      #cantonese-popup-dict.popup-preview-box .popup-settings-btn,
+      #cantonese-popup-dict.popup-preview-box .popup-settings-btn svg {
+        transition: opacity 0.16s ease, stroke 0.16s ease;
       }
       #cantonese-popup-dict.popup-preview-box .popup-main,
       #cantonese-popup-dict.popup-preview-box .popup-main-body,
@@ -645,6 +797,12 @@
       }
       #cantonese-popup-dict.popup-preview-box .popup-main {
         overflow: hidden !important; /* 只為裁出圓角內的布面，不產生滾動 */
+      }
+      #cantonese-popup-dict.popup-preview-box .popup-examples > .example-title {
+        position: static !important;
+        margin: 0 0 6px !important;
+        padding: 0 32px 6px 0 !important;
+        background: transparent !important;
       }
 
       /* 書布版本選擇：真實布面材質的小色樣 + 名稱 */
@@ -726,6 +884,16 @@
       }
 
       .theme-flat-select:focus {
+        outline: none;
+        border-color: var(--border);
+        box-shadow: none;
+      }
+
+      .theme-flat-select:focus:hover {
+        border-color: var(--primary);
+      }
+
+      :root[data-kbd-nav="1"] .theme-flat-select:focus-visible {
         border-color: var(--primary);
         box-shadow: 0 0 0 2px color-mix(in srgb, var(--primary) 15%, transparent);
       }
@@ -1146,6 +1314,95 @@
         color: var(--text-muted);
       }
 
+      /* 自定義字體輸入抽屜：與上方下拉框保持 8px 明確間距、一致的 36px 高度與 --bg-input 底色，並附帶一鍵清除與本機匹配狀態提示 */
+      .custom-font-drawer {
+        margin-top: 8px;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+
+      .custom-font-input-wrap {
+        position: relative;
+        display: flex;
+        align-items: center;
+      }
+
+      .custom-font-input {
+        width: 100%;
+        min-height: 36px;
+        height: 36px;
+        padding: 7px 30px 7px 12px;
+        font-size: 13.5px;
+        font-family: inherit;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--bg-input);
+        color: var(--text-primary);
+        transition: border-color var(--transition), background var(--transition), box-shadow var(--transition);
+      }
+
+      .custom-font-input:hover {
+        border-color: var(--primary-light);
+      }
+
+      :root[data-theme="dark"] .custom-font-input:hover {
+        border-color: var(--primary);
+      }
+
+      .custom-font-input:focus {
+        outline: none;
+        border-color: var(--primary);
+        box-shadow: 0 0 0 3px color-mix(in srgb, var(--primary) 15%, transparent);
+      }
+
+      .custom-font-input::placeholder {
+        color: var(--text-muted);
+      }
+
+      .custom-font-clear {
+        position: absolute;
+        right: 6px;
+        top: 50%;
+        transform: translateY(-50%);
+        width: 22px;
+        height: 22px;
+        border: none;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--text-muted);
+        cursor: pointer;
+        display: none;
+        align-items: center;
+        justify-content: center;
+        padding: 0;
+        transition: color 0.15s ease, background-color 0.15s ease;
+      }
+
+      .custom-font-clear:hover {
+        color: var(--text-primary);
+        background: var(--bg-hover);
+      }
+
+      .custom-font-status {
+        font-size: 11.5px;
+        line-height: 1.4;
+        color: var(--text-muted);
+        padding-left: 2px;
+      }
+
+      .custom-font-status[data-state="matched"] {
+        color: var(--accent, #2F6F58);
+      }
+
+      :root[data-theme="dark"] .custom-font-status[data-state="matched"] {
+        color: #6BC4A3;
+      }
+
+      .custom-font-status[data-state="unmatched"] {
+        color: var(--text-secondary);
+      }
+
       /* Footer */
       .footer {
         text-align: center;
@@ -1216,9 +1473,8 @@
       }
 
       /* 「最新更新」公告板：
-         - 預設（中等寬度、分屏、手機）：放在主欄內、頁首下方，與設定卡片同寬，絕不浮在內容上
-         - 夠寬（≥1420px，固定在右側的 320px 卡片與置中的 640px 主欄之間仍留有空隙）時才固定於右側
-         隱藏時 display: none，不佔位；顯示 / 關閉都有淡入淡出過渡 */
+         - 夠寬（≥1420px，固定在右側的 320px 卡片與置中的 640px 主欄之間仍留有空隙）時固定於右側展開
+         - 較窄或壓縮寬度（<1420px）時自動收起為頂欄右上角（語言下拉框右側）的小火箭 + 版本號；點擊小火箭時於頂欄右下方浮層展開，絕不置於右下角 */
       .changelog-board {
         display: none;
         position: relative;
@@ -1274,6 +1530,117 @@
         }
       }
 
+      /* 窄視窗 / 壓縮寬度（<1420px）下由右上角小火箭點開時，錨定於頂欄右下角向下彈出，不推擠主欄亦不置於右下角 */
+      @media (max-width: 1419px) {
+        .changelog-board,
+        .changelog-board.narrow-popover,
+        .changelog-board.from-dock {
+          position: absolute;
+          top: calc(100% + 8px);
+          right: 0;
+          width: min(320px, 100%);
+          margin: 0;
+          padding: 20px 22px;
+          max-height: min(480px, calc(100vh - 96px));
+          overflow-y: auto;
+          z-index: 120;
+          box-shadow:
+            0 12px 28px -6px rgba(0, 0, 0, 0.22),
+            0 8px 12px -6px rgba(0, 0, 0, 0.12);
+        }
+      }
+
+      /* 收起後的常駐「小火箭 + 版本號」裸圖標停靠鈕（無外框、命中框固定不位移以杜絕懸停抖動） */
+      .changelog-dock-btn {
+        display: none;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        position: fixed;
+        top: 40px;
+        right: 40px;
+        padding: 6px;
+        box-sizing: border-box;
+        background: transparent;
+        border: none;
+        border-radius: 10px;
+        box-shadow: none;
+        color: var(--text-muted);
+        font-family: inherit;
+        cursor: pointer;
+        z-index: 99;
+        opacity: 0;
+        transition:
+          opacity 0.22s ease,
+          color var(--transition),
+          display 0.22s allow-discrete;
+      }
+
+      .changelog-dock-btn.show {
+        display: flex;
+        opacity: 0.86;
+      }
+
+      @starting-style {
+        .changelog-dock-btn.show {
+          opacity: 0;
+        }
+      }
+
+      .changelog-dock-btn:hover {
+        opacity: 1;
+        color: var(--text-primary);
+      }
+
+      .changelog-dock-btn:focus-visible {
+        outline: 2px solid var(--primary);
+        outline-offset: 2px;
+      }
+
+      .changelog-dock-rocket {
+        width: 28px;
+        height: 28px;
+        pointer-events: none;
+        transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+      }
+
+      .changelog-dock-btn:hover .changelog-dock-rocket {
+        transform: translateY(-2px);
+      }
+
+      .changelog-dock-version {
+        font-family: "Noto Sans TC", -apple-system, BlinkMacSystemFont, "PingFang HK", "PingFang TC", "Microsoft JhengHei", sans-serif;
+        font-size: 11px;
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: 0.02em;
+        font-variant-numeric: tabular-nums;
+        color: inherit;
+        pointer-events: none;
+      }
+
+      /* 窄視窗與手機端（<1420px）：小火箭嵌於頂欄右上角語言下拉框右側，把語言下拉框往左推開，絕不置於右下角 */
+      @media (max-width: 1419px) {
+        .changelog-dock-btn {
+          position: relative;
+          top: auto;
+          right: auto;
+          bottom: auto;
+          padding: 2px 4px;
+          gap: 2px;
+          flex-shrink: 0;
+          z-index: auto;
+        }
+        .changelog-dock-rocket {
+          width: 22px;
+          height: 22px;
+        }
+        .changelog-dock-version {
+          font-size: 10px;
+        }
+      }
+
       .changelog-header {
         display: flex;
         justify-content: space-between;
@@ -1324,6 +1691,11 @@
         font-size: 14px;
         color: var(--text-secondary);
         line-height: 1.5;
+      }
+
+      .changelog-content p {
+        margin: 0;
+        color: var(--text-secondary);
       }
 
       .changelog-list {
@@ -1506,15 +1878,17 @@
         position: relative;
       }
 
-      /* Segmented Control Component */
+      /* Segmented Control Component — Warm Archival Bookcloth Palette */
       .segmented-control {
         display: flex;
+        align-items: center;
         background: var(--bg-input);
-        border-radius: 8px;
+        border-radius: 9px;
         padding: 3px;
         position: relative;
         border: 1px solid var(--border);
         width: 200px;
+        min-height: 36px;
         box-sizing: border-box;
       }
       :root[data-theme="dark"] .segmented-control {
@@ -1531,7 +1905,7 @@
         margin: 0;
         position: relative;
         z-index: 2;
-        transition: all 0.2s ease;
+        transition: color 0.2s ease;
         user-select: none;
         font-weight: 500;
       }
@@ -1544,154 +1918,30 @@
         bottom: 3px;
         left: 3px;
         width: calc(50% - 3px);
-        background: #ffffff;
-        border-radius: 5px;
-        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1), 0 1px 2px rgba(0, 0, 0, 0.06);
-        transition: transform 0.25s cubic-bezier(0.25, 0.46, 0.45, 0.94);
+        background: var(--bg-card);
+        border: 1px solid rgba(62, 46, 36, 0.09);
+        border-radius: 6px;
+        box-shadow:
+          0 1px 2px rgba(42, 34, 36, 0.07),
+          0 2px 6px -2px rgba(42, 34, 36, 0.08);
+        transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
         z-index: 1;
+        box-sizing: border-box;
       }
       :root[data-theme="dark"] .segmented-slider {
-        background: #2e2c33 !important;
-        border: 1px solid rgba(255, 255, 255, 0.1) !important;
-        box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4), inset 0 1px 0 rgba(255, 255, 255, 0.06) !important;
+        background: #352f30 !important;
+        border: 1px solid var(--border-strong) !important;
+        box-shadow:
+          0 1px 3px rgba(0, 0, 0, 0.36),
+          inset 0 1px 0 rgba(255, 247, 243, 0.07) !important;
       }
       .segmented-control input[type="radio"]:checked + label {
         color: var(--text-primary) !important;
         font-weight: 600 !important;
       }
       :root[data-theme="dark"] .segmented-control input[type="radio"]:checked + label {
-        color: #ffffff !important;
-        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
-      }
-
-      /* Roadmap Filter Bar */
-      .roadmap-filter-bar {
-        display: flex;
-        gap: 6px;
-        flex-wrap: wrap;
-        margin-top: 14px;
-        margin-bottom: 16px;
-      }
-      .roadmap-filter-btn {
-        padding: 5px 12px;
-        font-size: 12px;
-        font-weight: 500;
-        border-radius: 20px;
-        border: 1px solid var(--border);
-        background: var(--bg-input);
-        color: var(--text-secondary);
-        cursor: pointer;
-        transition: all 0.2s ease;
-        font-family: inherit;
-        line-height: 1.4;
-      }
-      .roadmap-filter-btn:hover {
-        background: var(--bg-card);
-        color: var(--text-primary);
-        border-color: var(--text-muted);
-      }
-      .roadmap-filter-btn.active {
-        background: var(--primary);
-        color: #ffffff;
-        border-color: var(--primary);
-        box-shadow: 0 2px 6px rgba(138, 28, 28, 0.25);
-      }
-      :root[data-theme="dark"] .roadmap-filter-btn.active {
-        background: var(--primary);
-        color: #ffffff;
-        box-shadow: 0 2px 8px rgba(239, 68, 68, 0.3);
-      }
-
-      /* Roadmap Grid Layout */
-      .roadmap-grid {
-        display: grid;
-        grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
-        gap: 12px;
-        margin-top: 8px;
-      }
-      .roadmap-card {
-        display: flex;
-        flex-direction: column;
-        background: var(--bg-input);
-        border: 1px solid var(--border);
-        border-radius: 10px;
-        padding: 14px 16px;
-        text-decoration: none;
-        color: inherit;
-        transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
-        position: relative;
-        overflow: hidden;
-      }
-      .roadmap-card:hover {
-        transform: translateY(-2px);
-        background: var(--bg-card);
-        border-color: var(--primary);
-        box-shadow: var(--shadow);
-      }
-      :root[data-theme="dark"] .roadmap-card {
-        background: var(--bg-card);
-      }
-      :root[data-theme="dark"] .roadmap-card:hover {
-        background: #232227;
-        border-color: var(--primary-light);
-        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
-      }
-      .roadmap-card-header {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        margin-bottom: 8px;
-      }
-      .roadmap-card-badge {
-        font-size: 10px;
-        font-weight: 600;
-        padding: 2px 6px;
-        border-radius: 4px;
-        letter-spacing: 0.3px;
-      }
-      .badge-cat-phonetics { background: rgba(59, 130, 246, 0.12); color: #2563eb; border: 1px solid rgba(59, 130, 246, 0.25); }
-      .badge-cat-dictionary { background: rgba(184, 134, 11, 0.12); color: #b8860b; border: 1px solid rgba(184, 134, 11, 0.25); }
-      .badge-cat-tool { background: rgba(16, 185, 129, 0.12); color: #059669; border: 1px solid rgba(16, 185, 129, 0.25); }
-      .badge-cat-input { background: rgba(139, 92, 246, 0.12); color: #7c3aed; border: 1px solid rgba(139, 92, 246, 0.25); }
-      .badge-cat-reading { background: rgba(236, 72, 153, 0.12); color: #db2777; border: 1px solid rgba(236, 72, 153, 0.25); }
-      
-      :root[data-theme="dark"] .badge-cat-phonetics { color: #60a5fa; border-color: rgba(96, 165, 250, 0.3); }
-      :root[data-theme="dark"] .badge-cat-dictionary { color: #e8b84e; border-color: rgba(232, 184, 78, 0.3); }
-      :root[data-theme="dark"] .badge-cat-tool { color: #34d399; border-color: rgba(52, 211, 153, 0.3); }
-      :root[data-theme="dark"] .badge-cat-input { color: #a78bfa; border-color: rgba(167, 139, 250, 0.3); }
-      :root[data-theme="dark"] .badge-cat-reading { color: #f472b6; border-color: rgba(244, 114, 182, 0.3); }
-
-      .roadmap-card-link-icon {
-        color: var(--text-muted);
-        transition: transform 0.2s ease, color 0.2s ease;
-      }
-      .roadmap-card:hover .roadmap-card-link-icon {
-        color: var(--primary);
-        transform: translate(2px, -2px);
-      }
-      :root[data-theme="dark"] .roadmap-card:hover .roadmap-card-link-icon {
-        color: var(--primary-light);
-      }
-      .roadmap-card-title {
-        font-size: 14px;
-        font-weight: 600;
-        color: var(--text-primary);
-        margin-bottom: 2px;
-        display: flex;
-        align-items: center;
-        gap: 6px;
-      }
-      .roadmap-card-domain {
-        font-size: 11px;
-        color: var(--text-muted);
-        margin-bottom: 6px;
-        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-      }
-      .roadmap-card-desc {
-        font-size: 12px;
-        line-height: 1.45;
-        color: var(--text-secondary);
-        flex: 1;
+        color: var(--text-primary) !important;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.28);
       }
     </style>
   </head>
@@ -1739,26 +1989,60 @@
                 box-shadow: 0 1px 2px rgba(0, 0, 0, 0.14);
               }
             </style>
-            <button id="themeLight" class="theme-toggle-btn" title="淺色 (Light)" aria-label="Light">
+            <button id="themeLight" class="theme-toggle-btn" title="淺色模式" data-i18n-title="optUiThemeLight" aria-label="Light">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>
             </button>
-            <button id="themeDark" class="theme-toggle-btn" title="深色 (Dark)" aria-label="Dark">
+            <button id="themeDark" class="theme-toggle-btn" title="深色模式" data-i18n-title="optUiThemeDark" aria-label="Dark">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>
             </button>
-            <button id="themeAuto" class="theme-toggle-btn" title="跟隨系統 (Auto)" aria-label="Auto">
+            <button id="themeAuto" class="theme-toggle-btn" title="跟隨系統" data-i18n-title="optUiThemeAuto" aria-label="Auto">
               <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect><line x1="8" y1="21" x2="16" y2="21"></line><line x1="12" y1="17" x2="12" y2="21"></line></svg>
             </button>
           </div>
 
-          <div>
-            <style>#langToggle:focus { outline: none; box-shadow: none; border-color: var(--primary); }</style>
-            <select id="langToggle" style="padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border); font-size: 13px; background: var(--bg-card); color: var(--text-primary); cursor: pointer; outline: none;">
-              <option value="zh-HK">繁體中文</option>
-              <option value="zh-CN">简体中文</option>
-              <option value="en">English</option>
-              <option value="ja">日本語</option>
-              <option value="ko">한국어</option>
-            </select>
+          <div class="header-utility-right">
+            <div class="header-lang-wrap">
+              <style>#langToggle:focus { outline: none; box-shadow: none; border-color: var(--primary); }</style>
+              <select id="langToggle" style="padding: 5px 10px; border-radius: 8px; border: 1px solid var(--border); font-size: 13px; background: var(--bg-card); color: var(--text-primary); cursor: pointer; outline: none;">
+                <option value="zh-HK">繁體中文</option>
+                <option value="yue">粵文</option>
+                <option value="zh-CN">简体中文</option>
+                <option value="en">English</option>
+                <option value="ja">日本語</option>
+                <option value="ko">한국어</option>
+              </select>
+            </div>
+
+            <!-- Changelog Collapsed Rocket Dock -->
+            <button type="button" id="changelogDockBtn" class="changelog-dock-btn" aria-expanded="false" aria-controls="changelogBoard" title="最新更新" aria-label="最新更新" data-i18n-title="clTitle">
+              <svg class="section-emblem changelog-dock-rocket" viewBox="0 0 100 100" width="26" height="26" aria-hidden="true"><defs><clipPath id="p-dock-changelog"><path d="M50 6 C63 18 67 36 65 62 L60 70 H40 L35 62 C33 36 37 18 50 6 Z"/><path d="M34 48 C22 54 17 65 18 76 L35 68 Z"/><path d="M66 48 C78 54 83 65 82 76 L65 68 Z"/><path d="M43 75 H57 C57 84 54 91 50 96 C46 91 43 84 43 75 Z"/></clipPath><mask id="k-dock-changelog-body"><rect width="100" height="100" fill="#fff"/><circle cx="50" cy="36" r="8" fill="#000"/></mask><mask id="k-dock-changelog-back"><rect width="100" height="100" fill="#fff"/><path d="M50 6 C63 18 67 36 65 62 L60 70 H40 L35 62 C33 36 37 18 50 6 Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask></defs><g transform="rotate(45 50 50)"><g fill="var(--emblem-plate2)" fill-opacity=".68" mask="url(#k-dock-changelog-back)"><path d="M34 48 C22 54 17 65 18 76 L35 68 Z"/><path d="M66 48 C78 54 83 65 82 76 L65 68 Z"/><path d="M43 75 H57 C57 84 54 91 50 96 C46 91 43 84 43 75 Z"/></g><path d="M50 6 C63 18 67 36 65 62 L60 70 H40 L35 62 C33 36 37 18 50 6 Z" fill="var(--emblem-plate1)" fill-opacity=".92" mask="url(#k-dock-changelog-body)"/><rect width="100" height="100" fill="url(#jy-emblem-grain)" clip-path="url(#p-dock-changelog)" mask="url(#k-dock-changelog-body)"/><g class="changelog-rocket-porthole"><circle cx="50" cy="36" r="8" fill="var(--emblem-plate1)" fill-opacity=".92"/><circle cx="50" cy="36" r="8" fill="var(--emblem-plate2)" fill-opacity=".56"/></g></g></svg>
+              <span class="changelog-dock-version" id="changelogDockVersion">1.6.0</span>
+            </button>
+          </div>
+
+          <!-- Changelog Notice Board -->
+          <div id="changelogBoard" class="changelog-board">
+            <div class="changelog-header">
+              <div class="changelog-title">
+                <svg class="section-emblem" viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><defs><clipPath id="p-sec-changelog"><path d="M50 6 C63 18 67 36 65 62 L60 70 H40 L35 62 C33 36 37 18 50 6 Z"/><path d="M34 48 C22 54 17 65 18 76 L35 68 Z"/><path d="M66 48 C78 54 83 65 82 76 L65 68 Z"/><path d="M43 75 H57 C57 84 54 91 50 96 C46 91 43 84 43 75 Z"/></clipPath><mask id="k-sec-changelog-body"><rect width="100" height="100" fill="#fff"/><circle cx="50" cy="36" r="8" fill="#000"/></mask><mask id="k-sec-changelog-back"><rect width="100" height="100" fill="#fff"/><path d="M50 6 C63 18 67 36 65 62 L60 70 H40 L35 62 C33 36 37 18 50 6 Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask></defs><g transform="rotate(45 50 50)"><g fill="var(--emblem-plate2)" fill-opacity=".68" mask="url(#k-sec-changelog-back)"><path d="M34 48 C22 54 17 65 18 76 L35 68 Z"/><path d="M66 48 C78 54 83 65 82 76 L65 68 Z"/><path d="M43 75 H57 C57 84 54 91 50 96 C46 91 43 84 43 75 Z"/></g><path d="M50 6 C63 18 67 36 65 62 L60 70 H40 L35 62 C33 36 37 18 50 6 Z" fill="var(--emblem-plate1)" fill-opacity=".92" mask="url(#k-sec-changelog-body)"/><rect width="100" height="100" fill="url(#jy-emblem-grain)" clip-path="url(#p-sec-changelog)" mask="url(#k-sec-changelog-body)"/><g class="changelog-rocket-porthole"><circle cx="50" cy="36" r="8" fill="var(--emblem-plate1)" fill-opacity=".92"/><circle cx="50" cy="36" r="8" fill="var(--emblem-plate2)" fill-opacity=".56"/></g></g></svg>
+                <span data-i18n="clTitle">最新更新</span>
+                <span class="changelog-version" id="changelogVersionBadge">v1.6.0</span>
+              </div>
+              <button id="closeChangelogBtn" class="changelog-close" title="關閉" data-i18n="titleClose">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <line x1="18" y1="6" x2="6" y2="18"></line>
+                  <line x1="6" y1="6" x2="18" y2="18"></line>
+                </svg>
+              </button>
+            </div>
+            <div class="changelog-content">
+              <p data-i18n="clDesc">這次更新有三大亮點：</p>
+              <ul class="changelog-list">
+                <li data-i18n="clItem20"><b>全新 iOS App「JHK粵語詞典」登場</b>：離線查詞、地道粵語發音、生詞字卡複習，隨時隨地學粵語。<a class="changelog-link" href="https://jyut.hk/#ios" target="_blank" rel="noopener noreferrer">前往 jyut.hk 預覽及下載 →</a></li>
+                <li data-i18n="clItem21"><b>生詞本雲端同步</b>：以電郵驗證碼或 Google 登入（可選），生詞本會在擴展、iOS App 及你其他已登入的瀏覽器之間自動同步；不登入亦照常在本機使用。</li>
+                <li data-i18n="clItem22"><b>官方社群開放關注</b>：歡迎加入 Discord 社群或關注小紅書（jyut_hk），交流粵語學習心得、獲取更新動態與反饋建議。<span class="changelog-links"><a class="changelog-link" href="https://discord.gg/EgJjRK6heX" target="_blank" rel="noopener noreferrer">加入 Discord →</a><a class="changelog-link" href="https://jyut.hk/support#xiaohongshu" target="_blank" rel="noopener noreferrer">關注小紅書 →</a></span></li>
+              </ul>
+            </div>
           </div>
         </div>
 
@@ -1800,39 +2084,14 @@
         </div>
       </div>
 
-      <!-- Changelog Notice Board -->
-      <div id="changelogBoard" class="changelog-board">
-        <div class="changelog-header">
-          <div class="changelog-title">
-            <svg class="section-emblem" viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><defs><clipPath id="p-sec-changelog"><path d="M50 6 C63 18 67 36 65 62 L60 70 H40 L35 62 C33 36 37 18 50 6 Z"/><path d="M34 48 C22 54 17 65 18 76 L35 68 Z"/><path d="M66 48 C78 54 83 65 82 76 L65 68 Z"/><path d="M43 75 H57 C57 84 54 91 50 96 C46 91 43 84 43 75 Z"/></clipPath><mask id="k-sec-changelog-body"><rect width="100" height="100" fill="#fff"/><circle cx="50" cy="36" r="8" fill="#000"/></mask><mask id="k-sec-changelog-back"><rect width="100" height="100" fill="#fff"/><path d="M50 6 C63 18 67 36 65 62 L60 70 H40 L35 62 C33 36 37 18 50 6 Z" fill="#000" stroke="#000" stroke-width="5" stroke-linejoin="round"/></mask></defs><g transform="rotate(45 50 50)"><g fill="var(--emblem-plate2)" fill-opacity=".68" mask="url(#k-sec-changelog-back)"><path d="M34 48 C22 54 17 65 18 76 L35 68 Z"/><path d="M66 48 C78 54 83 65 82 76 L65 68 Z"/><path d="M43 75 H57 C57 84 54 91 50 96 C46 91 43 84 43 75 Z"/></g><path d="M50 6 C63 18 67 36 65 62 L60 70 H40 L35 62 C33 36 37 18 50 6 Z" fill="var(--emblem-plate1)" fill-opacity=".92" mask="url(#k-sec-changelog-body)"/><rect width="100" height="100" fill="url(#jy-emblem-grain)" clip-path="url(#p-sec-changelog)" mask="url(#k-sec-changelog-body)"/></g></svg>
-            <span data-i18n="clTitle">最新更新</span>
-            <span class="changelog-version" id="changelogVersionBadge">v1.6.0</span>
-          </div>
-          <button id="closeChangelogBtn" class="changelog-close" title="關閉" data-i18n="titleClose">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <line x1="18" y1="6" x2="6" y2="18"></line>
-              <line x1="6" y1="6" x2="18" y2="18"></line>
-            </svg>
-          </button>
-        </div>
-        <div class="changelog-content">
-          <p data-i18n="clDesc">這次更新有三大亮點：</p>
-          <ul class="changelog-list">
-            <li data-i18n="clItem20"><b>全新 iOS App「JHK 粵語詞典」登場</b>：離線查詞、地道粵語發音、生詞字卡複習，隨時隨地學粵語。<a class="changelog-link" href="https://jyut.hk/#ios" target="_blank" rel="noopener noreferrer">前往 jyut.hk 預覽及下載 →</a></li>
-            <li data-i18n="clItem21"><b>生詞本雲端同步</b>：以電郵驗證碼或 Google 登入（可選），生詞本會在擴展、iOS App 及你其他已登入的瀏覽器之間自動同步；不登入亦照常在本機使用。</li>
-            <li data-i18n="clItem22"><b>官方社群開放關注</b>：歡迎加入 Discord 社群或關注小紅書（jyut_hk），交流粵語學習心得、獲取更新動態與反饋建議。<span class="changelog-links"><a class="changelog-link" href="https://discord.gg/EgJjRK6heX" target="_blank" rel="noopener noreferrer">加入 Discord →</a><a class="changelog-link" href="https://jyut.hk/support#xiaohongshu" target="_blank" rel="noopener noreferrer">關注小紅書 →</a></span></li>
-          </ul>
-        </div>
-      </div>
-
       <!-- 目錄：寬螢幕時固定於左側欄；較窄時成為頁首下方的橫向導覽條 -->
       <div class="toc-container">
         <nav class="toc-sidebar">
           <div class="toc-title" data-i18n="optTOC">目錄</div>
           <ul class="toc-list" id="tocList">
-            <li><a href="#sec-account"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg><span data-i18n="optAccountSettings">用戶帳號</span></a></li>
+            <li><a href="#sec-account"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg><span data-i18n="optAccountSettings">帳號與同步</span></a></li>
             <li><a href="#sec-general"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"></circle><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"></path></svg><span data-i18n="optGenSettings">一般設定</span></a></li>
-            <li><a href="#sec-paragraph"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="14" y2="18"></line></svg><span data-i18n="optParaTransTitle">段落翻譯</span></a></li>
+            <li><a href="#sec-paragraph"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="6" x2="20" y2="6"></line><line x1="4" y1="12" x2="20" y2="12"></line><line x1="4" y1="18" x2="14" y2="18"></line></svg><span data-i18n="optParaTransTitle">段落與全文翻譯</span></a></li>
             <li><a href="#sec-inspect"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 7V4h16v3"></path><path d="M9 20h6"></path><path d="M12 4v16"></path></svg><span data-i18n="optInspectModeTitle">全文注音</span></a></li>
             <li><a href="#sec-trans"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m5 8 6 6"></path><path d="m4 14 6-6 2-3"></path><path d="M2 5h12"></path><path d="M7 2h1"></path><path d="m22 22-5-10-5 10"></path><path d="M14 18h6"></path></svg><span data-i18n="optTransSettings">翻譯設定</span></a></li>
             <li><a href="#sec-ai"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"></path></svg><span data-i18n="optAISettings">AI 語境翻譯</span></a></li>
@@ -1848,7 +2107,7 @@
           <div class="section-title" style="justify-content: space-between;">
             <span style="display: flex; align-items: center; gap: 10px;">
               <svg class="section-emblem" viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><defs><clipPath id="p-sec-account"><circle cx="50" cy="30" r="20"/><path d="M14 82 C14 58 29 50 50 50 C71 50 86 58 86 82 A8 8 0 0 1 78 90 H22 A8 8 0 0 1 14 82 Z"/></clipPath><mask id="k-sec-account-back"><rect width="100" height="100" fill="#fff"/><circle cx="50" cy="30" r="26" fill="#000"/></mask></defs><path d="M14 82 C14 58 29 50 50 50 C71 50 86 58 86 82 A8 8 0 0 1 78 90 H22 A8 8 0 0 1 14 82 Z" fill="var(--emblem-plate2)" fill-opacity=".68" mask="url(#k-sec-account-back)"/><circle cx="50" cy="30" r="20" fill="var(--emblem-plate1)" fill-opacity=".92"/><rect width="100" height="100" fill="url(#jy-emblem-grain)" clip-path="url(#p-sec-account)"/></svg>
-              <span data-i18n="optAccountSettings">用戶帳號與雲端同步</span>
+              <span data-i18n="optAccountSettings">帳號與同步</span>
             </span>
             <span id="optAccountBadgeStatus" style="font-size: 11px; padding: 2px 8px; border-radius: 9999px; background: var(--bg-input); color: var(--text-muted);">檢查中...</span>
           </div>
@@ -1863,8 +2122,8 @@
       <div id="optLoginModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.4); z-index:9999; align-items:center; justify-content:center;">
         <div style="max-width:400px; width:90%; background:var(--bg-card, #fff); border-radius:14px; padding:28px 24px; box-shadow:0 20px 60px rgba(0,0,0,0.2); position:relative;">
           <button id="optLoginCloseBtn" style="position:absolute; top:12px; right:14px; background:none; border:none; font-size:20px; cursor:pointer; color:var(--text-muted); line-height:1;">&times;</button>
-          <h3 style="margin:0 0 8px 0; font-size:18px; text-align:center; color:var(--text-primary);">登入帳號</h3>
-          <p style="color:var(--text-secondary); font-size:13px; margin-bottom:20px; text-align:center; line-height:1.5;">
+          <h3 id="optLoginModalTitle" style="margin:0 0 8px 0; font-size:18px; text-align:center; color:var(--text-primary);">登入帳號</h3>
+          <p id="optLoginModalDesc" style="color:var(--text-secondary); font-size:13px; margin-bottom:20px; text-align:center; line-height:1.5;">
             使用與 JYUT.HK APP 相同的帳號登入，即可在插件與 APP 之間同步生詞本。
           </p>
 
@@ -1886,7 +2145,7 @@
 
             <div style="display:flex; align-items:center; margin:14px 0 16px 0;">
               <div style="flex:1; height:1px; background:var(--border, #e2e8f0);"></div>
-              <span style="padding:0 10px; font-size:11px; color:var(--text-muted);">或使用電郵驗證碼</span>
+              <span id="optLoginOrDivider" style="padding:0 10px; font-size:11px; color:var(--text-muted);">或使用電郵驗證碼</span>
               <div style="flex:1; height:1px; background:var(--border, #e2e8f0);"></div>
             </div>
 
@@ -1905,7 +2164,7 @@
           <!-- Step 2: OTP -->
           <div id="optLoginStepOtp" style="display:none;">
             <p style="color:var(--text-secondary); font-size:13px; margin-bottom:14px; text-align:center;">
-              驗證碼已發送至 <strong id="optLoginEmailDisplay"></strong>
+              <span id="optLoginSentPrefix">驗證碼已發送至</span> <strong id="optLoginEmailDisplay"></strong>
             </p>
             <div id="optLoginOtpBoxes"></div>
             <p id="optLoginOtpError" style="color:#ef4444; font-size:12px; margin-top:6px; display:none;"></p>
@@ -1924,8 +2183,8 @@
           <!-- Step 3: Success -->
           <div id="optLoginStepSuccess" style="display:none; text-align:center; padding:20px 0;">
             <div style="font-size:40px; margin-bottom:10px;">🎉</div>
-            <div style="font-size:16px; font-weight:600; color:var(--text-primary);">登入成功！</div>
-            <div style="font-size:13px; color:var(--text-secondary); margin-top:4px;">生詞本雲端同步已啟動</div>
+            <div id="optLoginSuccessTitle" style="font-size:16px; font-weight:600; color:var(--text-primary);">登入成功！</div>
+            <div id="optLoginSuccessDesc" style="font-size:13px; color:var(--text-secondary); margin-top:4px;">生詞本雲端同步已啟動</div>
           </div>
         </div>
       </div>
@@ -1935,6 +2194,17 @@
         <div class="settings-section">
           <div class="section-title"><svg class="section-emblem" viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><defs><clipPath id="p-sec-general"><rect x="6" y="23" width="46" height="14" rx="7"/><circle cx="74" cy="30" r="16"/><circle cx="26" cy="70" r="16"/><rect x="48" y="63" width="46" height="14" rx="7"/></clipPath></defs><g fill="var(--emblem-plate2)" fill-opacity=".64"><rect x="6" y="23" width="46" height="14" rx="7"/><rect x="48" y="63" width="46" height="14" rx="7"/></g><g fill="var(--emblem-plate1)" fill-opacity=".92"><circle cx="74" cy="30" r="16"/><circle cx="26" cy="70" r="16"/></g><rect width="100" height="100" fill="url(#jy-emblem-grain)" clip-path="url(#p-sec-general)"/></svg><span data-i18n="optGenSettings">一般設定</span></div>
 
+          <div class="setting-item" id="toggleExtShortcutContainer">
+            <div class="setting-info">
+              <span class="setting-label" data-i18n="optToggleExtShortcutTitle">詞典總開關快捷鍵</span>
+              <span class="setting-desc" id="toggleExtShortcutDesc">未設定快捷鍵。</span>
+            </div>
+            <div style="flex-shrink: 0;">
+              <button id="modifyToggleExtShortcutBtn" class="test-btn" style="padding: 6px 12px; font-size: 13px; border-radius: 6px; width: auto;" data-i18n="optInspectShortcutBtn">
+                修改快捷鍵
+              </button>
+            </div>
+          </div>
 
           <div class="setting-item">
             <div class="setting-info">
@@ -1955,42 +2225,53 @@
               <div class="setting-info" style="margin-bottom: 8px;">
                 <span class="setting-label" data-i18n="optZhFont">中文字體</span>
               </div>
-              <select id="zhFontSelect" class="select-input" style="margin-bottom: 8px;">
+              <select id="zhFontSelect" class="select-input">
                 <option value="" data-i18n="optPopupStyleSystem">系統預設 (System UI)</option>
-                <option value="'Noto Sans TC', sans-serif" data-i18n="optPopupStyleNoto">思源黑體 (Noto Sans TC)</option>
-                <option value="'PingFang HK', sans-serif" data-i18n="optPopupStylePingFang">蘋方-港 (PingFang HK)</option>
-                <option value="'Microsoft JhengHei', sans-serif" data-i18n="optPopupStyleJhengHei">微軟正黑體 (Microsoft JhengHei)</option>
-                <option value="'Songti TC', 'SimSun', serif" data-i18n="optPopupStyleSongti">明體 / 宋體 (Songti / SimSun)</option>
-                <option value="'Kaiti TC', 'KaiTi', serif" data-i18n="optPopupStyleKaiti">楷體 (Kaiti)</option>
-                <option value="'HanaMinA', 'HanaMinB', serif" data-i18n="optPopupStyleHanaMin">花園明朝 (HanaMin)</option>
                 <option value="custom" data-i18n="optCustomInput">自定義輸入...</option>
               </select>
-              <input
-                type="text"
-                id="customZhFont"
-                class="text-input"
-                style="display: none;"
-                placeholder="例如: 'Noto Sans TC', 'PingFang HK', sans-serif"
-              />
+              <div class="custom-font-drawer" id="customZhFontDrawer" style="display: none;">
+                <div class="custom-font-input-wrap">
+                  <input
+                    type="text"
+                    id="customZhFont"
+                    class="custom-font-input"
+                    spellcheck="false"
+                    autocomplete="off"
+                    placeholder="如：霞鶩文楷, Noto Serif HK"
+                  />
+                  <button type="button" class="custom-font-clear" id="customZhFontClear" aria-label="Clear" title="Clear">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                  </button>
+                </div>
+                <div class="custom-font-status" id="customZhFontStatus" data-state="idle"></div>
+              </div>
             </div>
 
             <div style="flex: 1; display: flex; flex-direction: column; align-items: stretch;">
               <div class="setting-info" style="margin-bottom: 8px;">
                 <span class="setting-label" data-i18n="optEnFont">拼音字體</span>
               </div>
-              <select id="enFontSelect" class="select-input" style="margin-bottom: 8px;">
+              <select id="enFontSelect" class="select-input">
                 <option value="" data-i18n="optEnFontModern">現代等寬</option>
-                <option value="'Courier New', Courier, monospace" data-i18n="optEnFontCourier">經典等寬 (Courier)</option>
-                <option value="system-ui, -apple-system, sans-serif" data-i18n="optEnFontSystem">系統無襯線 (System UI)</option>
+                <option value="system-ui, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, &quot;Noto Sans&quot;, sans-serif" data-i18n="optEnFontSystem">系統無襯線 (System UI)</option>
                 <option value="custom" data-i18n="optCustomInput">自定義輸入...</option>
               </select>
-              <input
-                type="text"
-                id="customEnFont"
-                class="text-input"
-                style="display: none;"
-                placeholder="例如: 'Courier New', monospace"
-              />
+              <div class="custom-font-drawer" id="customEnFontDrawer" style="display: none;">
+                <div class="custom-font-input-wrap">
+                  <input
+                    type="text"
+                    id="customEnFont"
+                    class="custom-font-input"
+                    spellcheck="false"
+                    autocomplete="off"
+                    placeholder="如：JetBrains Mono, Fira Code"
+                  />
+                  <button type="button" class="custom-font-clear" id="customEnFontClear" aria-label="Clear" title="Clear">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="18" y1="6" x2="6" y2="18"></line><line x1="6" y1="6" x2="18" y2="18"></line></svg>
+                  </button>
+                </div>
+                <div class="custom-font-status" id="customEnFontStatus" data-state="idle"></div>
+              </div>
             </div>
           </div>
 
@@ -2003,12 +2284,19 @@
               <select id="popupDisplayStyle">
                 <option value="full" data-i18n="optStyleFull">完整模式</option>
                 <option value="compact" data-i18n="optStyleCompact">精簡音標</option>
-                <option value="ruby" data-i18n="optStyleRuby">網頁內嵌 Ruby</option>
+                <option value="ruby" data-i18n="optStyleRuby">內嵌注音</option>
               </select>
             </div>
           </div>
 
-          <div class="setting-item setting-subitem" id="hoverModifierContainer" style="display: flex; justify-content: flex-end; align-items: center; padding-top: 0; padding-bottom: 12px;">
+          <div class="setting-item setting-subitem" id="hoverModifierContainer" style="display: flex; justify-content: flex-end; align-items: center; gap: 18px; flex-wrap: wrap; padding-top: 0; padding-bottom: 12px;">
+            <div style="display: inline-flex; align-items: center; gap: 8px;">
+              <span class="setting-label" data-i18n="optPopupAlign" style="font-size: 13px; font-weight: normal; color: var(--text-secondary); margin-bottom: 0;">彈窗對齊</span>
+              <select id="popupAlign" class="theme-flat-select native-only" style="min-width: 126px;">
+                <option value="left" data-i18n="optPopupAlignLeft">左對齊單詞</option>
+                <option value="center" data-i18n="optPopupAlignCenter">居中對齊</option>
+              </select>
+            </div>
             <div style="display: inline-flex; align-items: center; gap: 8px;">
               <span class="setting-label" data-i18n="optHoverModifier" style="font-size: 13px; font-weight: normal; color: var(--text-secondary); margin-bottom: 0;">懸停觸發按鍵</span>
               <select id="hoverModifier" class="theme-flat-select native-only" style="min-width: 140px;">
@@ -2021,349 +2309,202 @@
             </div>
           </div>
 
+          <div class="setting-item setting-subitem" id="compactExpandKeyContainer" style="display: none; justify-content: flex-end; align-items: center; padding-top: 0; padding-bottom: 12px;">
+            <div style="display: inline-flex; align-items: center; gap: 8px;">
+              <span class="setting-label" data-i18n="optCompactExpandKey" style="font-size: 13px; font-weight: normal; color: var(--text-secondary); margin-bottom: 0;">展開完整詞典按鍵</span>
+              <select id="compactExpandKey" class="theme-flat-select native-only" style="min-width: 140px;">
+                <option value="none" data-i18n="optCompactExpandKeyNone">無</option>
+                <option value="alt" data-i18n="optKeyAlt">Alt / Option (⌥)</option>
+                <option value="ctrl" data-i18n="optKeyCtrl">Ctrl (⌃)</option>
+                <option value="shift" data-i18n="optKeyShift">Shift (⇧)</option>
+                <option value="meta" data-i18n="optKeyMeta">Command (⌘) / Win</option>
+              </select>
+            </div>
+          </div>
+
           <div class="setting-item" id="highlightStyleSection" style="flex-direction: column; align-items: stretch;">
-            <div class="setting-info" style="margin-bottom: 10px;">
+            <div class="setting-info" style="margin-bottom: 12px;">
               <span class="setting-label" data-i18n="optHighlightStyle">高亮樣式</span>
               <span class="setting-desc" data-i18n="optHighlightStyleDesc">選擇懸停詞語時的高亮效果</span>
             </div>
-            <div id="highlightStylePicker" style="display: flex; flex-wrap: wrap; gap: 8px;">
-              <!-- 背景色選項 -->
-              <label class="hl-option" data-value="yellow" title="黃色背景">
+            <div id="highlightStylePicker" class="jy-swatch-bar">
+              <!-- 五款純色圓點（無文字干擾） -->
+              <label class="ruby-style-option" data-value="yellow" title="暖金黃" data-i18n-title="optSwatchYellow" style="--dot-color: #E2B94B;">
                 <input type="radio" name="highlightStyle" value="yellow">
-                <span class="hl-swatch" style="background: rgba(255, 220, 80, 0.6);"></span>
+                <span class="ruby-color-dot"></span>
               </label>
-              <label class="hl-option" data-value="blue" title="藍色背景">
+              <label class="ruby-style-option" data-value="blue" title="天青藍" data-i18n-title="optSwatchBlue" style="--dot-color: #5B8BD9;">
                 <input type="radio" name="highlightStyle" value="blue">
-                <span class="hl-swatch" style="background: rgba(96, 165, 250, 0.5);"></span>
+                <span class="ruby-color-dot"></span>
               </label>
-              <label class="hl-option" data-value="red" title="紅色背景">
+              <label class="ruby-style-option" data-value="red" title="珊瑚紅" data-i18n-title="optSwatchRed" style="--dot-color: #D9686E;">
                 <input type="radio" name="highlightStyle" value="red">
-                <span class="hl-swatch" style="background: rgba(248, 113, 113, 0.5);"></span>
+                <span class="ruby-color-dot"></span>
               </label>
-              <label class="hl-option" data-value="green" title="綠色背景">
+              <label class="ruby-style-option" data-value="green" title="松青綠" data-i18n-title="optSwatchGreen" style="--dot-color: #56AE88;">
                 <input type="radio" name="highlightStyle" value="green">
-                <span class="hl-swatch" style="background: rgba(74, 222, 128, 0.5);"></span>
+                <span class="ruby-color-dot"></span>
               </label>
-              <label class="hl-option" data-value="gray" title="灰色背景">
+              <label class="ruby-style-option" data-value="gray" title="暖石灰" data-i18n-title="optSwatchGray" style="--dot-color: #8C8583;">
                 <input type="radio" name="highlightStyle" value="gray">
-                <span class="hl-swatch" style="background: rgba(156, 163, 175, 0.45);"></span>
+                <span class="ruby-color-dot"></span>
               </label>
-              <!-- 虛線選項 -->
-              <label class="hl-option" data-value="underline-dashed" title="虛線下劃線">
+
+              <!-- 虛線標記幾何圖示（與顏色圓點並列為普通選項，以加高灰色文本塊搭配虛線與虛線方框） -->
+              <label class="ruby-style-option" data-value="underline-dashed" title="虛線底線" data-i18n-title="optSwatchUnderline" style="--deco-accent: var(--text-primary);">
                 <input type="radio" name="highlightStyle" value="underline-dashed">
-                <span class="hl-swatch hl-swatch-text" style="border-bottom: 2px dashed #888;">A</span>
+                <span class="ruby-deco-chip" aria-hidden="true">
+                  <svg width="36" height="22" viewBox="0 0 36 22" fill="none">
+                    <rect class="deco-text-bar" x="4.5" y="3.5" width="27" height="9.5" rx="2.2" />
+                    <line class="deco-dash" x1="4.5" y1="17" x2="31.5" y2="17" stroke-width="1.75" stroke-dasharray="3.2 2.4" stroke-linecap="round" />
+                  </svg>
+                </span>
               </label>
-              <label class="hl-option" data-value="border-dashed" title="虛線邊框">
+              <label class="ruby-style-option" data-value="border-dashed" title="虛線外框" data-i18n-title="optSwatchBorder" style="--deco-accent: var(--text-primary);">
                 <input type="radio" name="highlightStyle" value="border-dashed">
-                <span class="hl-swatch hl-swatch-text" style="border: 1.5px dashed #888; background: transparent;">A</span>
+                <span class="ruby-deco-chip" aria-hidden="true">
+                  <svg width="36" height="22" viewBox="0 0 36 22" fill="none">
+                    <rect class="deco-dash" x="2.5" y="2.25" width="31" height="17.5" rx="3.5" stroke-width="1.5" stroke-dasharray="3.2 2.2" />
+                    <rect class="deco-text-bar" x="6.5" y="6.25" width="23" height="9.5" rx="2.2" />
+                  </svg>
+                </span>
               </label>
             </div>
           </div>
 
-          <!-- Ruby 模式懸停樣式選擇器（僅 Ruby 模式顯示） -->
-          <div class="setting-item" id="rubyHoverStyleSection" style="flex-direction: column; align-items: stretch; display: none;">
-            <div class="setting-info" style="margin-bottom: 10px;">
+          <!-- 內嵌注音模式懸停樣式選擇器（僅內嵌注音模式顯示） -->
+          <div class="setting-item" id="rubyHoverStyleSection" style="flex-direction: column; align-items: stretch; display: none; border-bottom: none; padding-bottom: 10px;">
+            <div class="setting-info" style="margin-bottom: 12px;">
               <span class="setting-label" data-i18n="optRubyHoverStyle">懸停字體樣式</span>
-              <span class="setting-desc" data-i18n="optRubyHoverStyleDesc">選擇 Ruby 模式下懸停時的字體顏色效果</span>
+              <span class="setting-desc" data-i18n="optRubyHoverStyleDesc">選擇內嵌注音模式下懸停詞語的著色與標記方式</span>
             </div>
-            <div id="rubyHoverStylePicker" style="display: flex; flex-wrap: wrap; gap: 8px;">
-              <!-- 字體色選項 -->
-              <label class="hl-option" data-value="ruby-red" title="深紅">
+            <div id="rubyHoverStylePicker" class="jy-swatch-bar">
+              <!-- 五款書布色系純色圓點（無文字干擾） -->
+              <label class="ruby-style-option" data-value="ruby-red" title="酒紅" data-i18n-title="optClothWine" style="--dot-color: var(--dot-ruby-red); --dot-ring: var(--ink-ruby-red);">
                 <input type="radio" name="rubyHoverStyle" value="ruby-red">
-                <span class="hl-swatch hl-swatch-text" style="color: #8A1C1C; background: var(--bg-input, #f8f8f8); font-weight: 700;">字</span>
+                <span class="ruby-color-dot"></span>
               </label>
-              <label class="hl-option" data-value="ruby-blue" title="藍色">
+              <label class="ruby-style-option" data-value="ruby-blue" title="維港靛" data-i18n-title="optClothHarbour" style="--dot-color: var(--dot-ruby-blue); --dot-ring: var(--ink-ruby-blue);">
                 <input type="radio" name="rubyHoverStyle" value="ruby-blue">
-                <span class="hl-swatch hl-swatch-text" style="color: #1565C0; background: var(--bg-input, #f8f8f8); font-weight: 700;">字</span>
+                <span class="ruby-color-dot"></span>
               </label>
-              <label class="hl-option" data-value="ruby-green" title="綠色">
+              <label class="ruby-style-option" data-value="ruby-green" title="松綠" data-i18n-title="optClothPine" style="--dot-color: var(--dot-ruby-green); --dot-ring: var(--ink-ruby-green);">
                 <input type="radio" name="rubyHoverStyle" value="ruby-green">
-                <span class="hl-swatch hl-swatch-text" style="color: #2E7D32; background: var(--bg-input, #f8f8f8); font-weight: 700;">字</span>
+                <span class="ruby-color-dot"></span>
               </label>
-              <label class="hl-option" data-value="ruby-orange" title="橙色">
+              <label class="ruby-style-option" data-value="ruby-orange" title="普洱琥珀" data-i18n-title="optClothPuerh" style="--dot-color: var(--dot-ruby-orange); --dot-ring: var(--ink-ruby-orange);">
                 <input type="radio" name="rubyHoverStyle" value="ruby-orange">
-                <span class="hl-swatch hl-swatch-text" style="color: #E65100; background: var(--bg-input, #f8f8f8); font-weight: 700;">字</span>
+                <span class="ruby-color-dot"></span>
               </label>
-              <label class="hl-option" data-value="ruby-purple" title="紫色">
+              <label class="ruby-style-option" data-value="ruby-purple" title="茄紫" data-i18n-title="optClothAubergine" style="--dot-color: var(--dot-ruby-purple); --dot-ring: var(--ink-ruby-purple);">
                 <input type="radio" name="rubyHoverStyle" value="ruby-purple">
-                <span class="hl-swatch hl-swatch-text" style="color: #6A1B9A; background: var(--bg-input, #f8f8f8); font-weight: 700;">字</span>
+                <span class="ruby-color-dot"></span>
               </label>
-              <!-- 虛線選項 -->
-              <label class="hl-option" data-value="ruby-underline" title="虛線下劃線">
+
+              <!-- 虛線標記幾何圖示（與顏色圓點並列為普通選項，以加高灰色文本塊搭配虛線與虛線方框） -->
+              <label class="ruby-style-option" data-value="ruby-underline" title="虛線底線" data-i18n-title="optSwatchUnderline" style="--deco-accent: var(--text-primary);">
                 <input type="radio" name="rubyHoverStyle" value="ruby-underline">
-                <span class="hl-swatch hl-swatch-text" style="border-bottom: 2px dashed #8A1C1C; color: #8A1C1C; font-weight: 700;">字</span>
+                <span class="ruby-deco-chip" aria-hidden="true">
+                  <svg width="36" height="22" viewBox="0 0 36 22" fill="none">
+                    <rect class="deco-text-bar" x="4.5" y="3.5" width="27" height="9.5" rx="2.2" />
+                    <line class="deco-dash" x1="4.5" y1="17" x2="31.5" y2="17" stroke-width="1.75" stroke-dasharray="3.2 2.4" stroke-linecap="round" />
+                  </svg>
+                </span>
               </label>
-              <label class="hl-option" data-value="ruby-border" title="虛線邊框">
+              <label class="ruby-style-option" data-value="ruby-border" title="虛線外框" data-i18n-title="optSwatchBorder" style="--deco-accent: var(--text-primary);">
                 <input type="radio" name="rubyHoverStyle" value="ruby-border">
-                <span class="hl-swatch hl-swatch-text" style="border: 1.5px dashed #8A1C1C; background: transparent; color: #8A1C1C; font-weight: 700;">字</span>
+                <span class="ruby-deco-chip" aria-hidden="true">
+                  <svg width="36" height="22" viewBox="0 0 36 22" fill="none">
+                    <rect class="deco-dash" x="2.5" y="2.25" width="31" height="17.5" rx="3.5" stroke-width="1.5" stroke-dasharray="3.2 2.2" />
+                    <rect class="deco-text-bar" x="6.5" y="6.25" width="23" height="9.5" rx="2.2" />
+                  </svg>
+                </span>
               </label>
             </div>
             <style>
-              .hl-option {
+              .jy-swatch-bar {
+                display: flex;
+                flex-wrap: wrap;
+                align-items: center;
+                gap: 12px;
+                padding: 2px 2px 4px;
+              }
+              .ruby-style-option {
                 cursor: pointer;
-                display: flex;
+                display: inline-flex;
                 align-items: center;
                 justify-content: center;
               }
-              .hl-option input { display: none; }
-              .hl-swatch {
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                width: 36px;
-                height: 28px;
-                border-radius: 6px;
-                border: 2px solid transparent;
-                transition: border-color 0.15s ease, transform 0.15s ease, box-shadow 0.15s ease;
+              .ruby-style-option input {
+                display: none;
               }
-              .hl-swatch-text {
-                font-size: 14px;
-                font-weight: 600;
-                color: var(--text-secondary, #666);
-                background: var(--bg-input, #f8f8f8);
+              .ruby-color-dot {
+                width: 22px;
+                height: 22px;
+                border-radius: 50%;
+                background: var(--dot-color);
+                box-shadow:
+                  inset 0 1px 1px rgba(255, 255, 255, 0.28),
+                  inset 0 0 0 1px rgba(0, 0, 0, 0.14),
+                  0 1px 2px rgba(0, 0, 0, 0.12);
+                transition: transform 0.16s ease, box-shadow 0.16s ease;
               }
-              .hl-option:hover .hl-swatch {
+              .ruby-style-option:hover .ruby-color-dot {
                 transform: scale(1.08);
-                box-shadow: 0 2px 6px rgba(0,0,0,0.12);
               }
-              .hl-option input:checked + .hl-swatch {
-                border-color: var(--primary, #1890ff);
-                box-shadow: 0 0 0 2px rgba(24, 144, 255, 0.2);
-              }
-            </style>
-          </div>
-
-
-
-          <!-- Compact Mode Animation Demo -->
-          <div id="compactDemo" style="display: none; margin-bottom: 16px; background: var(--bg-input); border-radius: 8px; border: 1px solid var(--border); padding: 50px 24px 30px 24px; position: relative; justify-content: center; align-items: center; min-height: 80px; overflow: hidden;">
-            <div style="font-size: 18px; color: var(--text-primary); font-weight: 500; position: relative; z-index: 1; display: inline-block; letter-spacing: 0.05em; margin: 0 auto;">
-              <!-- Split into word groups for per-word highlighting -->
-              <span class="demo-word" data-pinyin="gam1 jat6" style="position: relative; display: inline;">今日</span><span class="demo-word demo-word-target" data-pinyin="tin1 hei3" style="position: relative; display: inline;">天氣</span><span class="demo-word" data-pinyin="hou2 hou2" style="position: relative; display: inline;">好好</span>
-
-              <!-- Highlight only on the target word "天氣" -->
-              <div class="demo-compact-highlight" style="position: absolute; top: -2px; height: calc(100% + 4px); background: rgba(255, 220, 80, 0.45); z-index: -1; border-radius: 3px;"></div>
-
-              <!-- Compact popup badge (above the target word) -->
-              <div class="demo-compact-popup" style="position: absolute; bottom: calc(100% + 10px); pointer-events: none;">
-                <!-- Arrow pointing down -->
-                <div style="position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border-left: 7px solid transparent; border-right: 7px solid transparent; border-top: 7px solid #d0d0d0; z-index: 1;"></div>
-                <div style="position: absolute; top: 100%; left: 50%; transform: translateX(-50%); border-left: 6px solid transparent; border-right: 6px solid transparent; border-top: 6px solid #fff; z-index: 2; margin-top: -1px;"></div>
-                <!-- Badge body — matches actual compact popup style -->
-                <div style="background: #fff; border: 1px solid #d0d0d0; border-radius: 0; padding: 2px 8px; filter: drop-shadow(0px 2px 6px rgba(0,0,0,0.1)); white-space: nowrap; line-height: 1.2; display: flex; align-items: center;">
-                  <span id="demoCompactText" style="font-size: 15px; font-weight: 500; color: #1890ff; font-family: system-ui, -apple-system, sans-serif; letter-spacing: 0;">tin<sup class="jyutping-tone">1</sup> hei<sup class="jyutping-tone">3</sup></span>
-                  <span id="demoCompactExpandBtn" style="display: inline-flex; align-items: center; justify-content: center; margin-left: 4px; padding: 3px; opacity: 0.9; line-height: 1; transition: opacity 0.15s ease, transform 0.15s ease;"><img src="assets/logo-flower-badge.svg" alt="" style="width: 16px; height: 16px; display: block;" /></span>
-                </div>
-              </div>
-
-              <!-- Simulated Cursor -->
-              <div class="demo-compact-cursor" style="position: absolute; width: 22px; height: 22px; z-index: 10;">
-                <svg viewBox="0 0 24 24" fill="#1e293b" stroke="white" stroke-width="1.5" style="filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2)); width: 100%; height: 100%;">
-                  <path d="M4 4l5.5 16.5L12 15l4.5 4.5 1.5-1.5L13.5 13.5 19.5 11z"/>
-                </svg>
-              </div>
-            </div>
-
-            <style>
-              /* 粵拼聲調數字右上角角標樣式 (同步自 popup.css) */
-              .jyutping-tone {
-                font-size: 0.55em !important;
-                font-weight: 300 !important;
-                opacity: 0.6 !important;
-                line-height: 1 !important;
-                vertical-align: top !important;
-                margin-left: 1px !important;
+              .ruby-style-option input:checked + .ruby-color-dot {
+                box-shadow:
+                  0 0 0 2.5px var(--bg-card),
+                  0 0 0 4.5px var(--dot-ring, var(--dot-color)),
+                  inset 0 1px 1px rgba(255, 255, 255, 0.28);
               }
 
-              /* Highlight covers only the 2nd word (33%–67% of total width) */
-              .demo-compact-highlight {
-                opacity: 0;
-                animation: compactHighlight 4s ease-in-out infinite;
+              .ruby-deco-chip {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                width: 42px;
+                height: 26px;
+                border-radius: 7px;
+                background: transparent;
+                border: none;
+                transition: transform 0.15s ease, background-color 0.15s ease, box-shadow 0.15s ease;
               }
-
-              #demoCompactExpandBtn:hover {
-                opacity: 1 !important;
-                transform: scale(1.15);
+              .ruby-deco-chip .deco-text-bar {
+                fill: color-mix(in srgb, var(--text-secondary) 38%, transparent);
+                transition: fill 0.15s ease;
               }
-
-              /* Popup positioned above the 2nd word */
-              .demo-compact-popup {
-                left: 50%;
-                transform: translateX(-50%);
-                opacity: 0;
-                animation: compactPopupShow 4s ease-in-out infinite;
+              .ruby-deco-chip .deco-dash {
+                stroke: color-mix(in srgb, var(--text-secondary) 88%, transparent);
+                transition: stroke 0.15s ease;
               }
-
-              .demo-compact-cursor {
-                top: 20px; left: -30px;
-                opacity: 0;
-                animation: compactCursorMove 4s ease-in-out infinite;
+              .ruby-style-option:hover .ruby-deco-chip {
+                transform: translateY(-1px);
               }
-
-              @keyframes compactCursorMove {
-                0%, 8%   { top: 18px; left: -30px; opacity: 0; }
-                18%      { top: 4px; left: 10%; opacity: 1; }
-                /* Move to the 2nd word center (~50%) */
-                35%, 70% { top: 4px; left: 46%; opacity: 1; }
-                /* Drift out */
-                88%      { top: 4px; left: 85%; opacity: 1; }
-                95%      { top: 18px; left: 105%; opacity: 0; }
-                100%     { top: 18px; left: 105%; opacity: 0; }
+              .ruby-style-option:hover .ruby-deco-chip .deco-text-bar {
+                fill: color-mix(in srgb, var(--text-secondary) 56%, transparent);
               }
-
-              @keyframes compactHighlight {
-                0%, 30%  { left: 33.3%; width: 0; opacity: 0; }
-                36%      { left: 33.3%; width: 33.3%; opacity: 1; }
-                72%      { left: 33.3%; width: 33.3%; opacity: 1; }
-                80%, 100% { left: 33.3%; width: 0; opacity: 0; }
+              .ruby-style-option:hover .ruby-deco-chip .deco-dash {
+                stroke: var(--deco-accent, var(--text-primary));
               }
-
-              @keyframes compactPopupShow {
-                0%, 33%  { opacity: 0; transform: translateX(-50%) translateY(4px); }
-                38%, 70% { opacity: 1; transform: translateX(-50%) translateY(0); }
-                76%, 100% { opacity: 0; transform: translateX(-50%) translateY(4px); }
+              .ruby-style-option input:checked + .ruby-deco-chip {
+                background: color-mix(in srgb, var(--deco-accent, var(--text-primary)) 9%, transparent);
+                box-shadow:
+                  0 0 0 2px var(--bg-card),
+                  0 0 0 3.5px var(--deco-accent, var(--text-primary));
+              }
+              .ruby-style-option input:checked + .ruby-deco-chip .deco-text-bar {
+                fill: color-mix(in srgb, var(--deco-accent, var(--text-primary)) 50%, transparent);
+              }
+              .ruby-style-option input:checked + .ruby-deco-chip .deco-dash {
+                stroke: var(--deco-accent, var(--text-primary));
               }
             </style>
           </div>
 
-          <!-- Ruby Mode Animation Demo -->
-          <div id="rubyDemo" style="display: none; margin-bottom: 16px; background: var(--bg-input); border-radius: 8px; border: 1px solid var(--border); padding: 50px 24px 30px 24px; position: relative; justify-content: center; align-items: center; min-height: 80px; overflow: hidden;">
-            <div style="font-size: 18px; color: var(--text-primary); font-weight: 500; position: relative; z-index: 1; display: inline-block; letter-spacing: 0.05em; margin: 0 auto;">
-              <!-- Characters with ruby annotations -->
-              <span class="demo-ruby-char" style="display: inline-block; position: relative; text-align: center;">
-                <span class="demo-ruby-rt" data-text="gam1" style="position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, -0.2em); font-size: 0.5em; color: #1890ff; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; opacity: 0; letter-spacing: -0.5px; white-space: nowrap; text-align: center;">gam1</span>
-                今
-              </span><span class="demo-ruby-char" style="display: inline-block; position: relative; text-align: center;">
-                <span class="demo-ruby-rt" data-text="jat6" style="position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, -0.2em); font-size: 0.5em; color: #1890ff; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; opacity: 0; letter-spacing: -0.5px; white-space: nowrap; text-align: center;">jat6</span>
-                日
-              </span><span class="demo-ruby-word-target" style="display: inline-block; position: relative; text-align: center;">
-                <span class="demo-ruby-rt demo-ruby-rt-target" data-text="tin1 hei3" style="position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, -0.2em); font-size: 0.5em; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; opacity: 0; letter-spacing: -0.5px; white-space: nowrap; text-align: center;">tin1 hei3</span>天氣</span><span class="demo-ruby-char" style="display: inline-block; position: relative; text-align: center;">
-                <span class="demo-ruby-rt" data-text="hou2" style="position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, -0.2em); font-size: 0.5em; color: #1890ff; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; opacity: 0; letter-spacing: -0.5px; white-space: nowrap; text-align: center;">hou2</span>
-                好
-              </span><span class="demo-ruby-char" style="display: inline-block; position: relative; text-align: center;">
-                <span class="demo-ruby-rt" data-text="hou2" style="position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, -0.2em); font-size: 0.5em; color: #1890ff; font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; opacity: 0; letter-spacing: -0.5px; white-space: nowrap; text-align: center;">hou2</span>
-                好
-              </span>
 
-              <!-- Simulated Cursor -->
-              <div class="demo-ruby-cursor" style="position: absolute; width: 22px; height: 22px; z-index: 10;">
-                <svg viewBox="0 0 24 24" fill="#1e293b" stroke="white" stroke-width="1.5" style="filter: drop-shadow(0 2px 4px rgba(0,0,0,0.2)); width: 100%; height: 100%;">
-                  <path d="M4 4l5.5 16.5L12 15l4.5 4.5 1.5-1.5L13.5 13.5 19.5 11z"/>
-                </svg>
-              </div>
-            </div>
 
-            <style>
-              /* Target chars turn dark red on hover */
-              .demo-ruby-word-target {
-                animation: rubyCharColor 4.5s ease-in-out infinite;
-              }
-
-              .demo-ruby-rt-target {
-                animation: rubyRtShow 4.5s ease-in-out infinite !important;
-              }
-
-              #rubyDemo.with-bg .demo-ruby-rt {
-                background-color: #f8f9fa;
-                border: 1px solid rgba(0, 0, 0, 0.15);
-                padding: 2px 4px;
-                border-radius: 4px;
-                box-shadow: 0 2px 8px rgba(0,0,0,0.15);
-                z-index: 2;
-              }
-
-              :root[data-theme="dark"] #rubyDemo.with-bg .demo-ruby-rt {
-                background-color: #2d2d2d;
-                border: 1px solid rgba(255, 255, 255, 0.2);
-                box-shadow: 0 2px 8px rgba(0, 0, 0, 0.6);
-                color: #fff;
-              }
-
-              .demo-ruby-cursor {
-                top: 20px; left: -30px;
-                opacity: 0;
-                animation: rubyCursorMove 4.5s ease-in-out infinite;
-              }
-
-              @keyframes rubyCursorMove {
-                0%, 8%   { top: 18px; left: -30px; opacity: 0; }
-                18%      { top: 4px; left: 10%; opacity: 1; }
-                35%, 70% { top: 4px; left: 46%; opacity: 1; }
-                88%      { top: 4px; left: 85%; opacity: 1; }
-                95%      { top: 18px; left: 105%; opacity: 0; }
-                100%     { top: 18px; left: 105%; opacity: 0; }
-              }
-
-              @keyframes rubyCharColor {
-                0%, 32%  { color: inherit; }
-                38%, 70% { color: var(--demo-ruby-color, #8A1C1C); }
-                76%, 100% { color: inherit; }
-              }
-
-              /* 根據選中的樣式，設定對應的 CSS 變數 */
-              #rubyDemo {
-                --demo-text-decoration: none;
-                --demo-outline: 0 dashed transparent;
-              }
-              #rubyDemo[data-style="ruby-underline"] {
-                --demo-text-decoration: underline dashed;
-              }
-              #rubyDemo[data-style="ruby-border"] {
-                --demo-outline: 1.5px dashed;
-                --rt-y-offset: -3px;
-              }
-
-              /* 虛線下劃線與邊框效果 (共用同一個動畫，利用 CSS 變數切換以避免動畫重置) */
-              .demo-ruby-word-target {
-                text-decoration: var(--demo-text-decoration);
-                text-underline-offset: 3px;
-                text-decoration-thickness: 1.5px;
-                
-                outline: var(--demo-outline);
-                outline-offset: 1px;
-                border-radius: 3px;
-                
-                animation: rubyCharColor 4.5s ease-in-out infinite, rubyHoverEffects 4.5s infinite;
-              }
-
-              @keyframes rubyHoverEffects {
-                0%, 31.9% { text-decoration-color: transparent; outline-color: transparent; }
-                32%, 76%  { text-decoration-color: var(--demo-ruby-color, #8A1C1C); outline-color: var(--demo-ruby-color, #8A1C1C); }
-                76.1%, 100% { text-decoration-color: transparent; outline-color: transparent; }
-              }
-
-              @keyframes rubyRtShow {
-                0%, 31.9% { opacity: 0; transform: translate(-50%, -0.2em); color: var(--demo-ruby-color, #8A1C1C); }
-                32%, 76%  { opacity: 0.85; transform: translate(-50%, calc(-0.2em + var(--rt-y-offset, 0px))); color: var(--demo-ruby-color, #8A1C1C); }
-                76.1%, 100% { opacity: 0; transform: translate(-50%, -0.2em); color: var(--demo-ruby-color, #8A1C1C); }
-              }
-              #rubyDemo[data-style="ruby-border"] {
-                --rt-y-offset: -3px;
-              }
-            </style>
-          </div>
-
-          <!-- 精簡模式附加選項（僅精簡模式顯示） -->
-          <div id="compactSettingsContainer" style="display: none; margin-top: 4px; margin-bottom: 8px; flex-direction: column; gap: 8px;">
-            <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; color: var(--text-secondary, #666);">
-              <input type="checkbox" id="toneStyleToggle" style="margin: 0; accent-color: var(--primary, #1890ff);" />
-              <span data-i18n="optToneStyleToggle">聲調數字以右上角角標顯示</span>
-            </label>
-            <label id="rubyRtBgLabel" style="display: none; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; color: var(--text-secondary, #666);">
-              <span data-i18n="optRubyRtBgToggle">Ruby 注音背景模式</span>
-              <select id="rubyRtBackgroundSelect" style="font-size: 13px; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--border, #d0d0d0); background: var(--bg, #fff); color: var(--text, #333); cursor: pointer;">
-                <option value="none" data-i18n="optRubyBgNone">無背景</option>
-                <option value="fade" data-i18n="optRubyBgFade">消散背景</option>
-                <option value="solid" data-i18n="optRubyBgSolid">實色背景</option>
-              </select>
-            </label>
-            <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; color: var(--text-secondary, #666);">
-              <input type="checkbox" id="compactExpandBtnToggle" style="margin: 0; accent-color: var(--primary, #1890ff);" />
-              <span data-i18n="optCompactExpandBtn">在音標旁顯示 <img src="assets/logo-flower-badge.svg" alt="" style="width: 16px; height: 16px; vertical-align: middle; margin: 0 4px;" /> 展開完整詞典按鈕</span>
-            </label>
-          </div>
-
-          <!-- 懸浮窗主題（僅完整模式顯示） -->
+          <!-- 懸浮窗主題（完整詞典與精簡音標共用書布版本與外觀明暗） -->
           <div id="themeSection">
             <div
               class="setting-item"
@@ -2371,14 +2512,17 @@
                 display: flex;
                 align-items: center;
                 justify-content: space-between;
-                margin-bottom: 12px;
+                border-bottom: none;
+                padding-bottom: 4px;
+                margin-bottom: 6px;
               "
             >
               <div class="setting-info" style="margin-right: 16px">
                 <span class="setting-label" data-i18n="optTheme">外觀主題</span>
-                <span class="setting-desc" data-i18n="optThemeModeDesc">選擇書布版本，紙面可固定淺色 / 深色，或跟隨系統、網頁明暗自動切換</span>
+                <span class="setting-desc" id="themeFullDesc" data-i18n="optThemeModeDesc">選擇書布版本，紙面可固定淺色 / 深色，或跟隨系統、網頁明暗自動切換</span>
+                <span class="setting-desc" id="themeCompactDesc" data-i18n="optThemeCompactDesc" style="display: none;">選擇精簡音標小籤的書布配色</span>
               </div>
-              <div class="select-wrapper">
+              <div class="select-wrapper" id="popupThemeModeWrapper">
                 <select id="popupThemeMode">
                   <option value="light" data-i18n="optSurfaceLight">淺色紙面</option>
                   <option value="dark" data-i18n="optSurfaceDark">深色紙面</option>
@@ -2393,107 +2537,109 @@
               <!-- 書布版本（置頂）選擇：色樣用真實布面材質（assets/bookcloth/*），由 options.js 依 bookcloth-editions.js 生成 -->
               <div id="bookclothEditionPicker" class="bookcloth-edition-picker" role="radiogroup" data-i18n-title="optThemeEdition" aria-label="書布版本"></div>
 
-              <!-- 模擬網頁句子：懸浮窗預覽緊接其下，箭頭由 options.js 對準「你好」 -->
-              <div id="previewSentenceRow" style="display: flex; align-items: center; justify-content: space-between; width: 100%; max-width: 640px; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
-                <div class="preview-target-demo" style="font-size: 15px; color: var(--text-primary); font-family: var(--popup-font-zh, system-ui, sans-serif); margin-bottom: 0;">
-                  <span class="preview-hl-word" style="padding: 1px 2px; border-radius: 2px; font-weight: 500;">你好</span>！ 很高興為你服務。
-                </div>
-              </div>
-
-              <!-- 懸浮窗實體 -->
-              <div
-                id="cantonese-popup-dict"
-                class="popup-preview-box expanded-mode"
-                style="
-                  position: relative !important;
-                  left: 0 !important;
-                  top: 0 !important;
-                  display: block !important;
-                  width: 640px !important;
-                  max-width: 100% !important;
-                  margin: 0 !important;
-                  transform: none !important;
-                  animation: none !important;
-                  transition: width 0.2s ease-in-out;
-                  z-index: 1 !important;
-                "
-              >
-                <!-- 左側子詞候選面板 (模擬演示) -->
-                <div class="popup-subwords-flyout" id="previewSubwordsFlyout" style="display: block;">
-                  <div class="subword-item active" data-word="你好">你好</div>
-                  <div class="subword-item" data-word="你">你</div>
-                  <div class="subword-item" data-word="好">好</div>
+              <div id="fullPopupPreviewGroup" style="width: 100%;">
+                <!-- 模擬網頁句子：懸浮窗預覽緊接其下，箭頭由 options.js 對準「你好」 -->
+                <div id="previewSentenceRow" style="display: flex; align-items: center; justify-content: flex-start; margin-bottom: 10px; flex-wrap: wrap; gap: 8px;">
+                  <div class="preview-target-demo" data-i18n="optPopupDemoSentence" style="font-size: 15px; color: var(--text-primary); font-family: var(--popup-font-zh, system-ui, sans-serif); margin-bottom: 0;">
+                    <span class="preview-hl-word" style="padding: 1px 2px; border-radius: 2px; font-weight: 500;">你好</span>！ 很高興為你服務。
+                  </div>
                 </div>
 
-                <!-- 箭頭指向「你好」 -->
-                <div class="popup-arrow popup-arrow-up" style="left: 28px;"></div>
-                
-                <div class="popup-inner">
-                  <!-- 右上角小操作按鈕 -->
-                  <div class="popup-actions-wrapper" style="position: absolute; top: 10px; right: 10px; display: flex; align-items: center; z-index: 10;">
-                    <div class="popup-settings-btn" id="previewSettingsBtn" title="設定" data-i18n-title="optSettings" style="opacity: 0.4; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; cursor: pointer;">
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--popup-text, currentColor)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <circle cx="12" cy="12" r="3"></circle>
-                        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
-                      </svg>
-                    </div>
+                <!-- 懸浮窗實體 -->
+                <div
+                  id="cantonese-popup-dict"
+                  class="popup-preview-box expanded-mode"
+                  style="
+                    position: relative !important;
+                    left: 0 !important;
+                    top: 0 !important;
+                    display: block !important;
+                    margin-top: 0 !important;
+                    margin-right: 0 !important;
+                    margin-bottom: 0 !important;
+                    transform: none !important;
+                    animation: none !important;
+                    transition: width 0.2s ease-in-out, margin-left 0.2s ease-in-out;
+                    z-index: 1 !important;
+                  "
+                >
+                  <!-- 左側子詞候選面板 (模擬演示) -->
+                  <div class="popup-subwords-flyout" id="previewSubwordsFlyout" style="display: block;">
+                    <div class="subword-item active" data-word="你好">你好</div>
+                    <div class="subword-item" data-word="你">你</div>
+                    <div class="subword-item" data-word="好">好</div>
                   </div>
 
-                  <div class="popup-container">
-                    <div class="popup-main">
-                      <div class="word-section has-subwords" id="previewWordSection" title="點擊發音 (整詞 TTS 朗讀)" style="cursor: pointer;">
-                        <span class="word-text" id="previewWord">你好</span>
-                      </div>
-                      <div class="popup-main-body">
-                      <div class="pronunciation-section">
-                        <span class="pronunciation-label" data-i18n="optDemoPronLabel">粵拼:</span>
-                        <div class="reading-speaker-list">
-                          <button type="button" class="reading-speaker-btn" id="previewPinyinBtn" title="點擊逐字朗讀 (單字音檔)" style="cursor: pointer;">
-                            <span class="reading-pr-text" id="previewPinyin"><span class="syllable-item">nei5</span> <span class="syllable-item">hou2</span></span>
-                            <svg class="tts-speaker-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                              <path class="tts-wave tts-wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                              <path class="tts-wave tts-wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-                            </svg>
-                          </button>
-                        </div>
-                      </div>
-                      <div class="definition-section">
-                        <div class="def-item def-yue has-examples active" id="previewDefItem" style="cursor: pointer;" title="點擊展開/收起右側例句">
-                          <div class="def-main-row">
-                            <span class="badge-yue" id="previewBadgeYue" role="button" title="點擊翻譯此釋義" style="cursor: pointer;">粵<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"></circle><path d="M1.75 8h12.5"></path><ellipse cx="8" cy="8" rx="2.6" ry="6.25"></ellipse></svg></span>
-                            <span class="def-content-text" id="previewYue">打招呼嘅問候語或者一般對話嘅開場白</span>
-                            <span class="example-arrow-icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"></path></svg></span>
-                          </div>
-                          <div class="def-eng-row" id="previewEng">hello; a common greeting; literally "you be well"</div>
-                        </div>
-                      </div>
-                      <div class="see-also-section" style="margin-top: 8px;">
-                        <div class="ref-line">
-                          <span class="see-also-label" data-i18n="optDemoSeeAlsoLabel">粵語說法：</span>
-                          <span class="see-also-link" data-word="hi" style="cursor: pointer;">hi</span>、<span class="see-also-link" data-word="嗨" style="cursor: pointer;">嗨</span>、<span class="see-also-link" data-word="hello" style="cursor: pointer;">hello</span>、<span class="see-also-link" data-word="哈佬" style="cursor: pointer;">哈佬</span>
-                        </div>
-                      </div>
+                  <!-- 箭頭指向「你好」 -->
+                  <div class="popup-arrow popup-arrow-up" style="left: 28px;"></div>
+                  
+                  <div class="popup-inner">
+                    <!-- 右上角小操作按鈕 -->
+                    <div class="popup-actions-wrapper" style="position: absolute; top: 10px; right: 10px; display: flex; align-items: center; z-index: 10;">
+                      <div class="popup-settings-btn" id="previewSettingsBtn" title="設定" data-i18n-title="optSettings" style="opacity: 0.4; display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; cursor: pointer;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="var(--popup-text, currentColor)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                          <circle cx="12" cy="12" r="3"></circle>
+                          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+                        </svg>
                       </div>
                     </div>
 
-                    <!-- 右側例句區 -->
-                    <div class="popup-examples" id="previewPopupExamples" style="display: block;">
-                      <div class="example-title">
-                        <span data-i18n="optDemoExampleTitle">例句</span>
-                      </div>
-                      <div class="example-item">
-                        <div class="example-yue">
-                          <span class="example-yue-text">你好，我叫陳大文。</span>
-                          <button class="tts-speaker-btn example-tts-btn" id="previewExampleTtsBtn" title="播放例句 (TTS)" aria-label="播放例句" style="cursor: pointer;">
-                            <svg class="tts-speaker-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                              <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
-                              <path class="tts-wave tts-wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
-                              <path class="tts-wave tts-wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
-                            </svg>
-                          </button>
+                    <div class="popup-container">
+                      <div class="popup-main">
+                        <div class="word-section has-subwords" id="previewWordSection" title="點擊朗讀整詞 (TTS)" data-i18n-title="optPreviewSpeakWord" style="cursor: pointer;">
+                          <span class="word-text" id="previewWord">你好</span>
                         </div>
-                        <div class="example-eng" id="previewExampleEng">Hi, my name is Diamond Chan.</div>
+                        <div class="popup-main-body">
+                        <div class="pronunciation-section">
+                          <span class="pronunciation-label" data-i18n="optDemoPronLabel">粵拼:</span>
+                          <div class="reading-speaker-list">
+                            <button type="button" class="reading-speaker-btn" id="previewPinyinBtn" title="點擊逐字朗讀 (真人單字錄音)" data-i18n-title="optPreviewSpeakChars" style="cursor: pointer;">
+                              <span class="reading-pr-text" id="previewPinyin"><span class="syllable-item">nei5</span> <span class="syllable-item">hou2</span></span>
+                              <svg class="tts-speaker-icon" viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                                <path class="tts-wave tts-wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                                <path class="tts-wave tts-wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                              </svg>
+                            </button>
+                          </div>
+                        </div>
+                        <div class="definition-section">
+                          <div class="def-item def-yue has-examples active" id="previewDefItem" style="cursor: pointer;" title="點擊展開／收起例句" data-i18n-title="optPreviewToggleExamples">
+                            <div class="def-main-row">
+                              <span class="badge-yue" id="previewBadgeYue" role="button" title="點擊翻譯此釋義" data-i18n-title="optPreviewTranslateDef" style="cursor: pointer;">粵<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.25" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.25"></circle><path d="M1.75 8h12.5"></path><ellipse cx="8" cy="8" rx="2.6" ry="6.25"></ellipse></svg></span>
+                              <span class="def-content-text" id="previewYue">打招呼嘅問候語或者一般對話嘅開場白</span>
+                              <span class="example-arrow-icon" aria-hidden="true"><svg viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3.5 10.5 8 6 12.5"></path></svg></span>
+                            </div>
+                            <div class="def-eng-row" id="previewEng">hello; a common greeting; literally "you be well"</div>
+                          </div>
+                        </div>
+                        <div class="see-also-section" style="margin-top: 8px;">
+                          <div class="ref-line">
+                            <span class="see-also-label" data-i18n="optDemoSeeAlsoLabel">粵語說法：</span>
+                            <span class="see-also-link" data-word="hi" style="cursor: pointer;">hi</span>、<span class="see-also-link" data-word="嗨" style="cursor: pointer;">嗨</span>、<span class="see-also-link" data-word="hello" style="cursor: pointer;">hello</span>、<span class="see-also-link" data-word="哈佬" style="cursor: pointer;">哈佬</span>
+                          </div>
+                        </div>
+                        </div>
+                      </div>
+
+                      <!-- 右側例句區 -->
+                      <div class="popup-examples" id="previewPopupExamples" style="display: block;">
+                        <div class="example-title">
+                          <span data-i18n="optDemoExampleTitle">例句</span>
+                        </div>
+                        <div class="example-item">
+                          <div class="example-yue">
+                            <span class="example-yue-text">你好，我叫陳大文。</span>
+                            <button class="tts-speaker-btn example-tts-btn" id="previewExampleTtsBtn" title="播放例句 (TTS)" data-i18n-title="optPreviewPlayExample" aria-label="播放例句" style="cursor: pointer;">
+                              <svg class="tts-speaker-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                                <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
+                                <path class="tts-wave tts-wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
+                                <path class="tts-wave tts-wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
+                              </svg>
+                            </button>
+                          </div>
+                          <div class="example-eng" id="previewExampleEng">Hi, my name is Diamond Chan.</div>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -2502,7 +2648,7 @@
             </div>
 
             <!-- 詞頭相關子詞懸停浮動面板開關 -->
-            <div style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-subtle, rgba(0,0,0,0.06)); display: flex; flex-direction: column; gap: 4px;">
+            <div id="subwordsFlyoutSettingGroup" style="margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border-subtle, rgba(0,0,0,0.06)); display: flex; flex-direction: column; gap: 4px;">
               <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--text-primary, #333);">
                 <input type="checkbox" id="enableSubwordsFlyoutToggle" style="margin: 0; accent-color: var(--primary, #1890ff);" />
                 <span data-i18n="optEnableSubwordsFlyout">懸停詞頭顯示子詞與相關單字面板</span>
@@ -2510,17 +2656,350 @@
               <div style="font-size: 12px; color: var(--text-muted, #888); margin-left: 22px; line-height: 1.4;" data-i18n="optEnableSubwordsFlyoutDesc">滑鼠懸停於懸浮窗詞頭時，於側邊展開包含複合詞及單字的候選列表，方便快速跳轉查詞。</div>
             </div>
           </div>
+
+          <!-- Compact Mode Animation Demo -->
+          <div id="compactDemo" data-hl-style="yellow" style="display: none; margin-bottom: 16px; background: var(--bg-input); border-radius: 8px; border: 1px solid var(--border); padding: 52px 24px 28px 24px; position: relative; justify-content: center; align-items: center; min-height: 82px; overflow: hidden;">
+            <div style="font-size: 18px; line-height: 1.4; color: var(--text-primary); font-family: var(--popup-font-zh, inherit); font-weight: 500; position: relative; z-index: 1; display: inline-block; letter-spacing: 0.05em; margin: 0 auto;">
+              <!-- Split into word groups for per-word highlighting (styled directly on inline span to match real ::highlight 1:1) -->
+              <span class="demo-word" data-pinyin="gam1 jat6" style="position: relative; display: inline;">今日</span><span class="demo-word demo-word-target" data-pinyin="tin1 hei3" style="position: relative; display: inline;">天氣</span><span class="demo-word" data-pinyin="hou2 hou2" style="position: relative; display: inline;">好好</span>
+
+              <!-- Compact popup badge (above the target word — 1:1 Bookcloth Compact Slip) -->
+              <div class="demo-compact-popup" style="position: absolute; bottom: calc(100% + 10px); pointer-events: none;">
+                <!-- Clipped rotated-diamond arrow pointing down (matches popup.css .popup-arrow-down) -->
+                <div style="position: absolute; top: calc(100% - 1px); left: 50%; transform: translateX(-50%); width: 18px; height: 9px; overflow: hidden; z-index: 2;">
+                  <div style="width: 11px; height: 11px; margin: -5.5px auto 0; transform: rotate(45deg); background-color: var(--jy-cloth-deep, var(--jy-masthead-deep, #541d23)); border-right: 1px solid var(--jy-cloth-line, var(--jy-cloth-deep, var(--jy-masthead-line, #541d23))); border-bottom: 1px solid var(--jy-cloth-line, var(--jy-cloth-deep, var(--jy-masthead-line, #541d23))); box-sizing: border-box;"></div>
+                </div>
+                <!-- Badge body — authentic Bookcloth fabric slip -->
+                <div style="background: var(--jy-bookcloth-img, var(--jy-masthead-img, none)) right center / cover no-repeat, var(--jy-cloth, var(--jy-masthead-bg, #6E2831)); border: 1px solid var(--jy-cloth-line, var(--jy-cloth-deep, var(--jy-masthead-line, #541d23))); border-radius: 6px; padding: 3px 9px; white-space: nowrap; line-height: 1.2; display: flex; align-items: center;">
+                  <span id="demoCompactText" style="font-size: 15px; font-weight: 600; color: var(--jy-on-cloth, var(--jy-masthead-fg, #FFF7F3)); font-family: var(--popup-font-en, ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Monaco, Consolas, monospace); letter-spacing: 0.01em;">tin¹ hei³</span>
+                  <span id="demoCompactExpandBtn" style="display: inline-flex; align-items: center; justify-content: center; margin-left: 5px; padding: 2px; opacity: 0.92; line-height: 1; border-radius: 5px; transition: opacity 0.15s ease, transform 0.15s ease;"><img src="assets/logo-flower-badge.svg" alt="" style="width: 16px; height: 16px; display: block;" /></span>
+                </div>
+              </div>
+            </div>
+
+            <style>
+              /* 1:1 對應真實網頁 ::highlight(...) 半透明著色與平直虛線（字色始終 inherit，不反白或變黑） */
+              #compactDemo,
+              #compactDemo[data-hl-style="yellow"] {
+                --compact-hl-bg: rgba(222, 170, 80, 0.20);
+                --compact-hl-deco-line: underline;
+                --compact-hl-deco-style: solid;
+                --compact-hl-deco-color: color-mix(in srgb, var(--toc-accent) 72%, transparent);
+                --compact-hl-outline-w: 0px;
+                --compact-hl-outline-color: transparent;
+              }
+              :root[data-theme="dark"] #compactDemo:not([data-hl-style]),
+              :root[data-theme="dark"] #compactDemo[data-hl-style="yellow"] {
+                --compact-hl-bg: rgba(255, 205, 140, 0.16);
+                --compact-hl-deco-color: color-mix(in srgb, var(--toc-accent) 82%, transparent);
+              }
+              #compactDemo[data-hl-style="blue"] {
+                --compact-hl-bg: rgba(96, 165, 250, 0.35);
+                --compact-hl-deco-line: none;
+                --compact-hl-deco-color: transparent;
+                --compact-hl-outline-w: 0px;
+                --compact-hl-outline-color: transparent;
+              }
+              #compactDemo[data-hl-style="red"],
+              #compactDemo[data-hl-style="pink"] {
+                --compact-hl-bg: rgba(248, 113, 113, 0.35);
+                --compact-hl-deco-line: none;
+                --compact-hl-deco-color: transparent;
+                --compact-hl-outline-w: 0px;
+                --compact-hl-outline-color: transparent;
+              }
+              #compactDemo[data-hl-style="green"] {
+                --compact-hl-bg: rgba(74, 222, 128, 0.35);
+                --compact-hl-deco-line: none;
+                --compact-hl-deco-color: transparent;
+                --compact-hl-outline-w: 0px;
+                --compact-hl-outline-color: transparent;
+              }
+              #compactDemo[data-hl-style="gray"] {
+                --compact-hl-bg: rgba(156, 163, 175, 0.30);
+                --compact-hl-deco-line: none;
+                --compact-hl-deco-color: transparent;
+                --compact-hl-outline-w: 0px;
+                --compact-hl-outline-color: transparent;
+              }
+              #compactDemo[data-hl-style="underline-dashed"],
+              #compactDemo[data-hl-style="underline"] {
+                --compact-hl-bg: transparent;
+                --compact-hl-deco-line: underline;
+                --compact-hl-deco-style: dashed;
+                --compact-hl-deco-color: #888888;
+                --compact-hl-outline-w: 0px;
+                --compact-hl-outline-color: transparent;
+              }
+              #compactDemo[data-hl-style="border-dashed"] {
+                --compact-hl-bg: transparent;
+                --compact-hl-deco-line: none;
+                --compact-hl-deco-color: transparent;
+                --compact-hl-outline-w: 1.5px;
+                --compact-hl-outline-color: #888888;
+              }
+
+              #compactDemo .demo-word-target {
+                border-radius: 3px;
+                background-color: var(--compact-hl-bg);
+                text-decoration-line: var(--compact-hl-deco-line, underline);
+                text-decoration-style: var(--compact-hl-deco-style, solid);
+                text-decoration-color: var(--compact-hl-deco-color, transparent);
+                text-underline-offset: 3px;
+                text-decoration-thickness: 1.5px;
+                outline-width: var(--compact-hl-outline-w, 0px);
+                outline-style: dashed;
+                outline-color: var(--compact-hl-outline-color, transparent);
+                outline-offset: 2px;
+              }
+
+              #demoCompactExpandBtn:hover {
+                opacity: 1 !important;
+                transform: scale(1.12);
+              }
+
+              /* Popup positioned statically above the 2nd word (instant 0ms style feedback) */
+              .demo-compact-popup {
+                left: 50%;
+                transform: translateX(-50%);
+                filter: drop-shadow(0px 2px 6px rgba(0, 0, 0, 0.18));
+                opacity: 1;
+              }
+            </style>
+          </div>
+
+          <!-- Inline Annotation Mode Static Preview (Two-line paragraph overlap preview) -->
+          <div id="rubyDemo" class="tab-bg" style="display: none; margin-bottom: 16px; background: var(--bg-input); border-radius: 8px; border: 1px solid var(--border); padding: 28px 24px 26px 24px; position: relative; justify-content: center; align-items: center; min-height: 96px; overflow: hidden;">
+            <div style="display: inline-flex; flex-direction: column; align-items: center; margin: 0 auto; position: relative;">
+              <!-- Preceding paragraph line: sits right where inline Jyutping rises, demonstrating overlap vs fade mask vs solid pill -->
+              <div class="demo-ruby-upper-line" aria-hidden="true" style="font-size: 18px; line-height: 1.22; margin-bottom: 5px; color: var(--text-secondary); font-family: var(--popup-font-zh, inherit); opacity: 0.56; font-weight: 400; letter-spacing: 0.05em; position: relative; z-index: 1; user-select: none; pointer-events: none;">朝早望出窗外</div>
+
+              <!-- Active hovered line -->
+              <div class="demo-ruby-lower-line" style="font-size: 18px; line-height: 1.22; color: var(--text-primary); font-family: var(--popup-font-zh, inherit); font-weight: 500; position: relative; z-index: 2; display: inline-block; letter-spacing: 0.05em;">
+                <span class="demo-ruby-char" style="display: inline-block; position: relative; text-align: center;">
+                  <span class="demo-ruby-rt" data-text="gam1" style="position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, -1px); font-size: 11px; font-family: var(--popup-font-en, ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Monaco, Consolas, monospace); opacity: 0; white-space: nowrap; text-align: center;">gam¹</span>今</span><span class="demo-ruby-char" style="display: inline-block; position: relative; text-align: center;">
+                  <span class="demo-ruby-rt" data-text="jat6" style="position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, -1px); font-size: 11px; font-family: var(--popup-font-en, ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Monaco, Consolas, monospace); opacity: 0; white-space: nowrap; text-align: center;">jat⁶</span>日</span><span class="demo-ruby-word-target" style="display: inline; position: relative; text-align: center;"><span class="demo-ruby-rt demo-ruby-rt-target" data-text="tin1 hei3" style="position: absolute; bottom: 100%; left: 50%; font-size: 11.5px; line-height: 1.2; font-weight: 600; font-family: var(--popup-font-en, ui-monospace, SFMono-Regular, 'SF Mono', Menlo, Monaco, Consolas, monospace); letter-spacing: 0.01em; white-space: nowrap; text-align: center;">tin¹ hei³</span>天氣</span><span class="demo-ruby-char" style="display: inline-block; position: relative; text-align: center;">
+                  <span class="demo-ruby-rt" data-text="hou2" style="position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, -1px); font-size: 11px; opacity: 0; white-space: nowrap; text-align: center;">hou²</span>好</span><span class="demo-ruby-char" style="display: inline-block; position: relative; text-align: center;">
+                  <span class="demo-ruby-rt" data-text="hou2" style="position: absolute; bottom: 100%; left: 50%; transform: translate(-50%, -1px); font-size: 11px; opacity: 0; white-space: nowrap; text-align: center;">hou²</span>好</span>
+              </div>
+            </div>
+
+            <style>
+              /* 根據選中的色系與淺/深主題變數自動映射高對比墨水色與書籤色籤變數（1:1 對齊 Rubi Superscript Ruby） */
+              #rubyDemo {
+                --demo-ruby-color: var(--ink-ruby-red);
+                --demo-rt-opacity: 0.96;
+                --demo-text-decoration: none;
+                --demo-outline: 0 dashed transparent;
+                --demo-tab-chip-wash: rgba(224, 62, 82, 0.26);
+                --demo-tab-fg: #FFB3C1;
+                --demo-tab-wash: rgba(224, 62, 82, 0.22);
+                --demo-tab-main: #E03E52;
+              }
+              :root[data-theme="dark"] #rubyDemo {
+                --demo-tab-wash: rgba(224, 62, 82, 0.28);
+                --demo-tab-main: #FF758F;
+              }
+              #rubyDemo[data-style="ruby-blue"] {
+                --demo-ruby-color: var(--ink-ruby-blue);
+                --demo-tab-chip-wash: rgba(59, 130, 246, 0.28);
+                --demo-tab-fg: #A8CEFF;
+                --demo-tab-wash: rgba(59, 130, 246, 0.22);
+                --demo-tab-main: #3B82F6;
+              }
+              :root[data-theme="dark"] #rubyDemo[data-style="ruby-blue"] {
+                --demo-tab-wash: rgba(59, 130, 246, 0.28);
+                --demo-tab-main: #60A5FA;
+              }
+              #rubyDemo[data-style="ruby-green"] {
+                --demo-ruby-color: var(--ink-ruby-green);
+                --demo-tab-chip-wash: rgba(31, 191, 122, 0.28);
+                --demo-tab-fg: #7CEAB9;
+                --demo-tab-wash: rgba(31, 191, 122, 0.22);
+                --demo-tab-main: #1FBF7A;
+              }
+              :root[data-theme="dark"] #rubyDemo[data-style="ruby-green"] {
+                --demo-tab-wash: rgba(31, 191, 122, 0.28);
+                --demo-tab-main: #5FE0A3;
+              }
+              #rubyDemo[data-style="ruby-orange"] {
+                --demo-ruby-color: var(--ink-ruby-orange);
+                --demo-tab-chip-wash: rgba(234, 179, 8, 0.28);
+                --demo-tab-fg: #FDE047;
+                --demo-tab-wash: rgba(234, 179, 8, 0.24);
+                --demo-tab-main: #EAB308;
+              }
+              :root[data-theme="dark"] #rubyDemo[data-style="ruby-orange"] {
+                --demo-tab-wash: rgba(234, 179, 8, 0.28);
+                --demo-tab-main: #FDE047;
+              }
+              #rubyDemo[data-style="ruby-purple"] {
+                --demo-ruby-color: var(--ink-ruby-purple);
+                --demo-tab-chip-wash: rgba(139, 92, 246, 0.28);
+                --demo-tab-fg: #D2C4FF;
+                --demo-tab-wash: rgba(139, 92, 246, 0.22);
+                --demo-tab-main: #8B5CF6;
+              }
+              :root[data-theme="dark"] #rubyDemo[data-style="ruby-purple"] {
+                --demo-tab-wash: rgba(139, 92, 246, 0.28);
+                --demo-tab-main: #A78BFA;
+              }
+              #rubyDemo[data-style="ruby-underline"] {
+                --demo-ruby-color: inherit;
+                --demo-rt-color: #4A4D52;
+                --demo-deco-color: #787C82;
+                --demo-text-decoration: underline dashed;
+                --demo-tab-chip-wash: rgba(148, 154, 164, 0.24);
+                --demo-tab-fg: #ECEEF2;
+                --demo-tab-wash: transparent;
+                --demo-tab-main: #787C82;
+              }
+              :root[data-theme="dark"] #rubyDemo[data-style="ruby-underline"] {
+                --demo-rt-color: #D6DAE0;
+                --demo-deco-color: #A8ADB5;
+                --demo-tab-wash: transparent;
+                --demo-tab-main: #A8ADB5;
+              }
+              #rubyDemo[data-style="ruby-border"] {
+                --demo-ruby-color: inherit;
+                --demo-rt-color: #4A4D52;
+                --demo-deco-color: #787C82;
+                --demo-outline: 1.5px dashed;
+                --rt-y-offset: -3px;
+                --demo-tab-chip-wash: rgba(148, 154, 164, 0.24);
+                --demo-tab-fg: #ECEEF2;
+                --demo-tab-wash: transparent;
+                --demo-tab-main: #787C82;
+              }
+              :root[data-theme="dark"] #rubyDemo[data-style="ruby-border"] {
+                --demo-rt-color: #D6DAE0;
+                --demo-deco-color: #A8ADB5;
+                --demo-tab-wash: transparent;
+                --demo-tab-main: #A8ADB5;
+              }
+
+              .demo-ruby-rt-target {
+                opacity: var(--demo-rt-opacity, 0.96);
+                transform: translate(-50%, calc(-1px + var(--rt-y-offset, 0px)));
+                color: var(--demo-rt-color, var(--demo-ruby-color));
+              }
+
+              /* 書籤色籤（1:1 對齊 Rubi Superscript Ruby）：緊湊上圓下平（4px 4px 0 0）+ #1a1a1a 疊色頂籤 + underline double 2px */
+              #rubyDemo.tab-bg {
+                --demo-rt-opacity: 1;
+              }
+              #rubyDemo.tab-bg .demo-ruby-rt-target {
+                background-image: linear-gradient(var(--demo-tab-chip-wash), var(--demo-tab-chip-wash)), linear-gradient(#1a1a1a, #1a1a1a);
+                background-color: #1a1a1a;
+                color: var(--demo-tab-fg);
+                font-size: 9.5px !important;
+                font-weight: 600 !important;
+                letter-spacing: 0.4px !important;
+                line-height: 1 !important;
+                padding: 2px 4px 1px 4px;
+                border-radius: 4px 4px 0 0;
+                transform: translate(-50%, var(--rt-y-offset, 0px));
+                z-index: 2;
+              }
+              #rubyDemo.tab-bg .demo-ruby-word-target {
+                color: inherit;
+                background-color: var(--demo-tab-wash);
+                padding: 0;
+                border-radius: 0;
+                text-decoration: underline double var(--demo-tab-main) 2px;
+                text-underline-offset: 3px;
+              }
+              #rubyDemo.tab-bg[data-style="ruby-underline"] .demo-ruby-word-target {
+                text-decoration: underline dashed var(--demo-tab-main) 1.5px;
+                text-underline-offset: 3px;
+              }
+              #rubyDemo.tab-bg[data-style="ruby-border"] .demo-ruby-word-target {
+                text-decoration: none;
+              }
+
+              /* 消散背景：1:1 還原真實網頁 showRubyFadeMask，以無邊框羽化底色遮罩柔和消融上一行重疊筆畫 */
+              #rubyDemo.fade-bg {
+                --demo-rt-opacity: 1;
+              }
+              #rubyDemo.fade-bg .demo-ruby-rt {
+                padding: 1.5px 12px;
+                background: linear-gradient(
+                  90deg,
+                  transparent 0%,
+                  var(--bg-input) 18%,
+                  var(--bg-input) 82%,
+                  transparent 100%
+                );
+                box-shadow: 0 0 6px 2px var(--bg-input);
+                border-radius: 999px;
+                z-index: 2;
+              }
+
+              /* 實色背景：暖象牙（淺）/ 暖曜石（深）微立體實體膠囊，乾淨覆蓋上一行底端筆畫 */
+              #rubyDemo.with-bg {
+                --demo-rt-opacity: 1;
+              }
+              #rubyDemo.with-bg .demo-ruby-rt {
+                background-color: #FFFDF9;
+                border: 1px solid rgba(62, 46, 36, 0.22);
+                padding: 2px 7px;
+                border-radius: 5px;
+                box-shadow: 0 2px 6px rgba(42, 34, 36, 0.12);
+                z-index: 2;
+              }
+
+              :root[data-theme="dark"] #rubyDemo.with-bg .demo-ruby-rt {
+                background-color: #322C2D;
+                border: 1px solid rgba(255, 247, 243, 0.22);
+                box-shadow: 0 3px 10px rgba(0, 0, 0, 0.55);
+              }
+
+              /* 虛線下劃線與邊框效果（常駐顯示於 inline 詞組，零延遲響應配色切換） */
+              .demo-ruby-word-target {
+                color: var(--demo-ruby-color);
+                text-decoration: var(--demo-text-decoration);
+                text-decoration-color: var(--demo-deco-color, var(--demo-ruby-color));
+                text-underline-offset: 3px;
+                text-decoration-thickness: 1.5px;
+                outline: var(--demo-outline);
+                outline-color: var(--demo-deco-color, var(--demo-ruby-color));
+                outline-offset: 2px;
+                border-radius: 3px;
+              }
+            </style>
+          </div>
+
+          <!-- 精簡模式與內嵌注音附加選項 -->
+          <div id="compactSettingsContainer" style="display: none; margin-top: 4px; margin-bottom: 8px; flex-direction: column; gap: 10px;">
+            <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; color: var(--text-secondary, #666);">
+              <input type="checkbox" id="toneStyleToggle" style="margin: 0; accent-color: var(--primary, #8A1C1C);" />
+              <span data-i18n="optToneStyleToggle">聲調數字以右上角角標顯示</span>
+            </label>
+            <label id="rubyRtBgLabel" style="display: none; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; color: var(--text-secondary, #666);">
+              <span data-i18n="optRubyRtBgToggle" style="white-space: nowrap;">注音背景樣式</span>
+              <select id="rubyRtBackgroundSelect" style="font-size: 13px; padding: 2px 6px; border-radius: 4px; border: 1px solid var(--border, #d0d0d0); background: var(--bg, #fff); color: var(--text, #333); cursor: pointer;">
+                <option value="tab" data-i18n="optRubyBgTab">書籤色籤</option>
+                <option value="fade" data-i18n="optRubyBgFade">消散背景</option>
+                <option value="solid" data-i18n="optRubyBgSolid">實色背景</option>
+                <option value="none" data-i18n="optRubyBgNone">無背景</option>
+              </select>
+            </label>
+            <label style="display: inline-flex; align-items: center; gap: 6px; cursor: pointer; font-size: 13px; color: var(--text-secondary, #666);">
+              <input type="checkbox" id="compactExpandBtnToggle" style="margin: 0; accent-color: var(--primary, #1890ff);" />
+              <span data-i18n="optCompactExpandBtn">在音標旁顯示 <img src="assets/logo-flower-badge.svg" alt="" style="width: 16px; height: 16px; vertical-align: middle; margin: 0 4px;" /> 展開完整詞典按鈕</span>
+            </label>
+          </div>
         </div>
       </div>
 
       <!-- Paragraph Translation Settings -->
       <div class="settings-card" id="sec-paragraph">
         <div class="settings-section">
-          <div class="section-title"><svg class="section-emblem" viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><defs><clipPath id="p-sec-paragraph"><rect x="8" y="14" width="66" height="14" rx="7"/><rect x="8" y="38" width="58" height="14" rx="7"/><rect x="8" y="62" width="46" height="14" rx="7"/><path d="M46 42 H82 A12 12 0 0 1 94 54 V72 A12 12 0 0 1 82 84 H62 L48 94 V84 H46 A12 12 0 0 1 34 72 V54 A12 12 0 0 1 46 42 Z"/></clipPath></defs><g fill="var(--emblem-plate1)" fill-opacity=".9"><rect x="8" y="14" width="66" height="14" rx="7"/><rect x="8" y="38" width="58" height="14" rx="7"/><rect x="8" y="62" width="46" height="14" rx="7"/></g><path d="M46 42 H82 A12 12 0 0 1 94 54 V72 A12 12 0 0 1 82 84 H62 L48 94 V84 H46 A12 12 0 0 1 34 72 V54 A12 12 0 0 1 46 42 Z" fill="var(--emblem-plate2)" fill-opacity=".58"/><rect width="100" height="100" fill="url(#jy-emblem-grain)" clip-path="url(#p-sec-paragraph)"/></svg><span data-i18n="optParaTransTitle">段落翻譯</span></div>
+          <div class="section-title"><svg class="section-emblem" viewBox="0 0 100 100" width="24" height="24" aria-hidden="true"><defs><clipPath id="p-sec-paragraph"><rect x="8" y="14" width="66" height="14" rx="7"/><rect x="8" y="38" width="58" height="14" rx="7"/><rect x="8" y="62" width="46" height="14" rx="7"/><path d="M46 42 H82 A12 12 0 0 1 94 54 V72 A12 12 0 0 1 82 84 H62 L48 94 V84 H46 A12 12 0 0 1 34 72 V54 A12 12 0 0 1 46 42 Z"/></clipPath></defs><g fill="var(--emblem-plate1)" fill-opacity=".9"><rect x="8" y="14" width="66" height="14" rx="7"/><rect x="8" y="38" width="58" height="14" rx="7"/><rect x="8" y="62" width="46" height="14" rx="7"/></g><path d="M46 42 H82 A12 12 0 0 1 94 54 V72 A12 12 0 0 1 82 84 H62 L48 94 V84 H46 A12 12 0 0 1 34 72 V54 A12 12 0 0 1 46 42 Z" fill="var(--emblem-plate2)" fill-opacity=".58"/><rect width="100" height="100" fill="url(#jy-emblem-grain)" clip-path="url(#p-sec-paragraph)"/></svg><span data-i18n="optParaTransTitle">段落與全文翻譯</span></div>
 
           <div class="setting-item">
             <div class="setting-info">
-              <span class="setting-label" data-i18n="optParaTransEngine">段落翻譯引擎</span>
+              <span class="setting-label" data-i18n="optParaTransEngine">翻譯引擎</span>
               <span class="setting-desc" data-i18n="optParaTransEngineDesc">Bing 翻譯極速出結果，AI 翻譯則更精準地道但需要等待幾秒鐘</span>
             </div>
             <style>
@@ -2541,7 +3020,7 @@
           <div class="setting-item" id="paragraphTransKeyContainer">
             <div class="setting-info">
               <span class="setting-label" data-i18n="optParaTransKey">段落翻譯觸發鍵</span>
-              <span class="setting-desc" data-i18n="optParaTransKeyDesc">滑鼠停在一段文字上時，按此鍵進行段落翻譯，顯示在原文下方；再按一次移除</span>
+              <span class="setting-desc" data-i18n="optParaTransKeyDesc">滑鼠停在一段文字上時，按此鍵進行段落雙向翻譯；再按一次還原</span>
             </div>
             <div class="select-wrapper">
               <select id="paragraphTransKey">
@@ -2558,6 +3037,18 @@
             </div>
           </div>
 
+          <div class="setting-item" id="fullPageTransShortcutContainer">
+            <div class="setting-info">
+              <span class="setting-label" data-i18n="optFullPageTransKey">全文翻譯快捷鍵</span>
+              <span class="setting-desc" id="fullPageTransShortcutDesc">未設定快捷鍵。</span>
+            </div>
+            <div style="flex-shrink: 0;">
+              <button id="modifyFullPageTransShortcutBtn" class="test-btn" style="padding: 6px 12px; font-size: 13px; border-radius: 6px; width: auto;" data-i18n="optInspectShortcutBtn">
+                修改快捷鍵
+              </button>
+            </div>
+          </div>
+
           <div class="setting-item">
             <div class="setting-info">
               <span class="setting-label" data-i18n="optParaTransMode">翻譯顯示方式</span>
@@ -2571,110 +3062,21 @@
             </div>
           </div>
 
-          <div id="paraTransDirectionContainer" style="margin-top: 18px; margin-bottom: 6px;">
-            <div style="font-size: 13.5px; font-weight: 600; color: var(--text-primary); margin-bottom: 10px;" data-i18n="optParaTransDirectionColon">翻譯方向：</div>
-            <style>
-              .para-dir-center-row {
-                display: flex;
-                justify-content: center;
-                align-items: center;
-                width: 100%;
-                margin: 6px 0 10px 0;
-              }
-              .para-dir-switcher {
-                display: grid;
-                grid-template-columns: 1fr auto 1fr;
-                align-items: center;
-                column-gap: 16px;
-                width: 100%;
-                max-width: 520px;
-                background: transparent;
-                padding: 0;
-                border: none;
-                box-shadow: none;
-                user-select: none;
-              }
-              .para-dir-col-left {
-                display: flex;
-                justify-content: flex-end;
-              }
-              .para-dir-col-right {
-                display: flex;
-                justify-content: flex-start;
-              }
-              .para-dir-tag {
-                font-size: 13.5px;
-                font-weight: 600;
-                padding: 6px 16px;
-                border-radius: 20px;
-                cursor: pointer;
-                transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-                white-space: nowrap;
-                display: inline-flex;
-                align-items: center;
-                justify-content: center;
-              }
-              .para-dir-tag.from {
-                color: var(--text-primary);
-                background: var(--bg-card, #fff);
-                border: 1px solid var(--border);
-                box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
-              }
-              .para-dir-tag.from:hover {
-                background: var(--bg-hover, rgba(0, 0, 0, 0.03));
-                border-color: color-mix(in srgb, var(--primary, #8a1c1c) 35%, var(--border));
-                transform: translateY(-1px);
-                box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
-              }
-              .para-dir-tag.to {
-                color: var(--primary, #8a1c1c);
-                background: color-mix(in srgb, var(--primary, #8a1c1c) 12%, transparent);
-                border: 1px solid color-mix(in srgb, var(--primary, #8a1c1c) 25%, transparent);
-                font-weight: 700;
-              }
-              .para-dir-tag.to:hover {
-                background: color-mix(in srgb, var(--primary, #8a1c1c) 18%, transparent);
-                border-color: color-mix(in srgb, var(--primary, #8a1c1c) 40%, transparent);
-                transform: translateY(-1px);
-                box-shadow: 0 2px 6px color-mix(in srgb, var(--primary, #8a1c1c) 20%, transparent);
-              }
-              .para-dir-tag:active {
-                transform: scale(0.96) !important;
-              }
-              .para-dir-arrow-wrapper {
-                display: flex;
-                align-items: center;
-                justify-content: center;
-                color: var(--text-secondary, #666);
-                pointer-events: none;
-                user-select: none;
-                flex-shrink: 0;
-                width: 44px;
-              }
-              .para-dir-arrow-icon {
-                display: block;
-                color: var(--text-secondary, #666);
-                opacity: 0.85;
-              }
-            </style>
-            <div class="para-dir-center-row">
-              <div class="para-dir-switcher" id="paraDirSwitcher">
-                <div class="para-dir-col-left">
-                  <span class="para-dir-tag from" id="paraDirFromText" role="button" tabindex="0" title="點擊切換翻譯方向">粵語 (廣東話)</span>
-                </div>
-                <div class="para-dir-arrow-wrapper" aria-hidden="true">
-                  <svg class="para-dir-arrow-icon" width="40" height="16" viewBox="0 0 40 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                    <line x1="2" y1="8" x2="36" y2="8"></line>
-                    <polyline points="29 3 36 8 29 13"></polyline>
-                  </svg>
-                </div>
-                <div class="para-dir-col-right">
-                  <span class="para-dir-tag to" id="paraDirToText" role="button" tabindex="0" title="點擊切換翻譯方向">目標語言</span>
-                </div>
-              </div>
+          <div class="setting-item" id="contrastTargetLangRow">
+            <div class="setting-info">
+              <span class="setting-label" data-i18n="optContrastTargetLang">翻譯對照語言</span>
+              <span class="setting-desc" data-i18n="optContrastTargetLangDesc">當原文已是粵語時（段落雙向翻譯、Telegram 翻譯、[粵] 釋義翻譯），預設翻譯成此語言</span>
             </div>
-
-            <div class="target-lang-hint-note" id="paraTransTargetLangHint"></div>
+            <div class="select-wrapper">
+              <select id="contrastTargetLang">
+                <option value="auto" data-i18n="optContrastLangAuto">自動跟隨介面（粵文介面預設繁體書面語）</option>
+                <option value="zh-Hant" data-i18n="optContrastLangZhHant">繁體中文（書面語）</option>
+                <option value="zh-Hans" data-i18n="optContrastLangZhHans">簡體中文</option>
+                <option value="en" data-i18n="optContrastLangEn">英文 (English)</option>
+                <option value="ja" data-i18n="optContrastLangJa">日文 (日本語)</option>
+                <option value="ko" data-i18n="optContrastLangKo">韓文 (한국어)</option>
+              </select>
+            </div>
           </div>
 
           <!-- Paragraph Translation Demo Animation -->
@@ -2686,7 +3088,7 @@
               <!-- Translated paragraph (appears via animation) -->
               <div class="demo-para-translated" style="margin-top: 6px; padding: 0; color: #888; font-size: 14.5px; text-indent: 0; display: flex; align-items: flex-end;">
                 <span data-i18n="optParaTransDemoTranslated">呢段係用嚟示範廣東話段落翻譯功能嘅文字。</span>
-                <button class="jyutping-speaker-btn" title="朗讀粵語翻譯" style="background: transparent; border: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 2px; margin-left: 6px; color: inherit; opacity: 0.6; transition: opacity 0.2s, color 0.2s; vertical-align: middle;">
+                <button class="jyutping-speaker-btn" title="朗讀粵語譯文" data-i18n-title="optPreviewPlayYueTrans" style="background: transparent; border: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 2px; margin-left: 6px; color: inherit; opacity: 0.6; transition: opacity 0.2s, color 0.2s; vertical-align: middle;">
                   <svg class="tts-speaker-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                     <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
                     <path class="tts-wave tts-wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07" style="opacity: 0.4;"></path>
@@ -2801,7 +3203,18 @@
             </div>
           </div>
 
-          <div class="setting-item">
+          <div class="setting-item" id="fullPageRubyEngineRow">
+            <div class="setting-info">
+              <span class="setting-label" data-i18n="optInspectEngineTitle">注音渲染方式</span>
+              <span class="setting-desc" id="fullPageRubyEngineHint" data-i18n="optInspectEngineHintRuby">詞典分詞＋上下文消歧，支援逐詞懸停查詞與自訂音標樣式。</span>
+            </div>
+            <select id="fullPageRubyEngine" class="setting-select">
+              <option value="ruby" data-i18n="optInspectEngineRuby">詞典分詞標註</option>
+              <option value="jyutfont" data-i18n="optInspectEngineJyutfont">粵拼字體模式</option>
+            </select>
+          </div>
+
+          <div class="setting-item" id="inspectToneStyleRow">
             <div class="setting-info">
               <span class="setting-label" data-i18n="optInspectToneStyleTitle">音調數字顯示方式</span>
               <span class="setting-desc" data-i18n="optInspectToneStyleDesc">選擇全文注音時，音調數字是顯示在後方還是右上角上標。</span>
@@ -2815,7 +3228,7 @@
 
 
 
-          <div class="setting-item">
+          <div class="setting-item" id="inspectRubyStyleRow">
             <div class="setting-info">
               <span class="setting-label" data-i18n="optInspectStyleTitle">音標排版風格</span>
               <span class="setting-desc" data-i18n="optInspectStyleDesc">選擇上方注音的視覺風格（斜體、顏色等）。</span>
@@ -2863,39 +3276,43 @@
                 <span style="flex: 1; text-align: center;">faan6</span>
               </div>
 
-              <span class="demo-ruby-text" style="font-size: 20px; font-weight: 600; color: var(--text-primary); letter-spacing: 4px; padding-left: 4px;">全文注音示範</span>
+              <span class="demo-ruby-text" id="demoRubyBaseText" data-i18n="optInspectDemoText" style="font-size: 20px; font-weight: 600; color: var(--text-primary); letter-spacing: 4px; padding-left: 4px;">全文注音示範</span>
             </div>
 
-            <!-- Simulated Keyboard Shortcut -->
-            <div class="demo-ruby-keys" style="position: absolute; bottom: 12px; right: 16px; display: flex; gap: 4px; z-index: 5; opacity: 0;">
-              <div class="demo-key">⇧</div>
-              <div class="demo-key">⌘</div>
-              <div class="demo-key">F</div>
-            </div>
+            <!-- Simulated Keyboard Shortcut (rendered dynamically when bound in chrome://extensions/shortcuts) -->
+            <div class="demo-ruby-keys" style="position: absolute; bottom: 12px; right: 16px; display: none; gap: 4px; z-index: 5; opacity: 0;"></div>
 
             <style>
               .demo-key {
-                background: var(--bg-card);
-                border: 1px solid var(--border);
-                border-radius: 4px;
-                padding: 3px 6px;
-                font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-                font-size: 11px;
-                font-weight: 500;
-                color: var(--text-secondary);
-                box-shadow: 0 2px 0 var(--border);
+                background: linear-gradient(180deg, #FFFDF9 0%, #F2EBE0 100%);
+                border: 1px solid var(--border-strong);
+                border-radius: 5px;
+                padding: 0 6px;
+                font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif;
+                font-size: 11.5px;
+                font-weight: 600;
+                color: var(--text-primary);
+                box-shadow: 0 2px 0 rgba(62, 46, 36, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.9);
                 transition: all 0.1s ease;
                 line-height: 1;
                 display: inline-flex;
                 align-items: center;
                 justify-content: center;
-                min-width: 18px;
+                min-width: 22px;
+                height: 22px;
                 box-sizing: border-box;
               }
 
+              .demo-key.kbd-symbol {
+                font-size: 13px;
+                font-weight: 500;
+                padding: 0 4px;
+              }
+
               :root[data-theme="dark"] .demo-key {
-                background: var(--bg-input);
-                box-shadow: 0 2px 0 rgba(0,0,0,0.5);
+                background: linear-gradient(180deg, #342F30 0%, #272324 100%);
+                border-color: rgba(255, 247, 243, 0.17);
+                box-shadow: 0 2px 0 rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 247, 243, 0.08);
               }
 
               .demo-ruby-keys {
@@ -3314,7 +3731,7 @@
                 <div style="display: flex; align-items: baseline; gap: 8px; margin-bottom: 2px;">
                   <span style="font-size: 20px; font-weight: 700; color: var(--text-primary); line-height: 1.2;">於</span>
                   <span style="font-size: 13.5px; color: var(--primary, #2563eb); font-weight: 600;">jyu1</span>
-                  <button class="tts-speaker-btn" title="播放發音" aria-label="播放發音" style="background: none; border: none; padding: 0 2px; display: inline-flex; align-items: center; color: var(--text-secondary); opacity: 0.8; margin-left: 2px; vertical-align: middle;">
+                  <button class="tts-speaker-btn" title="播放發音" data-i18n-title="optPreviewPlayAudio" aria-label="播放發音" style="background: none; border: none; padding: 0 2px; display: inline-flex; align-items: center; color: var(--text-secondary); opacity: 0.8; margin-left: 2px; vertical-align: middle;">
                     <svg class="tts-speaker-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                       <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"></polygon>
                       <path class="tts-wave tts-wave-1" d="M15.54 8.46a5 5 0 0 1 0 7.07"></path>
@@ -3721,6 +4138,24 @@
             </label>
           </div>
 
+          <div class="setting-item" id="aiExplainLangRow">
+            <div class="setting-info">
+              <span class="setting-label" data-i18n="optAiExplainLang">AI 解說語言</span>
+              <span class="setting-desc" data-i18n="optAiExplainLangDesc">選擇 AI 語境詞義解析與 AI 隨身問答所使用的講解語言</span>
+            </div>
+            <div class="select-wrapper">
+              <select id="aiExplainLang">
+                <option value="auto" data-i18n="optAiExplainLangAuto">自動跟隨介面語言</option>
+                <option value="yue" data-i18n="optAiExplainLangYue">粵文（廣東話口語）</option>
+                <option value="zh-HK" data-i18n="optAiExplainLangZhHK">繁體中文（書面語）</option>
+                <option value="zh-CN" data-i18n="optAiExplainLangZhCN">簡體中文</option>
+                <option value="en" data-i18n="optAiExplainLangEn">英文 (English)</option>
+                <option value="ja" data-i18n="optAiExplainLangJa">日文 (日本語)</option>
+                <option value="ko" data-i18n="optAiExplainLangKo">韓文 (한국어)</option>
+              </select>
+            </div>
+          </div>
+
           <!-- AI Animation Demo -->
           <div style="margin-top: 16px; margin-bottom: 16px; background: var(--bg-input); border-radius: 8px; border: 1px solid var(--border); padding: 30px 24px 230px 24px; position: relative; display: flex; justify-content: center; align-items: flex-start; min-height: 270px; overflow: hidden;">
             <div style="font-size: 18px; color: var(--text-primary); font-weight: 500; position: relative; z-index: 1; display: inline-block; letter-spacing: 0.05em;">
@@ -3735,7 +4170,7 @@
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="rgba(138, 28, 28, 0.85)" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
                     <path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/>
                   </svg>
-                  <span style="font-size: 13px; font-weight: 600; color: rgba(138, 28, 28, 0.85);">AI 語境解釋</span>
+                  <span id="optAiDemoHeaderLabel" style="font-size: 13px; font-weight: 600; color: rgba(138, 28, 28, 0.85);">AI 語境解釋</span>
                 </div>
                 <div style="font-size: 13px; color: var(--text-primary); line-height: 1.5;">
                   <span style="font-weight: 600; background: rgba(138, 28, 28, 0.12); padding: 0 4px; border-radius: 3px;">真係好鍾意</span>：<span class="demo-ai-typewriter"></span><span class="demo-ai-cursor-blink">|</span>
@@ -4220,6 +4655,7 @@
                 type="text"
                 id="azureTtsRegion"
                 class="text-input"
+                data-i18n="optAzureRegionPlaceholder"
                 placeholder="區域 (例如: eastasia, koreacentral, southeastasia)"
               />
             </div>
@@ -4473,6 +4909,15 @@
               </a>
             </div>
           </div>
+
+          <!-- 匿名使用統計開關 -->
+          <div id="analyticsSettingGroup" style="margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--border-subtle, rgba(0,0,0,0.08)); display: flex; flex-direction: column; gap: 4px;">
+            <label style="display: inline-flex; align-items: center; gap: 8px; cursor: pointer; font-size: 13px; color: var(--text-primary, #333); font-weight: 500;">
+              <input type="checkbox" id="analyticsEnabled" checked style="margin: 0; accent-color: var(--primary, #8A1C1C);" />
+              <span data-i18n="optAnalyticsTitle">匿名使用統計</span>
+            </label>
+            <div style="font-size: 12px; color: var(--text-muted, #888); margin-left: 22px; line-height: 1.45;" data-i18n="optAnalyticsDesc">傳送匿名的功能使用次數與擴展版本以協助改進產品（絕不包含瀏覽網址、查詞文字、生詞本或帳號資料）</div>
+          </div>
         </div>
       </div>
 
@@ -4502,7 +4947,7 @@
     <div id="imageLightboxModal" class="image-lightbox-modal" style="display: none;">
       <div class="image-lightbox-backdrop"></div>
       <div class="image-lightbox-container">
-        <button id="imageLightboxCloseBtn" class="image-lightbox-close" title="關閉 (Esc)">
+        <button id="imageLightboxCloseBtn" class="image-lightbox-close" title="關閉 (Esc)" data-i18n-title="optLightboxClose">
           <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
             <line x1="18" y1="6" x2="6" y2="18"></line>
             <line x1="6" y1="6" x2="18" y2="18"></line>

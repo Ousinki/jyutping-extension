@@ -17,3 +17,43 @@ export function resolvePopupRenderMode({ displayStyle, forceFull = false, inPlac
   if (displayStyle === 'compact') return 'compact';
   return 'full';
 }
+
+const EXPAND_KEY_MAP = Object.freeze({
+  alt: 'Alt',
+  ctrl: 'Control',
+  shift: 'Shift',
+  meta: 'Meta',
+});
+
+/**
+ * 精簡音標 / 內嵌注音模式下，單獨敲擊設定的修飾鍵展開或收起完整詞典。
+ *
+ * @param {{
+ *   displayStyle: string,
+ *   expandKey: string,
+ *   key: string,
+ *   popupVisible: boolean,
+ *   showingFull: boolean,
+ *   isEditable?: boolean,
+ *   hadNonModifierKeyPressed?: boolean,
+ *   otherModifiersHeld?: boolean,
+ * }} opts
+ * @returns {'expand' | 'collapse' | 'ignore'}
+ */
+export function resolveCompactExpandKeyAction({
+  displayStyle,
+  expandKey,
+  key,
+  popupVisible,
+  showingFull,
+  isEditable = false,
+  hadNonModifierKeyPressed = false,
+  otherModifiersHeld = false,
+}) {
+  if (displayStyle !== 'compact' && displayStyle !== 'ruby') return 'ignore';
+  const expectedKey = EXPAND_KEY_MAP[expandKey];
+  if (!expectedKey || key !== expectedKey) return 'ignore';
+  if (isEditable || hadNonModifierKeyPressed || otherModifiersHeld) return 'ignore';
+  if (!popupVisible) return 'ignore';
+  return showingFull ? 'collapse' : 'expand';
+}

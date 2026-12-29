@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { describe, test } from 'node:test';
+import { JSDOM } from 'jsdom';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const doc = read('DATA_LICENSE.md');
@@ -15,7 +16,7 @@ describe('打包', () => {
       assert.match(pkg, new RegExp(`^    ${file.replace(/\./g, '\\.')} \\\\$`, 'm'), `${file} 沒有打包`);
     }
     // 告示所涵蓋的資料本身也在套件內
-    for (const file of ['dictionary.json', 'dictionary-zh.json', 'zh-hant-to-hans.json', 'audio/']) {
+    for (const file of ['dictionary.json', 'dictionary-zh.json', 'zh-hant-to-hans.json', 'char-readings.json', 'word-costs.json', 'vendor/jieba/LICENSE', 'vendor/to-jyutping/trie.txt', 'vendor/to-jyutping/LICENSE', 'audio/']) {
       assert.match(pkg, new RegExp(`^    ${file.replace(/\./g, '\\.')} \\\\$`, 'm'), file);
     }
   });
@@ -44,6 +45,71 @@ describe('擴展內的授權頁', () => {
       const messages = JSON.parse(read(`_locales/${locale}/messages.json`));
       assert.ok(messages.optFooterDataLicense?.message, locale);
     }
+    const yueMessages = JSON.parse(read('locales/yue/messages.json'));
+    assert.ok(yueMessages.optFooterDataLicense?.message, 'yue');
+  });
+
+  test('uiLang 為 yue 時：data-licence.html 與 privacy-policy.html 顯示地道粵文導航，不會回退至英文', async () => {
+    const markedSrc = read('marked.min.js');
+    const themeInitSrc = read('theme-init.js');
+
+    // 1. data-licence.html + data-licence.js
+    const licenceDom = new JSDOM(html.replace(/<script[\s\S]*?<\/script>/g, ''), {
+      runScripts: 'outside-only',
+      url: 'chrome-extension://abc/data-licence.html',
+    });
+    licenceDom.window.matchMedia = () => ({ matches: false, addEventListener() {} });
+    licenceDom.window.chrome = {
+      storage: {
+        local: { get: (_keys, cb) => cb({ uiLang: 'yue' }) },
+        sync: { get: (_keys, cb) => cb({}) },
+        onChanged: { addListener() {} },
+      },
+    };
+    licenceDom.window.fetch = async (url) => {
+      if (String(url).endsWith('DATA_LICENSE.md')) {
+        return { ok: true, status: 200, text: async () => doc };
+      }
+      throw new Error(`unexpected fetch: ${url}`);
+    };
+    licenceDom.window.eval(themeInitSrc);
+    licenceDom.window.eval(markedSrc);
+    licenceDom.window.eval(js);
+    await new Promise((r) => setTimeout(r, 20));
+
+    assert.equal(licenceDom.window.document.documentElement.lang, 'yue-Hant-HK');
+    assert.equal(licenceDom.window.document.querySelector('.topbar-back')?.textContent.trim(), '← 返去設定');
+    assert.match(licenceDom.window.document.title, /詞典同譯文資料授權/);
+    assert.match(licenceDom.window.document.getElementById('licence')?.textContent || '', /Hong Kong Lexicography Limited/);
+
+    // 2. privacy-policy.html + privacy-policy.js（無內聯腳本，且已列入 scripts/package.sh）
+    const privacyHtml = read('privacy-policy.html');
+    assert.doesNotMatch(privacyHtml, /<script(?![^>]*\bsrc=)[^>]*>/, 'MV3 擴展頁面不允許內聯腳本');
+    assert.match(privacyHtml, /<script src="privacy-policy\.js"><\/script>/);
+    const pkg = read('scripts/package.sh');
+    assert.match(pkg, /^    privacy-policy\.js \\$/m, 'privacy-policy.js 必須納入打包清單');
+    const privacyJs = read('privacy-policy.js');
+
+    const privacyDom = new JSDOM(privacyHtml.replace(/<script[\s\S]*?<\/script>/g, ''), {
+      runScripts: 'outside-only',
+      url: 'chrome-extension://abc/privacy-policy.html',
+    });
+    privacyDom.window.matchMedia = () => ({ matches: false, addEventListener() {} });
+    privacyDom.window.chrome = {
+      storage: {
+        local: { get: (_keys, cb) => cb({ uiLang: 'yue' }) },
+        sync: { get: (_keys, cb) => cb({}) },
+        onChanged: { addListener() {} },
+      },
+    };
+    privacyDom.window.eval(themeInitSrc);
+    privacyDom.window.eval(privacyJs);
+    await new Promise((r) => setTimeout(r, 20));
+
+    assert.equal(privacyDom.window.document.documentElement.lang, 'yue-Hant-HK');
+    assert.equal(privacyDom.window.document.querySelector('.topbar-back')?.textContent.trim(), '← 返去設定');
+    assert.equal(privacyDom.window.document.getElementById('lang-zh')?.checked, true);
+    assert.equal(privacyDom.window.document.getElementById('lang-en')?.checked, false);
   });
 });
 
@@ -64,7 +130,7 @@ describe('DATA_LICENSE.md', () => {
 
   test('GPL-3.0 只涵蓋程式碼；每一類資料都有自己的一節', () => {
     assert.match(doc, /applies \*\*only to the browser extension's source code\*\*/);
-    for (const file of ['dictionary.json', 'data/zho_trans.jsonl.gz', 'dictionary-zh.json', 'zh-hant-to-hans.json', 'audio/jyutping_female/']) {
+    for (const file of ['dictionary.json', 'data/zho_trans.jsonl.gz', 'dictionary-zh.json', 'zh-hant-to-hans.json', 'char-readings.json', 'word-costs.json', 'audio/jyutping_female/']) {
       assert.ok(doc.includes(`\`${file}\``), file);
     }
     const headings = [...doc.matchAll(/^## (\d)\. /gm)].map((m) => m[1]);

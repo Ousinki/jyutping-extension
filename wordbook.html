@@ -8,12 +8,6 @@
     <link rel="icon" type="image/svg+xml" href="icon_favicon.svg" />
     <link rel="stylesheet" href="popup.css" />
     <link rel="stylesheet" href="otp-input.css" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;600;700&family=Noto+Serif+TC:wght@600;700&display=swap"
-      rel="stylesheet"
-    />
     <style>
       :root {
         --primary: #8A1C1C;
@@ -47,6 +41,19 @@
         --jy-masthead-btn-bg: rgba(255, 247, 243, 0.11);
         --jy-masthead-btn-hover: rgba(255, 247, 243, 0.2);
         --jy-masthead-line: #541D23;
+      }
+
+      :root:lang(zh-CN),
+      :root:lang(zh-Hans) {
+        --font-serif: "Noto Serif SC", "Songti SC", "STSong", "SimSun", Georgia, serif;
+      }
+
+      :root:lang(ja) {
+        --font-serif: "Hiragino Mincho ProN", "Yu Mincho", "BIZ UDPMincho", "Noto Serif JP", "Noto Serif TC", Georgia, serif;
+      }
+
+      :root:lang(ko) {
+        --font-serif: "AppleMyungjo", "Batang", "Malgun Gothic", "Noto Serif KR", Georgia, serif;
       }
 
       :root[data-theme="dark"] {
@@ -363,7 +370,7 @@
       * { margin: 0; padding: 0; box-sizing: border-box; }
 
       body {
-        font-family: "Noto Sans TC", -apple-system, BlinkMacSystemFont, sans-serif;
+        font-family: "Noto Sans TC", -apple-system, BlinkMacSystemFont, "PingFang HK", "PingFang TC", "Microsoft JhengHei", sans-serif;
         background: var(--bg-page);
         color: var(--text-primary);
         line-height: 1.6;

@@ -33,6 +33,9 @@
  *   5. 普粵對照的詞條（鍵是普通話詞，唯一的義項是「普通話詞彙，對應地道粵語說法：…」）：
  *      那句說明是中文，卻放在 eng → 加上 zh: true，彈窗把它當中文顯示（lang="zh"，簡體介面轉成簡體）。
  *      文字與位置不動。
+ *   6. 套用合規規則（compliance_rules.json）。
+ *   7. 異體字別名：Words.hk 字形（説、温、麪、衞……）的詞條同時掛到網頁常用字形（說、溫、麵、衛……）
+ *      的鍵下，排在 CC-Canto 補充義項之前（見 VARIANT_PAIRS）。只做這一步：--variants-only。
  *
  * 不改：CC-Canto / CC-CEDICT 的英文釋義、普粵對照、自定義詞條。
  */
@@ -41,6 +44,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { isMandarinBridgeEntry } from '../src/content/feitsui-enhancer.js';
+import { createWordCostLookup, resolveLiteralJyutping } from '../src/content/cantonese-segmenter.js';
+import { createToJyutpingLexicon } from '../src/content/to-jyutping-lite.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
@@ -567,6 +573,151 @@ export function applyComplianceRules(dictionary, rules) {
   return { keysRemoved, keysRewritten };
 }
 
+/**
+ * 7. 異體字別名：Words.hk 的字頭用它自己的標準字形（説 U+8AAC、温、麪、衞……），
+ * 香港網頁與翡翠歌詞多數用另一個字形（說 U+8AAA、溫、麵、衛……）。兩者是不同的碼位，
+ * 懸停「小說」「溫暖」「麵包」時查不到 Words.hk，只有 CC-Canto 的英文補充義項。
+ *
+ * 這裡逐字把 Words.hk 字形換成網頁字形，把 Words.hk 義項掛到網頁字形的鍵下：
+ *   * 鍵不存在：整條複製一份（traditional 改成網頁字形）。
+ *   * 鍵已存在：缺少的 Words.hk 義項按原有次序補進去，排在 CC-Canto／《開放粵語詞典》義項之前；
+ *     原有義項全部保留。
+ *   * 這個詞的簡體鍵（説 → 说）若沒有任何 Words.hk 義項、而且 traditional 指向這個詞，同樣補上。
+ * 只處理 traditional 就是鍵本身的 Words.hk 詞條（簡體別名鍵裏的「内」「册」不是異體字）。
+ * 只收純字形差異、不會改變意思的字對；着／著、偽／僞、噏／吸 之類不收。可以重複執行。
+ */
+export const VARIANT_PAIRS = [
+  ['説', '說'], ['鋭', '銳'], ['税', '稅'], ['脱', '脫'], ['兑', '兌'], ['閲', '閱'], ['悦', '悅'], ['蜕', '蛻'],
+  ['衞', '衛'], ['綫', '線'], ['裏', '裡'], ['麪', '麵'], ['温', '溫'], ['䟴', '蹝'], ['㩒', '撳'], ['啓', '啟'],
+  ['醖', '醞'], ['鈎', '鉤'], ['牀', '床'], ['揾', '搵'],
+];
+
+const VARIANT_MAP = new Map(VARIANT_PAIRS);
+
+/** 把詞裏的 Words.hk 字形逐字換成網頁字形；沒有可換的字回傳原詞 */
+export function toWebVariant(word) {
+  return Array.from(String(word || '')).map((ch) => VARIANT_MAP.get(ch) || ch).join('');
+}
+
+export function applyVariantAliases(dictionary) {
+  let keysAdded = 0;
+  const keysMerged = [];
+  const sources = Object.entries(dictionary).filter(([key, record]) =>
+    record && record.traditional === key && (record.entries || []).some(isWordshk) && toWebVariant(key) !== key);
+
+  /** 把 source 的 Words.hk 義項補進 target；回傳有沒有改動 */
+  function merge(target, source) {
+    const entries = Array.isArray(target.entries) ? target.entries : [];
+    const have = new Set(entries.filter(isWordshk).map((e) => Number(e.id)));
+    const missing = source.entries.filter((e) => isWordshk(e) && !have.has(Number(e.id)));
+    if (missing.length === 0) return false;
+    target.entries = [...entries.filter(isWordshk), ...clone(missing), ...entries.filter((e) => !isWordshk(e))];
+    for (const field of ['sims', 'ants', 'see_also', 'cantonese']) {
+      if (Array.isArray(source[field]) && source[field].length > 0 && !target[field]) target[field] = clone(source[field]);
+    }
+    if (target.source === KAIFANGCIDIAN_SOURCE) delete target.source;
+    refreshTopLevel(target);
+    return true;
+  }
+
+  for (const [key, record] of sources) {
+    const webKey = toWebVariant(key);
+    const existing = dictionary[webKey];
+    if (!existing) {
+      const copy = clone(record);
+      copy.traditional = webKey;
+      dictionary[webKey] = copy;
+      keysAdded++;
+    } else if (merge(existing, record)) {
+      keysMerged.push(webKey);
+    }
+    // 簡體鍵：Words.hk 詞條的 simplified 有時就是字頭本身（説 → 説），所以也看網頁字形鍵的 simplified（說 → 说）
+    const simpKeys = new Set([record.simplified, dictionary[webKey] && dictionary[webKey].simplified]);
+    for (const simpKey of simpKeys) {
+      const simp = simpKey && simpKey !== key && simpKey !== webKey ? dictionary[simpKey] : null;
+      if (simp && !(simp.entries || []).some(isWordshk) && (simp.traditional === webKey || simp.traditional === key) && merge(simp, record)) {
+        keysMerged.push(simpKey);
+      }
+    }
+  }
+  return { keysAdded, keysMerged };
+}
+
+/**
+ * 8. 修正「普通話→粵語對照」橋接詞條的字面粵拼：
+ * 歷史數據把首個對應粵語詞讀音（如「怎麼會」寫了「邊度」的 bin1 dou6、「看電影」寫了「睇戲」的 tai2 hei3）
+ * 填入 jyutping 與 entries[0].pronunciations，導致精簡模式誤顯對應詞讀音、完整模式無粵拼可顯。
+ * 此處統一改為字頭本身的粵語字面讀音（zam2 mo1 wui5 / hon3 din6 jing2）；純西文或省略號模板則清空讀音。
+ */
+export function fixMandarinBridgeReadings(dictionary, segOptions = null) {
+  let opts = segOptions;
+  if (!opts) {
+    const wordCostsPath = path.join(root, 'word-costs.json');
+    const charReadingsPath = path.join(root, 'char-readings.json');
+    const triePath = path.join(root, 'vendor/to-jyutping/trie.txt');
+    const getWordCost = fs.existsSync(wordCostsPath)
+      ? createWordCostLookup(JSON.parse(fs.readFileSync(wordCostsPath, 'utf8')))
+      : null;
+    const rawCharReadings = fs.existsSync(charReadingsPath)
+      ? JSON.parse(fs.readFileSync(charReadingsPath, 'utf8'))
+      : null;
+    const charReadings = (rawCharReadings && rawCharReadings.chars) || rawCharReadings;
+    const lex = fs.existsSync(triePath)
+      ? createToJyutpingLexicon(fs.readFileSync(triePath, 'utf8'))
+      : null;
+    opts = {
+      dictionary,
+      getWordCost,
+      getCharReadingCounts: charReadings
+        ? (ch) => {
+            if (charReadings[ch]) return charReadings[ch];
+            const tradCh = dictionary[ch] && dictionary[ch].traditional;
+            return (tradCh && charReadings[tradCh]) || null;
+          }
+        : null,
+      getContextDetails: lex ? (s) => lex.getWithPhraseFlags(s) : null,
+    };
+  } else {
+    opts = { ...opts, dictionary };
+  }
+
+  const cache = new Map();
+  let updated = 0;
+  let cleared = 0;
+  const sampleKeys = [];
+
+  for (const [key, record] of Object.entries(dictionary)) {
+    if (!record || !isMandarinBridgeEntry(record)) continue;
+    const headword = record.traditional || key;
+    let literalJp = cache.get(headword);
+    if (literalJp === undefined) {
+      literalJp = resolveLiteralJyutping(headword, opts);
+      cache.set(headword, literalJp);
+    }
+    const literalYale = literalJp ? jyutpingToYale(literalJp) : '';
+    const nextPrs = literalJp ? [{ jyutping: literalJp, yale: literalYale }] : [];
+
+    const curPrs = (record.entries && record.entries[0] && record.entries[0].pronunciations) || [];
+    const sameTop = (record.jyutping || '') === literalJp && (record.yale || '') === literalYale;
+    const sameEntryPr =
+      curPrs.length === nextPrs.length &&
+      (nextPrs.length === 0 || (curPrs[0].jyutping === literalJp && curPrs[0].yale === literalYale));
+
+    if (sameTop && sameEntryPr) continue;
+
+    record.jyutping = literalJp;
+    record.yale = literalYale;
+    if (Array.isArray(record.entries) && record.entries[0]) {
+      record.entries[0].pronunciations = nextPrs;
+    }
+    updated++;
+    if (!literalJp) cleared++;
+    if (sampleKeys.length < 12) sampleKeys.push(`${key}→${literalJp || '(空)'}`);
+  }
+
+  return { updated, cleared, sampleKeys };
+}
+
 function arg(name, fallback) {
   const i = process.argv.indexOf(name);
   return i > -1 && process.argv[i + 1] ? process.argv[i + 1] : fallback;
@@ -579,8 +730,34 @@ function main() {
   const defaultCompliance = path.resolve(root, '../app/tools/dict_release/data/compliance_rules.json');
   const compliancePath = arg('--compliance', fs.existsSync(defaultCompliance) ? defaultCompliance : null);
   const dryRun = process.argv.includes('--dry-run');
+  const variantsOnly = process.argv.includes('--variants-only');
+  const fixBridgeOnly = process.argv.includes('--fix-bridge-readings');
+  if (variantsOnly || fixBridgeOnly) {
+    // 單獨對現有 dictionary.json 執行異體字別名（第 7 步）及／或橋接詞字面粵拼修正（第 8 步）
+    console.log(`📖 讀取 ${dictPath} …`);
+    const dictionary = JSON.parse(fs.readFileSync(dictPath, 'utf8'));
+    const keysBefore = Object.keys(dictionary).length;
+    if (variantsOnly) {
+      const variants = applyVariantAliases(dictionary);
+      console.log(`7. 異體字別名：新鍵 ${variants.keysAdded}，補上 Words.hk 義項的鍵 ${variants.keysMerged.length}（${variants.keysMerged.slice(0, 12).join('、')}${variants.keysMerged.length > 12 ? ' …' : ''}）`);
+    }
+    if (fixBridgeOnly) {
+      const bridge = fixMandarinBridgeReadings(dictionary);
+      console.log(`8. 普粵橋接詞字面粵拼：更新 ${bridge.updated} 條（清空非漢字模板 ${bridge.cleared} 條；示例：${bridge.sampleKeys.join('、')}）`);
+    }
+    console.log(`   鍵：${keysBefore.toLocaleString()} → ${Object.keys(dictionary).length.toLocaleString()}`);
+    if (dryRun) {
+      console.log('--dry-run：不寫檔。');
+      return;
+    }
+    const tmp = `${dictPath}.tmp`;
+    fs.writeFileSync(tmp, JSON.stringify(dictionary, null, 2), 'utf8');
+    fs.renameSync(tmp, dictPath);
+    console.log(`💾 已寫入 ${path.relative(root, dictPath)}`);
+    return;
+  }
   if (!appPath || !zhoPath) {
-    console.error('用法：node --max-old-space-size=8192 scripts/sync-app-dictionary.js --app-entries <jsonl> --zho <zho_trans.jsonl.gz> [--compliance <rules.json>] [--dry-run]');
+    console.error('用法：node --max-old-space-size=8192 scripts/sync-app-dictionary.js --app-entries <jsonl> --zho <zho_trans.jsonl.gz> [--compliance <rules.json>] [--dry-run]\n      或：node --max-old-space-size=8192 scripts/sync-app-dictionary.js --variants-only [--dry-run]');
     process.exit(2);
   }
 
@@ -605,6 +782,8 @@ function main() {
   const kfcd = addKaifangcidian(dictionary, app, zho);
   const notes = flagMandarinNotes(dictionary);
   const compliance = applyComplianceRules(dictionary, complianceRules);
+  const variants = applyVariantAliases(dictionary);
+  const bridge = fixMandarinBridgeReadings(dictionary);
 
   const sample = (list) => list.slice(0, 12).join('、') + (list.length > 12 ? ' …' : '');
   console.log(`1. Words.hk：新增 ${ws.added.length} 個 id（${sample(ws.added)}），更新 ${ws.updated.length} 個 id（${sample(ws.updated)}）；新鍵 ${ws.keysAdded}，改動的鍵 ${ws.keysChanged}`);
@@ -616,6 +795,8 @@ function main() {
   console.log(`4. 開放粵語詞典：新增 ${kfcd.added} 條，簡體鍵 ${kfcd.aliases}；已有鍵而略過 ${kfcd.skipped.length}（${sample(kfcd.skipped)}）`);
   console.log(`5. 普粵對照的中文說明：標記 ${notes.defsFlagged} 個義項（${notes.keys.length} 個鍵）`);
   console.log(`6. 合規規則：移除 ${compliance.keysRemoved} 個違禁鍵，改寫 ${compliance.keysRewritten} 個補充詞鍵`);
+  console.log(`7. 異體字別名：新鍵 ${variants.keysAdded}，補上 Words.hk 義項的鍵 ${variants.keysMerged.length}（${sample(variants.keysMerged)}）`);
+  console.log(`8. 普粵橋接詞字面粵拼：更新 ${bridge.updated} 條（清空非漢字模板 ${bridge.cleared} 條）`);
   console.log(`   鍵：${keysBefore.toLocaleString()} → ${Object.keys(dictionary).length.toLocaleString()}`);
 
   if (dryRun) {

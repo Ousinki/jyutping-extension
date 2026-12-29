@@ -18,12 +18,19 @@ export {
   normalizeDef, hasDefText, isDefinitionless, csvCell, markdownCell, tsvCell, exportGloss, noDefinitionText,
 } from '../shared/dict-text.js';
 
+export {
+  SUPPORTED_UI_LANGS, DEFAULT_UI_LANG, CONTRAST_TARGET_LANGS, AI_EXPLAIN_LANGS,
+  matchSupportedUiLang, normalizeUiLang, resolveUiLang, localeMessagesPath, loadMergedLocaleMessages,
+  normalizeContrastTargetLang, resolveContrastTargetLang, resolveYueDefTargetLang,
+  normalizeAiExplainLang, resolveAiExplainLang,
+} from '../../lang-preferences.js';
+
 export const ZH_DATA_FILE = 'dictionary-zh.json';
 export const ZH_CHARMAP_FILE = 'zh-hant-to-hans.json';
 
-/** UI 語言是否為中文（zh-CN / zh-HK / zh-TW / zh-Hans / zh-Hant …） */
+/** UI 語言是否為中文或粵文（zh-CN / zh-HK / zh-TW / yue …） */
 export function isChineseUiLang(uiLang) {
-  return typeof uiLang === 'string' && /^zh/i.test(uiLang);
+  return typeof uiLang === 'string' && /^(zh|yue)/i.test(uiLang.trim());
 }
 
 /**

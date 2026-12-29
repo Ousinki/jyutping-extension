@@ -16,7 +16,7 @@
     "message": "<b>问题修复</b>：其他 Bug 修复。"
   },
   "clItem20": {
-    "message": "<b>全新 iOS App「JHK 粤语词典」上线</b>：离线查词、地道粤语发音、生词卡片复习，随时随地学粤语。<a class=\"changelog-link\" href=\"https://jyut.hk/#ios\" target=\"_blank\" rel=\"noopener noreferrer\">前往 jyut.hk 预览及下载 →</a>"
+    "message": "<b>全新 iOS App「JHK粤语词典」上线</b>：离线查词、地道粤语发音、生词卡片复习，随时随地学粤语。<a class=\"changelog-link\" href=\"https://jyut.hk/#ios\" target=\"_blank\" rel=\"noopener noreferrer\">前往 jyut.hk 预览及下载 →</a>"
   },
   "clItem21": {
     "message": "<b>生词本云端同步</b>：用邮箱验证码或 Google 登录（可选），生词本会在扩展、iOS App 及你其他已登录的浏览器之间自动同步；不登录也照常在本机使用。"
@@ -48,6 +48,9 @@
   "cmdInspectRuby": {
     "message": "区块粤语注音切换"
   },
+  "cmdToggleFullTranslate": {
+    "message": "全文自动翻译切换"
+  },
   "ctxMenuDisable": {
     "message": "暂停粤语悬浮词典",
     "description": "Context menu to disable extension"
@@ -64,6 +67,10 @@
     "message": "全文粤语注音",
     "description": "Context menu to toggle full page ruby annotations"
   },
+  "ctxMenuToggleFullTrans": {
+    "message": "全文自动翻译",
+    "description": "Context menu to toggle full page bidirectional translation"
+  },
   "ctxAddWord": {
     "message": "加入生词本",
     "description": "Context menu to add word to wordbook"
@@ -77,7 +84,7 @@
     "description": "extActionTitle"
   },
   "extDescription": {
-    "message": "鼠标悬停中文字，即看粤拼、释义和发音；生词本可与 iPhone 上的 JHK 粤语词典同步",
+    "message": "浏览网页时随时查阅粤拼、聆听发音、翻译与收藏生词。",
     "description": "extDescription"
   },
   "extName": {
@@ -96,7 +103,7 @@
     "message": "你是一个粤语语言专家。用户在阅读粤语文章时选中了一个词语，请根据上下文语境，用{targetLang}简要解释这个词在句中的具体含义（1-2句话）。只需要回复解释内容本身，不需要任何格式标记。\n\n【词语】{word}\n【句子】{sentence}"
   },
   "optAIEnable": {
-    "message": "启用 AI 翻译",
+    "message": "启用长按 AI 语境解析",
     "description": "optAIEnable"
   },
   "optAIEnableDesc": {
@@ -110,7 +117,7 @@
     "message": "英文 (English)"
   },
   "optAILangJA": {
-    "message": "日本語 (日文)"
+    "message": "日文 (日本語)"
   },
   "optAILangKO": {
     "message": "韩文 (한국어)"
@@ -153,7 +160,7 @@
     "description": "optAITip3"
   },
   "optAzureSettings": {
-    "message": "Azure Speech 设定",
+    "message": "Azure Speech 设置",
     "description": "optAzureSettings"
   },
   "optAzureSettingsDesc": {
@@ -253,7 +260,7 @@
     "description": "optDev"
   },
   "optEdgeSettings": {
-    "message": "Edge TTS 设定",
+    "message": "Edge TTS 设置",
     "description": "optEdgeSettings"
   },
   "optEdgeSettingsDesc": {
@@ -309,7 +316,7 @@
     "description": "optFeedback"
   },
   "optFeedbackDesc": {
-    "message": "如果您有任何功能建议或遇到 Bug，欢迎在这里直接告诉我，或者发送电邮至 ousinki@outlook.com！",
+    "message": "如果您有任何功能建议或遇到 Bug，欢迎在这里直接告诉我！",
     "description": "optFeedbackDesc"
   },
   "optFeedbackForm": {
@@ -392,6 +399,14 @@
     "message": "词典与译文数据许可（版权声明与全文）",
     "description": "optFooterDataLicense"
   },
+  "optAnalyticsTitle": {
+    "message": "匿名使用统计",
+    "description": "optAnalyticsTitle"
+  },
+  "optAnalyticsDesc": {
+    "message": "发送匿名的功能使用次数与扩展版本以协助改进产品（绝不包含浏览网址、查词文字、生词本或账号资料）",
+    "description": "optAnalyticsDesc"
+  },
   "optFormat": {
     "message": "发音显示格式",
     "description": "optFormat"
@@ -422,6 +437,12 @@
     "message": "悬停触发按键",
     "description": "optHoverModifier"
   },
+  "optCompactExpandKey": {
+    "message": "展开完整词典按键"
+  },
+  "optCompactExpandKeyNone": {
+    "message": "无"
+  },
   "optHoverModifierDesc": {
     "message": "按住特定按键时才显示完整词典，避免日常干扰",
     "description": "optHoverModifierDesc"
@@ -449,6 +470,24 @@
   },
   "optInspectModeTitle": {
     "message": "全文注音"
+  },
+  "optInspectEngineTitle": {
+    "message": "注音渲染方式"
+  },
+  "optInspectEngineDesc": {
+    "message": "选择整页注音的排版引擎。"
+  },
+  "optInspectEngineRuby": {
+    "message": "词典分词标注"
+  },
+  "optInspectEngineJyutfont": {
+    "message": "粤拼字体模式"
+  },
+  "optInspectEngineHintRuby": {
+    "message": "词典分词＋上下文消歧，支持逐词悬停查词与自定义音标样式。"
+  },
+  "optInspectEngineHintJyutfont": {
+    "message": "以内置 OpenType 粤拼字体直接渲染（盲测准确率 97.7%），不改动网页结构，拖选复制仍为纯汉字。"
   },
   "optInspectOpacityDesc": {
     "message": "调整上方注音的透明度。"
@@ -482,7 +521,7 @@
     "message": "音标排版风格"
   },
   "optInspectToneStyleDesc": {
-    "message": "选择全文注音时，音调数字是显示在后方还是右上角角标。"
+    "message": "选择全文注音时，声调数字显示在后方、右上角角标或隐藏。"
   },
   "optInspectToneStyleTitle": {
     "message": "音调数字显示方式"
@@ -592,7 +631,7 @@
     "message": "点击中间箭头可切换“译为目标语言”或“译为粤语”"
   },
   "optParaTransEngine": {
-    "message": "段落翻译引擎"
+    "message": "翻译引擎"
   },
   "optParaTransEngineAI": {
     "message": "AI"
@@ -608,8 +647,23 @@
     "description": "optParaTransKey"
   },
   "optParaTransKeyDesc": {
-    "message": "鼠标停在一段文字上时，按此键进行段落翻译，显示在原文下方；再按一次移除（需先配置 AI 翻译）",
+    "message": "鼠标停在一段文字上时，按此键进行段落双向翻译；再按一次还原",
     "description": "optParaTransKeyDesc"
+  },
+  "optFullPageTransKey": {
+    "message": "全文翻译快捷键"
+  },
+  "optFullPageTransKeyDesc": {
+    "message": "一键开启整页自动双向翻译（仅翻译视口可见段落并随滚动加载；再按一次还原整页）"
+  },
+  "optFullPageTransRecording": {
+    "message": "请按下组合键…"
+  },
+  "optFullPageTransDisable": {
+    "message": "关闭"
+  },
+  "optFullPageTransReset": {
+    "message": "恢复默认"
   },
   "optParaTransLangYue": {
     "message": "粤语 (广东话)"
@@ -638,7 +692,7 @@
     "description": "optParaTransModeReplace"
   },
   "optParaTransTitle": {
-    "message": "段落翻译"
+    "message": "段落与全文翻译"
   },
   "optPlaying": {
     "message": "正在播放..."
@@ -648,7 +702,7 @@
     "description": "optPopupStyle"
   },
   "optPopupStyleDesc": {
-    "message": "完整模式显示词义；精简模式仅显示音标",
+    "message": "完整模式显示词义与例句；精简模式仅显示音标小签；内嵌注音直接在字顶嵌上粤拼",
     "description": "optPopupStyleDesc"
   },
   "optPopupStyleHanaMin": {
@@ -681,16 +735,19 @@
   "optRubyBgSolid": {
     "message": "实色背景"
   },
+  "optRubyBgTab": {
+    "message": "书签色签"
+  },
   "optRubyHoverStyle": {
     "message": "悬停字体样式",
     "description": "optRubyHoverStyle"
   },
   "optRubyHoverStyleDesc": {
-    "message": "选择 Ruby 模式下悬停时的字体颜色效果",
+    "message": "选择内嵌注音模式下悬停词语的着色与标记方式",
     "description": "optRubyHoverStyleDesc"
   },
   "optRubyRtBgToggle": {
-    "message": "Ruby 注音背景模式"
+    "message": "注音背景样式"
   },
   "optSend": {
     "message": "发送反馈",
@@ -735,7 +792,7 @@
     "description": "optStyleFull"
   },
   "optStyleRuby": {
-    "message": "网页内嵌 Ruby",
+    "message": "内嵌注音",
     "description": "optStyleRuby"
   },
   "optSubtitle": {
@@ -757,11 +814,11 @@
     "description": "optTTSEngineDesc"
   },
   "optTTSSettings": {
-    "message": "语音设定 (TTS)",
+    "message": "语音设置 (TTS)",
     "description": "optTTSSettings"
   },
   "optTestAI": {
-    "message": " 测试 AI 连接",
+    "message": "测试 AI 连接",
     "description": "optTestAI"
   },
   "optTestTTS": {
@@ -787,6 +844,9 @@
   },
   "optThemeModeDesc": {
     "message": "选择书布版本，纸面可固定浅色 / 深色，或跟随系统、网页明暗自动切换"
+  },
+  "optThemeCompactDesc": {
+    "message": "选择精简音标小签的书布配色"
   },
   "optThemeModeAutoTime": {
     "message": "定时自动切换（白天 / 夜间）",
@@ -870,11 +930,11 @@
     "message": "右上角角标 (如 jyut⁶)"
   },
   "optTransDesc1": {
-    "message": "选中粤语文本后双击选区，同时显示普通话和英文翻译",
+    "message": "双击（或单击）选中的粤语文本，即可在悬浮窗同时查看多语对照译文",
     "description": "optTransDesc1"
   },
   "optTransDesc2": {
-    "message": "使用 Bing 翻译引擎（原生支持粤语，免费无需配置）",
+    "message": "默认采用 Bing 翻译引擎（原生支持粤语，免配置），亦可切换为自定义 AI",
     "description": "optTransDesc2"
   },
   "optTransEnglish": {
@@ -902,7 +962,7 @@
     "description": "optTransMandarin"
   },
   "optTransSettings": {
-    "message": "翻译设定",
+    "message": "翻译设置",
     "description": "optTransSettings"
   },
   "optTransTrigger": {
@@ -918,7 +978,7 @@
     "description": "optTransTriggerDblclick"
   },
   "optTransTriggerDesc": {
-    "message": "选择如何触发 Bing 翻译功能",
+    "message": "选择如何触发选区划词翻译",
     "description": "optTransTriggerDesc"
   },
   "optVoice": {
@@ -1193,7 +1253,7 @@
     "message": "粤语释义目标语言"
   },
   "optTargetLangFollowsUiLangNote": {
-    "message": "💡 目标语言将自动跟随当前「界面语言」（当前：$LANG$）。如需更改，请在页面右上角切换「界面语言」。",
+    "message": "💡 当前生效的目标语言为：$LANG$（默认自动跟随界面语言，亦可在页面中单独指定）。",
     "placeholders": {
       "lang": {
         "content": "$1"
@@ -1527,7 +1587,7 @@
     "message": "取消"
   },
   "dictReportSend": {
-    "message": "发送报告"
+    "message": "发送"
   },
   "dictReportSent": {
     "message": "报告已送出"
@@ -1650,7 +1710,7 @@
     "description": "wnHeroEyebrow"
   },
   "wnAppName": {
-    "message": "JHK 粤语词典",
+    "message": "JHK粤语词典",
     "description": "wnAppName"
   },
   "wnHeroTagline": {
@@ -1718,7 +1778,7 @@
     "description": "wnSyncTitle"
   },
   "wnSyncBody": {
-    "message": "用邮箱验证码或 Google 登录后，浏览器里的生词本会自动与 iPhone 上的 JHK 粤语词典，以及你其他已登录的浏览器同步。登录完全可选——不登录，一切照常在本机运行。",
+    "message": "用邮箱验证码或 Google 登录后，浏览器里的生词本会自动与 iPhone 上的 JHK粤语词典，以及你其他已登录的浏览器同步。登录完全可选——不登录，一切照常在本机运行。",
     "description": "wnSyncBody"
   },
   "wnSyncCta": {
@@ -1823,5 +1883,146 @@
   "optFooterPrivacy": {
     "message": "隐私政策",
     "description": "optFooterPrivacy"
+  },
+  "optToggleExtShortcutTitle": {
+    "message": "词典总开关快捷键"
+  },
+  "optPopupAlign": {
+    "message": "弹窗对齐"
+  },
+  "optPopupAlignLeft": {
+    "message": "左对齐单词"
+  },
+  "optPopupAlignCenter": {
+    "message": "居中对齐"
+  },
+  "optAccountSettings": {
+    "message": "账号与同步"
+  },
+  "optContrastTargetLang": {
+    "message": "翻译对照语言"
+  },
+  "optContrastTargetLangDesc": {
+    "message": "当原文已是粤语时（段落双向翻译、Telegram 翻译、[粤] 释义翻译），默认翻译为此语言"
+  },
+  "optContrastLangAuto": {
+    "message": "自动跟随界面（粤文界面默认繁体书面语）"
+  },
+  "optContrastLangZhHant": {
+    "message": "繁体中文（书面语）"
+  },
+  "optContrastLangZhHans": {
+    "message": "简体中文"
+  },
+  "optContrastLangEn": {
+    "message": "英文 (English)"
+  },
+  "optContrastLangJa": {
+    "message": "日文 (日本語)"
+  },
+  "optContrastLangKo": {
+    "message": "韩文 (한국어)"
+  },
+  "optAiExplainLang": {
+    "message": "AI 解说语言"
+  },
+  "optAiExplainLangDesc": {
+    "message": "选择 AI 语境词义解析与 AI 随身问答所使用的讲解语言"
+  },
+  "optAiExplainLangAuto": {
+    "message": "自动跟随界面语言"
+  },
+  "optAiExplainLangYue": {
+    "message": "粤文（广东话口语）"
+  },
+  "optAiExplainLangZhHK": {
+    "message": "繁体中文（书面语）"
+  },
+  "optAiExplainLangZhCN": {
+    "message": "简体中文"
+  },
+  "optAiExplainLangEn": {
+    "message": "英文 (English)"
+  },
+  "optAiExplainLangJa": {
+    "message": "日文 (日本語)"
+  },
+  "optAiExplainLangKo": {
+    "message": "韩文 (한국어)"
+  },
+  "optSettings": {
+    "message": "设置"
+  },
+  "optAzureRegionPlaceholder": {
+    "message": "区域 (例如: eastasia, koreacentral, southeastasia)"
+  },
+  "optUiThemeLight": {
+    "message": "浅色模式"
+  },
+  "optUiThemeDark": {
+    "message": "深色模式"
+  },
+  "optUiThemeAuto": {
+    "message": "跟随系统"
+  },
+  "optSwatchYellow": {
+    "message": "暖金黄"
+  },
+  "optSwatchBlue": {
+    "message": "天青蓝"
+  },
+  "optSwatchRed": {
+    "message": "珊瑚红"
+  },
+  "optSwatchGreen": {
+    "message": "松青绿"
+  },
+  "optSwatchGray": {
+    "message": "暖石灰"
+  },
+  "optSwatchUnderline": {
+    "message": "虚线下划线"
+  },
+  "optSwatchBorder": {
+    "message": "虚线边框"
+  },
+  "optClothWine": {
+    "message": "酒红"
+  },
+  "optClothHarbour": {
+    "message": "维港靛"
+  },
+  "optClothPine": {
+    "message": "松绿"
+  },
+  "optClothPuerh": {
+    "message": "普洱琥珀"
+  },
+  "optClothAubergine": {
+    "message": "茄紫"
+  },
+  "optPreviewSpeakWord": {
+    "message": "点击朗读整词 (TTS)"
+  },
+  "optPreviewSpeakChars": {
+    "message": "点击逐字朗读 (真人单字录音)"
+  },
+  "optPreviewToggleExamples": {
+    "message": "点击展开／收起例句"
+  },
+  "optPreviewTranslateDef": {
+    "message": "点击翻译此释义"
+  },
+  "optPreviewPlayExample": {
+    "message": "播放例句 (TTS)"
+  },
+  "optPreviewPlayYueTrans": {
+    "message": "朗读粤语译文"
+  },
+  "optPreviewPlayAudio": {
+    "message": "播放发音"
+  },
+  "optLightboxClose": {
+    "message": "关闭 (Esc)"
   }
 }

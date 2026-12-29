@@ -38,12 +38,14 @@
   padding: 0;
   /* 統一的投影濾鏡，讓本體與箭頭的陰影完美融合 (仿 10ten) */
   filter: drop-shadow(0px 2px 6px rgba(0, 0, 0, 0.15));
-  --popup-font-zh: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang TC", "PingFang HK",
-    "Microsoft JhengHei", "Microsoft JhengHei UI", "MingLiU", "MingLiU-ExtB",
-    "PMingLiU", "PMingLiU-ExtB", "SimSun", "SimSun-ExtB", "Songti TC",
-    "Songti SC", "STSong", "Apple LiSung", "LiSong Pro", "HanaMinB", "HanaMinA",
-    sans-serif;
-  --popup-font-en: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, monospace;
+  --popup-font-zh: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang HK", "PingFang TC",
+    "PingFang SC", "Microsoft JhengHei", "Microsoft JhengHei UI", "Microsoft YaHei", "Microsoft YaHei UI",
+    "Noto Sans CJK HK", "Noto Sans CJK TC", "Noto Sans CJK SC", "Noto Sans HK", "Noto Sans TC", "Noto Sans SC",
+    "Source Han Sans HC", "Source Han Sans TC", "WenQuanYi Micro Hei", "PMingLiU", "PMingLiU-ExtB",
+    "MingLiU", "MingLiU-ExtB", "SimSun", "SimSun-ExtB", "Songti TC", "Songti SC", "STSong",
+    "Apple LiSung", "LiSong Pro", "HanaMinB", "HanaMinA", sans-serif;
+  --popup-font-en: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, "Cascadia Mono", Consolas,
+    "DejaVu Sans Mono", "Liberation Mono", "Ubuntu Mono", monospace;
 }
 
 #cantonese-popup-dict,
@@ -751,6 +753,37 @@
   text-decoration: underline;
 }
 
+/* 未收錄詞的「機器翻譯」按鈕：文字連結樣式；點擊後才把詞語送去翻譯 */
+#cantonese-popup-dict .jhk-mt-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  padding: 0;
+  margin: 0;
+  font: inherit;
+  color: var(--popup-accent);
+  cursor: pointer;
+  pointer-events: auto;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  border-radius: 3px;
+}
+
+#cantonese-popup-dict .jhk-mt-btn:hover {
+  opacity: 0.8;
+}
+
+#cantonese-popup-dict .jhk-mt-btn:focus-visible {
+  outline: 2px solid var(--popup-accent);
+  outline-offset: 2px;
+}
+
+#cantonese-popup-dict .jhk-mt-btn:disabled {
+  cursor: default;
+  opacity: 0.7;
+  text-decoration: none;
+}
+
 /* 僅在粵語釋義正文中保留常駐下劃線 */
 #cantonese-popup-dict .def-content-text .see-also-link {
   text-decoration: underline;
@@ -1280,7 +1313,7 @@
   font-size: 15px !important;
   font-weight: 500 !important;
   color: var(--popup-accent) !important;
-  font-family: system-ui, -apple-system, sans-serif !important;
+  font-family: var(--popup-font-en, ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, monospace) !important;
   letter-spacing: 0 !important;
   line-height: 1.2 !important;
   transition: opacity 0.15s ease, color 0.15s ease;
@@ -1352,16 +1385,23 @@ ruby.jyutping-hover-ruby:hover {
   color: var(--ruby-hover-color, #8A1C1C) !important;
 }
 
-/* Ruby 懸停色：深紅 (預設) */
-ruby.jyutping-hover-ruby.hl-ruby-red { --ruby-hover-color: #8A1C1C; }
-/* Ruby 懸停色：藍色 */
-ruby.jyutping-hover-ruby.hl-ruby-blue { --ruby-hover-color: #1565C0; }
-/* Ruby 懸停色：綠色 */
-ruby.jyutping-hover-ruby.hl-ruby-green { --ruby-hover-color: #2E7D32; }
-/* Ruby 懸停色：橙色 */
-ruby.jyutping-hover-ruby.hl-ruby-orange { --ruby-hover-color: #E65100; }
-/* Ruby 懸停色：紫色 */
-ruby.jyutping-hover-ruby.hl-ruby-purple { --ruby-hover-color: #6A1B9A; }
+/* 內嵌注音懸停色：五款書布墨水（淺底 / 暗底雙組高對比配色） */
+ruby.jyutping-hover-ruby.hl-ruby-red,
+ruby.jyutping-hover-ruby.hl-ruby-underline,
+ruby.jyutping-hover-ruby.hl-ruby-border { --ruby-hover-color: #8A1C1C; }
+ruby.jyutping-hover-ruby.hl-ruby-blue { --ruby-hover-color: #2B4C7E; }
+ruby.jyutping-hover-ruby.hl-ruby-green { --ruby-hover-color: #2A5C48; }
+ruby.jyutping-hover-ruby.hl-ruby-orange { --ruby-hover-color: #8C4A1C; }
+ruby.jyutping-hover-ruby.hl-ruby-purple { --ruby-hover-color: #5C3566; }
+
+ruby.jyutping-hover-ruby.dark-bg,
+ruby.jyutping-hover-ruby.dark-bg.hl-ruby-red,
+ruby.jyutping-hover-ruby.dark-bg.hl-ruby-underline,
+ruby.jyutping-hover-ruby.dark-bg.hl-ruby-border { --ruby-hover-color: #EA8085; }
+ruby.jyutping-hover-ruby.dark-bg.hl-ruby-blue { --ruby-hover-color: #8AB0E8; }
+ruby.jyutping-hover-ruby.dark-bg.hl-ruby-green { --ruby-hover-color: #82C9A8; }
+ruby.jyutping-hover-ruby.dark-bg.hl-ruby-orange { --ruby-hover-color: #E5A86E; }
+ruby.jyutping-hover-ruby.dark-bg.hl-ruby-purple { --ruby-hover-color: #C99CE0; }
 
 /* Ruby 虛線下劃線 */
 ruby.jyutping-hover-ruby.hl-ruby-underline:hover {
@@ -1412,19 +1452,25 @@ ruby.jyutping-hover-ruby:hover {
 }
 
 #cantonese-popup-dict.popup-ruby-mode .popup-main {
+  position: relative !important;
+  overflow: visible !important;
+  display: flex !important;
+  align-items: flex-end !important;
+  line-height: 1 !important;
   padding: 0 !important;
   margin: 0 !important;
   background: transparent !important;
 }
 
 .ruby-floating-text {
-  display: inline-block !important;
-  font-family: var(--jyutping-rt-font, system-ui, -apple-system, sans-serif) !important;
+  display: block !important;
+  pointer-events: auto !important;
+  font-family: var(--popup-font-en, var(--jyutping-rt-font, ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, monospace)) !important;
   font-size: 11px !important;
-  opacity: var(--jyutping-rt-opacity, 0.85);
-  font-weight: normal;
+  opacity: var(--jyutping-rt-opacity, 0.94);
+  font-weight: 500;
   text-transform: none;
-  line-height: 1;
+  line-height: 1.15;
   text-align: center;
   white-space: nowrap;
   padding: 0 !important;
@@ -1432,22 +1478,75 @@ ruby.jyutping-hover-ruby:hover {
   transition: opacity 0.2s ease, color 0.2s ease;
 }
 
-/* 實色背景模式 */
-#cantonese-popup-dict.popup-ruby-mode.with-bg .ruby-floating-text {
-  background-color: rgba(255, 255, 255, 0.95) !important;
-  border: 1px solid rgba(0, 0, 0, 0.15) !important;
-  padding: 1px 4px !important;
-  border-radius: 3px !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15) !important;
+/* 書籤色籤模式（1:1 對齊 Rubi Superscript Ruby）：緊湊上圓下平色籤，#1a1a1a 炭底疊半透明寶石底色，0px 零間隙緊貼詞頂 */
+#cantonese-popup-dict.popup-ruby-mode.tab-bg .ruby-floating-text {
+  background-image: linear-gradient(var(--ruby-tab-wash, rgba(224, 62, 82, 0.26)), var(--ruby-tab-wash, rgba(224, 62, 82, 0.26))), linear-gradient(#1a1a1a, #1a1a1a) !important;
+  background-color: #1a1a1a !important;
+  color: var(--ruby-tab-fg, #FFB3C1) !important;
+  font-family: var(--popup-font-en, var(--jyutping-rt-font, ui-monospace, SFMono-Regular, "SF Mono", Menlo, Monaco, Consolas, monospace)) !important;
+  font-size: 9.5px !important;
+  font-weight: 600 !important;
+  letter-spacing: 0.4px !important;
+  line-height: 1 !important;
+  padding: 2px 4px 1px 4px !important;
+  border: none !important;
+  border-radius: 4px 4px 0 0 !important;
+  box-shadow: none !important;
   opacity: 1 !important;
 }
 
-/* 暗色背景自適應 */
+/* 跨行詞語切口直角（首段右上直角、末段左上直角、三行中段雙直角），並對無圓角的直角切口側做視覺內距收窄補償
+   （消除 90° 直角無弧度收口 + 右上角標聲調字下方留白 + 末尾 letter-spacing 疊加造成的右側空隙偏大感） */
+#cantonese-popup-dict.popup-ruby-mode.tab-bg .ruby-floating-text.tab-open-right {
+  border-radius: 4px 0 0 0 !important;
+  padding-right: 2px !important;
+}
+#cantonese-popup-dict.popup-ruby-mode.tab-bg .ruby-floating-text.tab-open-left {
+  border-radius: 0 4px 0 0 !important;
+  padding-left: 2.5px !important;
+}
+#cantonese-popup-dict.popup-ruby-mode.tab-bg .ruby-floating-text.tab-open-left.tab-open-right {
+  border-radius: 0 !important;
+  padding-left: 2.5px !important;
+  padding-right: 2px !important;
+}
+
+/* 視口頂部空間不足翻至詞底時：反轉為上平下圓緊貼詞底（支援跨行詞逐片獨立翻轉與切口直角） */
+#cantonese-popup-dict.popup-ruby-mode.tab-bg.tab-below .ruby-floating-text,
+#cantonese-popup-dict.popup-ruby-mode.tab-bg .ruby-floating-text.tab-below {
+  padding: 1px 4px 2px 4px !important;
+  border-radius: 0 0 4px 4px !important;
+}
+#cantonese-popup-dict.popup-ruby-mode.tab-bg .ruby-floating-text.tab-below.tab-open-right {
+  border-radius: 0 0 0 4px !important;
+  padding-right: 2px !important;
+}
+#cantonese-popup-dict.popup-ruby-mode.tab-bg .ruby-floating-text.tab-below.tab-open-left {
+  border-radius: 0 0 4px 0 !important;
+  padding-left: 2.5px !important;
+}
+#cantonese-popup-dict.popup-ruby-mode.tab-bg .ruby-floating-text.tab-below.tab-open-left.tab-open-right {
+  border-radius: 0 !important;
+  padding-left: 2.5px !important;
+  padding-right: 2px !important;
+}
+
+/* 實色背景模式：暖象牙紙色膠囊 */
+#cantonese-popup-dict.popup-ruby-mode.with-bg .ruby-floating-text {
+  background-color: rgba(255, 253, 249, 0.97) !important;
+  border: 1px solid rgba(62, 46, 36, 0.2) !important;
+  padding: 2px 5px !important;
+  border-radius: 4px !important;
+  box-shadow: 0 2px 6px rgba(42, 34, 36, 0.12) !important;
+  opacity: 1 !important;
+}
+
+/* 暗色背景自適應：暖曜石膠囊 + 亮色高對比墨水 */
 #cantonese-popup-dict.popup-ruby-mode.with-bg.dark-bg .ruby-floating-text {
-  background-color: rgba(40, 40, 40, 0.95) !important;
-  border: 1px solid rgba(255, 255, 255, 0.2) !important;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5) !important;
-  color: var(--ruby-hover-color, #FFD54F) !important;
+  background-color: rgba(50, 44, 45, 0.97) !important;
+  border: 1px solid rgba(255, 247, 243, 0.22) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.55) !important;
+  color: var(--ruby-hover-color, #EA8085) !important;
 }
 
 /* 消散背景模式：注音本身無背景，擦除效果由主 DOM 遮罩層實現 */
@@ -1455,11 +1554,14 @@ ruby.jyutping-hover-ruby:hover {
   background: transparent !important;
   border: none !important;
   box-shadow: none !important;
+  opacity: 1 !important;
 }
 
-/* 消散背景 + 暗色自適應 */
+/* 無背景 / 消散背景 + 暗色自適應 */
+#cantonese-popup-dict.popup-ruby-mode.dark-bg .ruby-floating-text,
 #cantonese-popup-dict.popup-ruby-mode.fade-bg.dark-bg .ruby-floating-text {
-  color: var(--ruby-hover-color, #FFD54F) !important;
+  color: var(--ruby-hover-color, #EA8085) !important;
+  opacity: 0.98 !important;
 }
 
 /* ========== Toast 提示框樣式 ========== */
@@ -1557,6 +1659,10 @@ ruby.jyutping-ruby-injected rt {
   /* 使用 transform 進一步縮放（若瀏覽器有最小字號限制） */
   transform: scale(0.9);
   transform-origin: center bottom;
+}
+
+ruby.jyutping-ruby-injected > rt::after {
+  content: attr(data-rt);
 }
 
 /* ========== 左側子詞與單字浮出面板 (Subwords Flyout) ========== */
@@ -1761,7 +1867,7 @@ ruby.jyutping-ruby-injected rt {
 }
 
 #cantonese-popup-dict .word-text {
-  font-family: var(--jy-serif) !important;
+  font-family: var(--popup-headword-font, var(--jy-serif)) !important;
   font-size: 23px;
   font-weight: 600;
   line-height: 1.2;
@@ -2316,11 +2422,30 @@ ruby.jyutping-ruby-injected rt {
   }
 }
 
-/* ── 滾動區底部淡出提示：下方仍有內容時柔和淡出最後一行，捲到底自動消失 ── */
+/* ── 滾動區底部漸隱折疊提示：下方仍有內容時以多段曲線柔和淡出，並於底緣浮現極淡向下微標，捲到底自動消失 ── */
 #cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-main-body.jy-more-below,
 #cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-examples.jy-more-below {
-  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
-  mask-image: linear-gradient(to bottom, #000 calc(100% - 36px), transparent);
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), rgba(0, 0, 0, 0.56) calc(100% - 24px), rgba(0, 0, 0, 0.14) calc(100% - 8px), transparent 100%);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 48px), rgba(0, 0, 0, 0.56) calc(100% - 24px), rgba(0, 0, 0, 0.14) calc(100% - 8px), transparent 100%);
+}
+
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-main {
+  position: relative;
+}
+
+#cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-main.jy-col-more-below::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  bottom: 4px;
+  width: 12px;
+  height: 6px;
+  transform: translateX(-50%);
+  pointer-events: none;
+  background-color: var(--popup-text-muted);
+  opacity: 0.45;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 6'%3E%3Cpath d='M1.5 1.25 6 4.75 10.5 1.25' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 6'%3E%3Cpath d='M1.5 1.25 6 4.75 10.5 1.25' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E") center / contain no-repeat;
 }
 
 /* ==========================================================================
@@ -2551,4 +2676,226 @@ ruby.jyutping-ruby-injected rt {
 /* 分頁列與上方內容至少保持原有的 10px 間距（margin-top 已讓給 auto） */
 #cantonese-popup-dict:not(.compact-mode):not(.popup-ruby-mode) .popup-main-body > :has(+ .pos-tabs-bar) {
   margin-bottom: 10px;
+}
+
+/* ── 詞條反饋表單（書布標題帶 + 檔案紙面正文，與頂部書布箭頭無縫銜接） ── */
+#cantonese-popup-dict .popup-report-form {
+  display: none;
+  flex-direction: column;
+  width: 100%;
+  box-sizing: border-box;
+}
+
+#cantonese-popup-dict .report-form-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 10px 10px 14px;
+  background: var(--popup-divider);
+  border-bottom: 1px solid var(--popup-border);
+}
+
+#cantonese-popup-dict.popup-theme-bookcloth .report-form-header {
+  background: var(--jy-bookcloth-img, none) right center / cover no-repeat, var(--jy-cloth);
+  border-bottom: 1px solid var(--jy-cloth-line, var(--jy-cloth-deep, #541d23));
+}
+
+#cantonese-popup-dict .report-form-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13.5px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  color: var(--jy-ivory, var(--popup-word-color, #fff7f3));
+  min-width: 0;
+}
+
+#cantonese-popup-dict .report-form-title-wrap svg {
+  stroke: var(--jy-ivory-secondary, currentColor);
+  flex-shrink: 0;
+}
+
+#cantonese-popup-dict .report-cancel-icon {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--jy-ivory-secondary, var(--popup-text-muted));
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  outline: none !important;
+  box-shadow: none !important;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+#cantonese-popup-dict .report-cancel-icon:hover {
+  background: var(--jy-ivory-disc, rgba(255, 247, 243, 0.14));
+  color: var(--jy-ivory, #fff7f3);
+}
+
+#cantonese-popup-dict .report-form-body {
+  padding: 12px 14px 13px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+#cantonese-popup-dict .report-context-card {
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--popup-btn-bg, rgba(0, 0, 0, 0.03));
+  border: 1px solid var(--popup-divider-strong, var(--popup-divider));
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+#cantonese-popup-dict .report-word-row {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  flex-wrap: wrap;
+  line-height: 1.35;
+}
+
+#cantonese-popup-dict .report-word-label,
+#cantonese-popup-dict .report-sentence-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--popup-text-label, var(--popup-text-muted));
+}
+
+#cantonese-popup-dict .report-word-preview {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--popup-text);
+}
+
+#cantonese-popup-dict .report-jp-preview {
+  font-family: var(--popup-font-en, ui-monospace, SFMono-Regular, Menlo, monospace);
+  font-size: 12px;
+  color: var(--popup-accent);
+}
+
+#cantonese-popup-dict .report-sentence-row {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.48;
+  color: var(--popup-text-muted);
+  word-break: break-word;
+}
+
+#cantonese-popup-dict .report-word-mark {
+  background: var(--popup-active-bg, rgba(138, 43, 51, 0.1));
+  color: var(--popup-text);
+  font-weight: 500;
+  padding: 0 2px;
+  border-radius: 2px;
+}
+
+#cantonese-popup-dict .report-textarea {
+  width: 100%;
+  min-height: 78px;
+  padding: 8px 10px;
+  border: 1px solid var(--popup-border);
+  border-radius: 6px;
+  background: var(--popup-bg);
+  color: var(--popup-text);
+  font-family: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  resize: none;
+  box-sizing: border-box;
+  outline: none !important;
+  box-shadow: none !important;
+  -webkit-appearance: none;
+  transition: border-color 0.15s ease;
+}
+
+#cantonese-popup-dict .report-textarea::placeholder {
+  color: var(--popup-text-muted);
+  opacity: 0.72;
+}
+
+#cantonese-popup-dict .report-textarea:focus {
+  border-color: var(--popup-accent);
+}
+
+#cantonese-popup-dict .report-textarea.is-empty-error {
+  border-color: #d94848 !important;
+}
+
+#cantonese-popup-dict .report-form-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#cantonese-popup-dict .report-status-msg {
+  font-size: 11.5px;
+  line-height: 1.3;
+  color: #d94848;
+  flex: 1;
+  min-width: 0;
+}
+
+#cantonese-popup-dict .report-send-btn {
+  padding: 5px 16px;
+  border: none;
+  border-radius: 6px;
+  background: var(--popup-btn-speaking, var(--popup-accent));
+  color: var(--popup-btn-speaking-text, #fff7f3);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  cursor: pointer;
+  flex-shrink: 0;
+  outline: none !important;
+  box-shadow: none !important;
+  transition: opacity 0.15s ease, transform 0.1s ease, background-color 0.15s ease;
+}
+
+#cantonese-popup-dict .report-send-btn:hover {
+  opacity: 0.9;
+}
+
+#cantonese-popup-dict .report-send-btn:active {
+  transform: scale(0.98);
+}
+
+#cantonese-popup-dict .report-send-btn.is-sent {
+  background: #2e7d4f !important;
+  color: #fff7f3 !important;
+  opacity: 1 !important;
+}
+
+/* ── 內嵌注音模式終局隔離：覆蓋後段 .popup-theme-bookcloth 的 drop-shadow 與 .popup-inner 的 9px 圓角／overflow:hidden，
+   防止上圓下平色籤底角被裁切成膠囊或帶出書布外框投影 ── */
+#cantonese-popup-dict.popup-ruby-mode {
+  background: none !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  filter: none !important;
+  overflow: visible !important;
+}
+
+#cantonese-popup-dict.popup-ruby-mode .popup-inner {
+  background: none !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  overflow: visible !important;
 }

@@ -11,6 +11,7 @@ export function installFakeChrome({ local = {}, sync = {} } = {}) {
   };
   const menus = new Map();
   const menuLog = [];
+  const actionState = { badgeText: null, badgeBackgroundColor: null, iconPath: null };
   const area = (name) => ({
     get: async (keys) => {
       const list = keys == null ? Object.keys(stores[name]) : Array.isArray(keys) ? keys : typeof keys === 'string' ? [keys] : Object.keys(keys);
@@ -45,6 +46,12 @@ export function installFakeChrome({ local = {}, sync = {} } = {}) {
       lastError: undefined,
     }, { get: (t, p) => (p in t ? t[p] : stub(`runtime.${String(p)}`)) }),
     storage: { local: area('local'), sync: area('sync'), session: area('local'), onChanged: event('storage.onChanged') },
+    action: new Proxy({
+      setBadgeText: ({ text }) => { actionState.badgeText = text; return Promise.resolve(); },
+      setBadgeBackgroundColor: ({ color }) => { actionState.badgeBackgroundColor = color; return Promise.resolve(); },
+      setIcon: ({ path }) => { actionState.iconPath = path; return Promise.resolve(); },
+      onClicked: event('action.onClicked'),
+    }, { get: (t, p) => (p in t ? t[p] : stub(`action.${String(p)}`)) }),
     i18n: { getMessage: () => 'BROWSER-LOCALE-TITLE', getUILanguage: () => 'en-US' },
     contextMenus: {
       ACTION_MENU_TOP_LEVEL_LIMIT: 6,
@@ -75,7 +82,7 @@ export function installFakeChrome({ local = {}, sync = {} } = {}) {
   const fire = async (name, ...args) => {
     for (const fn of listeners.get(name) || []) await fn(...args);
   };
-  return { chrome, stores, menus, menuLog, fire, setLocal: area('local').set, setSync: area('sync').set };
+  return { chrome, stores, menus, menuLog, actionState, fire, setLocal: area('local').set, setSync: area('sync').set };
 }
 
 export const settle = async (ms = 20) => { for (let i = 0; i < 5; i++) await new Promise((r) => setTimeout(r, ms)); };

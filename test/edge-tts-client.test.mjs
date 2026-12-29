@@ -85,4 +85,55 @@ describe('Edge TTS client', () => {
     assert.deepEqual(JSON.parse(fetch.calls[0].opts.body), { input: '你好', jyutping: 'nei5 hou2', voice: 'zh-HK-HiuMaanNeural', model: 'tts-1', speed: 1.2 });
     assert.equal(blob.size, 3);
   });
+
+  // 掛住不回應的伺服器：只有 signal 中止時才結束（真正的 fetch 也是這樣）
+  const hangingFetch = () => fakeFetch((url, opts) => new Promise((resolve, reject) => {
+    const signal = opts.signal;
+    if (!signal) return;
+    if (signal.aborted) { reject(signal.reason); return; }
+    signal.addEventListener('abort', () => {
+      const err = new Error('The operation was aborted.');
+      err.name = 'AbortError';
+      reject(err);
+    }, { once: true });
+  }));
+
+  test('逾時：伺服器不回應時在 timeoutMs 後拋出 TimeoutError（由呼叫端改用系統語音）', async () => {
+    const doFetch = hangingFetch();
+    const started = Date.now();
+    await assert.rejects(
+      fetchAudio({ text: '你好', timeoutMs: 40, fetchImpl: doFetch }),
+      (err) => err.name === 'TimeoutError' && /timed out/.test(err.message),
+    );
+    assert.ok(Date.now() - started < 2000, '不會一直等下去');
+    assert.ok(doFetch.calls[0].opts.signal, '每個請求都帶 signal');
+  });
+
+  test('逾時也適用於自訂伺服器（POST /v1/audio/speech）', async () => {
+    await assert.rejects(
+      fetchAudio({ text: '你好', baseUrl: 'http://localhost:5050', timeoutMs: 40, fetchImpl: hangingFetch() }),
+      (err) => err.name === 'TimeoutError',
+    );
+  });
+
+  test('沒有傳 signal 時有預設逾時；呼叫端自己的 signal 仍然有效', async () => {
+    assert.equal(globalThis.JyutEdgeTts.DEFAULT_TIMEOUT_MS, 12000);
+    const ok = fakeFetch(() => mp3([1, 2, 3]));
+    await fetchAudio({ text: '你好', fetchImpl: ok });
+    assert.ok(ok.calls[0].opts.signal, '預設逾時的 signal');
+
+    const controller = new AbortController();
+    const pending = fetchAudio({ text: '你好', signal: controller.signal, timeoutMs: 5000, fetchImpl: hangingFetch() });
+    const reason = new Error('cancelled by caller');
+    controller.abort(reason);
+    await assert.rejects(pending, (err) => err === reason);
+  });
+
+  test('成功時不留下計時器（請求完成後不會再中止）', async () => {
+    const ok = fakeFetch(() => mp3([1, 2, 3]));
+    const blob = await fetchAudio({ text: '你好', timeoutMs: 30, fetchImpl: ok });
+    assert.equal(blob.size, 3);
+    await new Promise((r) => setTimeout(r, 60));
+    assert.equal(ok.calls[0].opts.signal.aborted, false);
+  });
 });

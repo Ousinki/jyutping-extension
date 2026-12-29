@@ -6,19 +6,62 @@
 import { renderMarkdown } from './markdown.js';
 import { getElementBackgroundColor, isElementOnDarkBackground } from './colors.js';
 import { convertToSuperscriptTone, jyutpingToYale } from './text-utils.js';
-import { isEditableElement, hasEditableFocus, getCaretRangeFromPointInShadow, getAccurateOffset } from './dom.js';
+import {
+  isEditableElement,
+  hasEditableFocus,
+  getCaretRangeFromPointInShadow,
+  getAccurateOffset,
+  scanInlineText,
+  shouldSkipFullPageRubyElement,
+} from './dom.js';
 import { createBlobUrlFromDataUri } from './tts.js';
-import { sanitizeTranslatedHtml } from './paragraph-translate.js';
+import { trackContentEvent } from './analytics-client.js';
+import {
+  sanitizeTranslatedHtml,
+  resolveParagraphTranslationPlan,
+  collectFullPageTranslatableBlocks,
+} from './paragraph-translate.js';
 import { addWord, isWordSaved, removeWordByCharacter } from './wordbook-storage.js';
 import { createPopupHideLifecycle } from './popup-hide-lifecycle.js';
-import { resolvePopupRenderMode } from './popup-render-mode.js';
+import { resolvePopupRenderMode, resolveCompactExpandKeyAction } from './popup-render-mode.js';
 import { applyQaWidth, setExamplesExpanded, shouldOpenQaOnDblclick } from './popup-qa-layout.js';
-import { computeAnchoredPlacement } from './popup-placement.js';
-import { decideHoverDismiss, decideShrinkHold, isGhostLeave, isMovingToPopupCorridor, pointInRect } from './hover-intent.js';
+import { extractReportSentence } from './report-context.js';
+import { computeAnchoredPlacement, resolveSameLineLock } from './popup-placement.js';
+import {
+  buildDashedBorderFragments,
+  buildJyutfontHighlightFragments,
+  groupRectsIntoLines,
+  pickNearestLineIndex,
+  buildRubyLineChunks,
+  computeRubyChunkHorizontalLeft,
+  resolveJyutfontHighlightPaint,
+} from './highlight-boxes.js';
+import { decideHoverDismiss, decideShrinkHold, isGhostLeave, pointInRect, isCaretInsideWordRange } from './hover-intent.js';
 import { healHoverGuards, resetHoverGuards, isStaleFrame } from './hover-guards.js';
 import { resolveEdition, resolveSurface, buildThemeVars, normalizeThemeSettings, clothAssetPath, paperAssetPath, paperPalette } from '../../bookcloth-editions.js';
-import { cleanGloss, dictHtml, escapeHtml, exportGloss, isDefinitionless, noDefinitionText, normalizeDef, plainDictText, splitYueMarker } from '../shared/dict-text.js';
-import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplified, normalizeZhScript, localizeEntryDefs, localizeLegacyEntry } from './zh-translations.js';
+import { resolveTtsFallbackText } from './tts-fallback.js';
+import { cleanGloss, dictHtml, escapeHtml, exportGloss, isDefinitionless, machineTranslateText, noDefinitionText, normalizeDef, plainDictText, splitYueMarker } from '../shared/dict-text.js';
+import { normalizeRubyRtBackground, resolveRubyTabPalette } from '../shared/ruby-tab-palette.js';
+import { createZhTranslationLoader, createCharConverter, resolveDefTranslationLang, resolveZhSimplified, normalizeZhScript, localizeEntryDefs, localizeLegacyEntry } from './zh-translations.js';
+import { resolveUiLang, normalizeContrastTargetLang, resolveYueDefTargetLang } from '../../lang-preferences.js';
+import { initFeitsuiEnhancer, isMandarinBridgeEntry, buildCharReadingCounts } from './feitsui-enhancer.js';
+import { initTelegramEnhancer } from './telegram-enhancer.js';
+import { createToJyutpingLexicon } from './to-jyutping-lite.js';
+import {
+  CJK_CHAR_RE,
+  segmentTextForFullPageRuby,
+  lookupWordAtCursor,
+  extractSubwordCandidates,
+  createWordCostLookup,
+  resolveLiteralJyutping,
+} from './cantonese-segmenter.js';
+import {
+  enableJyutfontAnnotations,
+  disableJyutfontAnnotations,
+  isJyutfontActive,
+  normalizeFullPageRubyEngine,
+  setJyutfontToneStyle,
+} from './jyutfont-injector.js';
 
 (function() {
   'use strict';
@@ -34,6 +77,229 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
   let displayMode = 'jyutping';
   let toneStyle = 'superscript'; // 'superscript' 數字為上標 或 'inline' 數字跟在後方
   let popupDisplayStyle = 'full'; // 'full' 完整彈窗 或 'compact' 僅顯示音標
+  let popupAlign = 'left'; // 完整彈窗水平對齊：'left'（左對齊單詞）| 'center'（居中對齊）
+  let feitsuiEnhancer = null; // 翡翠粵語歌詞專屬優化實例
+  let telegramEnhancer = null; // Telegram Web 粵語對話內聯雙語實例
+  let lyricSentenceReadings = null;
+  let lyricToJyutping = null;
+  let lyricToSimplified = null;
+  let simplifiedCharMapPromise = null;
+  let sharedWordCostLookup = null;
+  let wordCostsLoadPromise = null;
+  let lyricSentenceReadingsSettled = false;
+  let lyricSentenceReadingsPromise = null;
+  let sharedCompoundReadings = null;
+  let sharedCompoundReadingsSource = null;
+  const feitsuiFallbackTransCache = new Map();
+  const feitsuiFallbackPending = new Map(); // word -> 進行中的翻譯請求
+
+  function fetchExtensionAsset(file) {
+    const manifest = chrome.runtime.getManifest();
+    return fetch(chrome.runtime.getURL(file) + '?v=' + manifest.version, { cache: 'no-cache' }).then((response) => {
+      if (!response.ok) throw new Error('HTTP ' + response.status);
+      return response;
+    });
+  }
+
+  // 懸停劃詞首次載入詞典時一併按需載入 28 KB 繁→簡逐字表（供前瞻消歧的 ICU 繁簡雙重詞界使用，不重複請求）
+  function ensureSimplifiedCharMapLoaded() {
+    if (lyricToSimplified) return Promise.resolve();
+    if (!simplifiedCharMapPromise) {
+      simplifiedCharMapPromise = fetchExtensionAsset('zh-hant-to-hans.json')
+        .then((r) => r.json())
+        .then((data) => {
+          lyricToSimplified = createCharConverter(data);
+        })
+        .catch((err) => {
+          simplifiedCharMapPromise = null;
+          throw err;
+        });
+    }
+    return simplifiedCharMapPromise;
+  }
+
+  // 按需懶加載對數機率代價表（word-costs.json）：首次載入詞典時一併載入，未交互頁面零請求
+  function ensureWordCostsLoaded() {
+    if (sharedWordCostLookup) return Promise.resolve();
+    if (!wordCostsLoadPromise) {
+      wordCostsLoadPromise = fetchExtensionAsset('word-costs.json')
+        .then((r) => r.json())
+        .then((data) => {
+          sharedWordCostLookup = createWordCostLookup(data);
+          if (feitsuiEnhancer) feitsuiEnhancer.onDictionaryLoaded();
+        })
+        .catch((err) => {
+          wordCostsLoadPromise = null;
+          console.warn('[JHK Segmenter] word-costs.json 載入失敗：', err && (err.message || err));
+        });
+    }
+    return wordCostsLoadPromise;
+  }
+
+  // 按需懶加載全網全文注音與翡翠歌詞共用的讀音統計（char-readings.json）、
+  // 上下文詞表（vendor/to-jyutping/trie.txt）、對數詞頻表（word-costs.json）與繁→簡字表（zh-hant-to-hans.json）。
+  // 未開啟全文注音且不在翡翠歌詞頁時零請求、零額外內存。
+  function ensureSegmenterAssetsLoaded() {
+    if (!lyricSentenceReadingsPromise) {
+      lyricSentenceReadingsPromise = Promise.allSettled([
+        fetchExtensionAsset('char-readings.json').then((r) => r.json()).then((data) => {
+          lyricSentenceReadings = (data && data.chars) || null;
+        }),
+        fetchExtensionAsset('vendor/to-jyutping/trie.txt').then((r) => r.text()).then((text) => {
+          lyricToJyutping = createToJyutpingLexicon(text);
+        }),
+        ensureWordCostsLoaded(),
+        ensureSimplifiedCharMapLoaded(),
+      ]).then((results) => {
+        const labels = ['char-readings.json', 'to-jyutping 詞表', 'word-costs.json', 'zh-hant-to-hans.json'];
+        results.forEach((res, idx) => {
+          if (res.status === 'rejected') {
+            console.warn(`[JHK Segmenter] ${labels[idx]} 載入失敗：`, res.reason && (res.reason.message || res.reason));
+          }
+        });
+        lyricSentenceReadingsSettled = true;
+        if (feitsuiEnhancer) feitsuiEnhancer.onDictionaryLoaded();
+      });
+    }
+    return lyricSentenceReadingsPromise;
+  }
+
+  function getSharedCharReadingCounts(ch) {
+    if (lyricSentenceReadings) {
+      if (lyricSentenceReadings[ch]) return lyricSentenceReadings[ch];
+      const tradCh = dictionary && dictionary[ch] && dictionary[ch].traditional;
+      if (tradCh && lyricSentenceReadings[tradCh]) return lyricSentenceReadings[tradCh];
+    }
+    if (!dictionary) return null;
+    if (sharedCompoundReadingsSource !== dictionary) {
+      sharedCompoundReadings = buildCharReadingCounts(dictionary);
+      sharedCompoundReadingsSource = dictionary;
+    }
+    return sharedCompoundReadings.get(ch) || null;
+  }
+
+  /**
+   * 取得詞條的有效粵語字面讀音：
+   * 「普通話→粵語對照」橋接詞條（如「怎麼會」→ 邊度/點解）舊數據曾把首個對應粵語詞讀音（bin1 dou6）寫入 jyutping；
+   * 若詞庫該條已修正為逐字對齊的真實字面粵拼則直接採用，否則即時以分詞與讀音引擎推導（zam2 mo1 wui5）。
+   */
+  function getEffectiveEntryJyutping(word, entry) {
+    if (!entry) return '';
+    if (!isMandarinBridgeEntry(entry)) return entry.jyutping || '';
+    const headword = entry.traditional || word || '';
+    const rawJp = (entry.jyutping || '').trim();
+    if (rawJp && dictionary && Object.keys(dictionary).length > 0) {
+      const c0 = Array.isArray(entry.cantonese) ? entry.cantonese[0] : null;
+      const sameAsCounterpart = c0 && c0 !== headword && dictionary[c0] && dictionary[c0].jyutping === rawJp;
+      if (!sameAsCounterpart) {
+        const cjkChars = Array.from(headword).filter((ch) => CJK_CHAR_RE.test(ch));
+        const syls = rawJp.split(/\s+/).filter(Boolean);
+        if (cjkChars.length > 0 && cjkChars.length === syls.length) {
+          const allCharsMatch = cjkChars.every((ch, i) => {
+            const ce = dictionary[ch];
+            if (!ce) return true;
+            if (ce.jyutping === syls[i]) return true;
+            return Array.isArray(ce.entries) && ce.entries.some(
+              (sub) => Array.isArray(sub.pronunciations) && sub.pronunciations.some((p) => p && p.jyutping === syls[i])
+            );
+          });
+          if (allCharsMatch) return rawJp;
+        }
+      }
+    }
+    if (dictionary && Object.keys(dictionary).length > 0) {
+      return resolveLiteralJyutping(headword, {
+        dictionary,
+        getWordCost: sharedWordCostLookup || null,
+        getCharReadingCounts: getSharedCharReadingCounts,
+        getContextDetails: (s) => (lyricToJyutping ? lyricToJyutping.getWithPhraseFlags(s) : null),
+      });
+    }
+    return '';
+  }
+
+  // 翡翠歌詞中由分詞器識別但詞庫未收錄的自然詞組（如「口中」「聲聲」）：
+  // 以現有詞典彈窗樣式呈現粵拼；機器英文翻譯要把詞語送到外部服務，所以只在使用者點擊
+  // 「機器翻譯」按鈕時才請求（懸停與打開詞條都不會送出任何資料），結果緩存避免重複請求
+  function buildFeitsuiFallbackEntry(word, jyutping, engText) {
+    const jp = String(jyutping || '').trim();
+    const yale = jp ? jyutpingToYale(jp) : '';
+    const eng = engText || machineTranslateText(currentLang).prompt;
+    return {
+      traditional: word,
+      simplified: lyricToSimplified ? lyricToSimplified(word) : word,
+      jyutping: jp,
+      yale,
+      english: [eng],
+      examples: [null],
+      entries: [{
+        id: 0,
+        pos: '',
+        pronunciations: jp ? [{ jyutping: jp, yale }] : [],
+        defs: [{ yue: '', eng, egs: [] }],
+      }],
+      _feitsuiFallback: true,
+      _feitsuiNeedsTranslation: !engText,
+    };
+  }
+
+  /** 使用者點擊「機器翻譯」後才呼叫：把這個詞送去翻譯，回傳譯文（失敗為空字串）。 */
+  function requestFeitsuiFallbackTranslation(word) {
+    if (!word) return Promise.resolve('');
+    const cached = feitsuiFallbackTransCache.get(word);
+    if (cached) return Promise.resolve(cached);
+    const pending = feitsuiFallbackPending.get(word);
+    if (pending) return pending;
+    const request = new Promise((resolve) => {
+      try {
+        chrome.runtime.sendMessage(
+          { action: 'translateYueDef', text: word, targetLang: 'en', engine: 'google' },
+          (resp) => {
+            if (chrome.runtime.lastError) { resolve(''); return; }
+            resolve(resp && resp.success && resp.translation ? String(resp.translation).trim() : '');
+          }
+        );
+      } catch (_) {
+        resolve('');
+      }
+    }).then((translated) => {
+      feitsuiFallbackPending.delete(word);
+      if (translated) feitsuiFallbackTransCache.set(word, translated);
+      return translated;
+    });
+    feitsuiFallbackPending.set(word, request);
+    return request;
+  }
+
+  /** 在未收錄詞的提示文字後面放「機器翻譯」按鈕；點擊後才送出這個詞，譯文回來即重繪懸浮窗。 */
+  function mountFeitsuiTranslateButton(popupMain, word, jyutping, rect) {
+    const host = popupMain && popupMain.querySelector('.def-content-text');
+    if (!host || host.querySelector('.jhk-mt-btn')) return;
+    const text = machineTranslateText(currentLang);
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'jhk-mt-btn';
+    btn.textContent = text.action;
+    btn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (btn.disabled) return;
+      btn.disabled = true;
+      btn.textContent = text.busy;
+      requestFeitsuiFallbackTranslation(word).then((translated) => {
+        if (!translated) {
+          btn.disabled = false;
+          btn.textContent = text.failed;
+          return;
+        }
+        if (currentWord === word && popup && popup.style.display !== 'none') {
+          showPopup({ word, entry: buildFeitsuiFallbackEntry(word, jyutping, translated) }, rect);
+        }
+      });
+    });
+    host.appendChild(document.createTextNode(' '));
+    host.appendChild(btn);
+  }
   // 懸浮窗主題 = JHK 書布版本（見 bookcloth-editions.js）× 紙面明暗
   let popupThemeMode = 'manual'; // 紙面明暗模式: 'manual'（用 popupSurface）| 'auto_time' | 'follow_system' | 'follow_page'
   let popupTheme = 'wine'; // 書布版本 id 或 'daily'（每日輪換）
@@ -54,23 +320,33 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
   let currentRange = null; // 儲存當前選中的範圍
   let highlightSpans = []; // CSS 高亮的 span 元素
   let highlightOverlay = null; // 虛線邊框等盒模型高亮專用 Shadow DOM 覆蓋層
+  let jyutfontHlHost = null; // 粵拼字體模式 1:1 混合高亮宿主（獨立設定 mix-blend-mode 以免黑字被白霧遮罩）
+  let jyutfontHlRoot = null; // 粵拼字體模式 1:1 混合高亮封閉 Shadow Root
   let highlightedRubyElement = null; // 全文注音模式下高亮的 ruby 元素
   let activePopupRubyElement = null; // 當前懸浮窗所對應的 ruby 元素
   let highlightStyle = 'yellow'; // 高亮樣式: yellow, blue, red, green, gray, underline-dashed, border-dashed
   let rubyHoverStyle = 'ruby-red'; // Ruby 懸停樣式: ruby-red, ruby-blue, ruby-green, ruby-orange, ruby-purple, ruby-underline, ruby-border
-  let rubyRtBackground = 'none'; // Hover Ruby 音標背景模式：'none' | 'fade' | 'solid'
+  let rubyRtBackground = 'tab'; // Hover Ruby 音標背景模式：'tab'（預設）| 'fade' | 'solid' | 'none'
   let currentWord = null; // 追蹤當前顯示的詞
   // 多音字當前選中的讀音（{ jyutping, yale, english } 形態），收藏時優先採用，
   // 否則切到第二個讀音後存入生詞本的仍是 readings[0]
   let currentActiveReading = null;
   let currentContextSentence = ''; // 當前高亮詞語所在的上下文句子
   let hoverModifier = 'none'; // 懸停觸發按鍵
+  let compactExpandKey = 'none'; // 精簡音標 / 內嵌注音模式下展開完整詞典按鍵
   let isMouseOverPopup = false; // 滑鼠是否在彈窗上
   let popupShowingFull = false; // 主彈窗目前是否以完整詞典模式顯示（用於原地導航時保持完整模式）
 
   // 隱藏計時器與「展開後等待進入」粘滯狀態，見 popup-hide-lifecycle.js
+  let lastModifierState = { altKey: false, ctrlKey: false, shiftKey: false, metaKey: false };
   const popupLifecycle = createPopupHideLifecycle({
-    hide: () => hidePopup(),
+    hide: (meta) => {
+      hidePopup();
+      // 若為斜向安全多邊形寬限期滿（例如游標橫/斜移後停在相鄰詞上而非進入彈窗），立即對當前停留位置補做一次查詞
+      if (meta && meta.fromGraceTimer && isEnabled && !isMouseOverPopup && (currentMouseX !== 0 || currentMouseY !== 0)) {
+        handleMouseOver({ clientX: currentMouseX, clientY: currentMouseY, ...lastModifierState });
+      }
+    },
     isMouseOverPopup: () => isMouseOverPopup,
     isAutoHideBlocked: () =>
       !!(popup && popup.querySelector('.popup-qa-container')) || // 主彈窗問答開啟
@@ -85,8 +361,9 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
 
   let justNavigated = false; // 是否剛進行鏈接導航
   let resetHoverGuardsHook = null; // setupEventListeners 內的旗標重置（重新開啟擴展時調用）
-  // 游標軌跡（最近數個樣本），用於判斷是否正移向彈窗（安全三角形頂點取約 60ms 前的位置）
+  // 游標軌跡（最近數個樣本）與離開當前高亮詞瞬間的錨點，用於安全多邊形（safePolygon）斜向瞄準保護
   const pointerHistory = [];
+  let anchorExitPoint = null; // { x, y, word }
   let hoverMoveRaf = 0;
   let hoverMoveRafAt = 0; // 排程時間：rAF 長時間未執行（背景分頁 / 被丟棄）時視為卡住並重排
   let pendingHoverEvent = null;
@@ -139,8 +416,27 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
 
   function recordPointer(x, y) {
     const now = performance.now();
+    const last = pointerHistory[pointerHistory.length - 1];
+    // 在 120Hz / 240Hz 高更新率下合併同座標微抖樣本，保留足夠長（約 350ms、最多 32 點）的軌跡窗口
+    if (last && Math.hypot(x - last.x, y - last.y) < 1 && now - last.t < 16) {
+      last.x = x;
+      last.y = y;
+      last.t = now;
+      return;
+    }
     pointerHistory.push({ x, y, t: now });
-    while (pointerHistory.length > 8 || (pointerHistory.length > 2 && now - pointerHistory[0].t > 200)) pointerHistory.shift();
+    while (pointerHistory.length > 32 || (pointerHistory.length > 2 && now - pointerHistory[0].t > 350)) pointerHistory.shift();
+  }
+
+  function rememberAnchorPointer(x, y) {
+    if (currentWord) {
+      anchorExitPoint = { x, y, word: currentWord };
+    }
+  }
+
+  function getAnchorExitPoint() {
+    if (!anchorExitPoint || !currentWord || anchorExitPoint.word !== currentWord) return null;
+    return { x: anchorExitPoint.x, y: anchorExitPoint.y };
   }
 
   function getPointer() {
@@ -148,12 +444,15 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     return last ? { x: last.x, y: last.y } : { x: currentMouseX, y: currentMouseY };
   }
 
-  // 安全三角形頂點：取約 60ms 前的樣本，濾掉手部抖動造成的方向噪聲
+  // 即時速度參考點：取約 60ms 前（或至少位移 ≥ 3px）的樣本，濾掉高刷手部微抖造成的單幀方向噪聲
   function getPointerApex() {
     if (pointerHistory.length < 2) return null;
     const last = pointerHistory[pointerHistory.length - 1];
     for (let i = pointerHistory.length - 2; i >= 0; i--) {
-      if (last.t - pointerHistory[i].t >= 60) return { x: pointerHistory[i].x, y: pointerHistory[i].y };
+      const p = pointerHistory[i];
+      if (last.t - p.t >= 60 && Math.hypot(last.x - p.x, last.y - p.y) >= 2) {
+        return { x: p.x, y: p.y };
+      }
     }
     return { x: pointerHistory[0].x, y: pointerHistory[0].y };
   }
@@ -217,19 +516,29 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
   // 主彈窗的錨點（文檔座標，避免頁面滾動後失準）：{ top, bottom, left, width, word, mode, side, showArrow, minLeft }
   // 完整模式下所有重繪（首次顯示、精簡→完整展開、例句展開/收起、POS 切換、普通話異步重繪、問答）均以此重新定位
   let popupAnchor = null;
+  // 同一視覺行方向記憶：{ docMidY, lineHeight, side, ts }，避免同行查詞因詞條長短或字框微差忽上忽下
+  let lastLinePlacement = null;
   let popupResizeObserver = null;
   let popupRepositionRaf = 0;
   let lastTranslateRect = null;
   let currentMouseX = 0; // 用於記錄絕對鼠標 X 位置
   let currentMouseY = 0; // 用於記錄絕對鼠標 Y 位置
 
-  // 段落整段翻譯（按鍵觸發，譯文內聯顯示在原文下方）
+  // 段落整段翻譯與全文自動翻譯（本地自動識別文體並雙向互譯）
   let paragraphTransKey = 'shift'; // 觸發鍵：'off' | 'shift' | 'alt' | 'ctrl' | 'meta'（可在選項頁設定）
   let paragraphTransMode = 'below'; // 顯示方式：'below' | 'replace'
   let paragraphTransEngine = 'bing'; // 引擎：'bing' | 'ai'
-  let paragraphTransDirection = 'yue_to_target'; // 翻譯方向：'yue_to_target' | 'target_to_yue'
   let paraTransSeq = 0; // 翻譯請求自增 id
-  const pendingParaTrans = new Map(); // id -> { block, translationEl }
+  const pendingParaTrans = new Map(); // id -> { block, translationEl, isReplaceMode, sourceText, plan, fromFullPage, onSettled }
+  let isFullPageTransActive = false;
+  let fullPageIntersectionObserver = null;
+  let fullPageMutationObserver = null;
+  let fullPageMutationTimer = null;
+  let fullPageObservedBlocks = new WeakSet();
+  let fullPageDwellTimers = new WeakMap();
+  let fullPageQueue = [];
+  let fullPageInFlight = 0;
+  const FULL_PAGE_MAX_CONCURRENCY = 3;
 
   // Q&A 隨身問答狀態
   let activeQAContext = {
@@ -306,14 +615,66 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       optSentenceLabel: "句子：",
       dictReportPlaceholder: "請描述具體的錯誤（例如讀音不正確、釋義有誤等）...",
       wordbookNoteCancel: "取消",
-      dictReportSend: "發送報告",
+      dictReportSend: "發送",
       reportSending: "發送中...",
-      reportSent: "✓ 報告已送出",
+      reportSent: "✓ 已發送",
       reportFailed: "❌ 發送失敗",
       reportNetworkError: "❌ 網絡錯誤",
       badgeClickToRestore: "點擊切換回粵語原文",
       badgeTranslationError: "翻譯失敗",
       badgeTranslating: "翻譯中..."
+    },
+    "yue": {
+      translating: "翻譯緊...",
+      mandarin: "普",
+      english: "英",
+      japanese: "日",
+      korean: "韓",
+      aiExplaining: "AI 解釋緊...",
+      aiTranslating: "AI 翻譯緊...",
+      bingTranslating: "Bing 翻譯緊...",
+      retranslateBing: "撳一下改用 Bing 重新翻譯",
+      aiAnalyzing: "AI 分析緊...",
+      dictError: "出錯",
+      aiTranslateFailed: "AI 翻譯失敗，撳一下改用 Bing 再試",
+      noPronunciation: "搵唔到呢個詞嘅讀音",
+      speak: "讀音",
+      copy: "複製",
+      cantConnect: "連唔到詞典伺服器",
+      wordbookSaved: "已經加咗入生詞本",
+      wordbookExists: "呢個詞已經喺生詞本入面",
+      wordbookRemoved: "已經由生詞本刪走",
+      wordbookSaveFailed: "儲唔到，唔該再試下",
+      jyutpingLabel: "粵拼",
+      seeAlsoCantonese: "粵語講法：",
+      seeAlsoMandarin: "普通話：",
+      seeAlsoSynonym: "近義：",
+      seeAlsoAntonym: "反義：",
+      seeAlsoVariant: "異體：",
+      aiInputPlaceholder: "繼續追問... (撳 Enter 送出)",
+      speakThisPr: "撳一下讀呢個音",
+      badgeClickToTranslate: "撳一下翻譯呢條解釋",
+      retranslateAi: "撳一下改用 AI 重新翻譯",
+      hoverSubwords: "指住睇相關詞同單字",
+      sense: "解釋",
+      examples: "例句",
+      playExample: "播例句讀音",
+      dictBtnReport: "報錯",
+      dictReportTitle: "報錯 / 提議",
+      dictBookmarkAdd: "加落生詞本",
+      optSettingsTitle: "設定",
+      dictReportWord: "詞語：",
+      optSentenceLabel: "原句：",
+      dictReportPlaceholder: "唔該講下邊度有問題（例如讀音唔啱、解釋有誤等）...",
+      wordbookNoteCancel: "取消",
+      dictReportSend: "送出",
+      reportSending: "送出緊...",
+      reportSent: "✓ 送出咗",
+      reportFailed: "❌ 送唔出",
+      reportNetworkError: "❌ 網絡出錯",
+      badgeClickToRestore: "撳一下轉返做粵語原文",
+      badgeTranslationError: "翻譯失敗",
+      badgeTranslating: "翻譯緊..."
     },
     "zh-CN": {
       translating: "翻译中...",
@@ -358,9 +719,9 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       optSentenceLabel: "句子：",
       dictReportPlaceholder: "请描述具体的错误（例如读音不正确、释义有误等）...",
       wordbookNoteCancel: "取消",
-      dictReportSend: "发送反馈",
+      dictReportSend: "发送",
       reportSending: "发送中...",
-      reportSent: "✓ 反馈已送出",
+      reportSent: "✓ 已发送",
       reportFailed: "❌ 发送失败",
       reportNetworkError: "❌ 网络错误",
       badgeClickToRestore: "点击切换回粤语原文",
@@ -410,9 +771,9 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       optSentenceLabel: "Sentence: ",
       dictReportPlaceholder: "Please describe the issue (e.g. incorrect pronunciation, definition error)...",
       wordbookNoteCancel: "Cancel",
-      dictReportSend: "Send Report",
+      dictReportSend: "Send",
       reportSending: "Sending...",
-      reportSent: "✓ Report Sent",
+      reportSent: "✓ Sent",
       reportFailed: "❌ Failed",
       reportNetworkError: "❌ Network Error",
       badgeClickToRestore: "Click to restore original Cantonese",
@@ -549,21 +910,12 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
 
   let currentLang = 'zh-HK';
 
-  function normalizeUiLang(lang) {
-    if (!lang) return 'zh-HK';
-    if (lang === 'zh-CN' || lang === 'zh_CN' || lang === 'zh-Hans') return 'zh-CN';
-    if (lang === 'zh-TW' || lang === 'zh_TW' || lang === 'zh-HK' || lang === 'zh-Hant') return 'zh-HK';
-    if (String(lang).startsWith('en')) return 'en';
-    if (String(lang).startsWith('ja')) return 'ja';
-    if (String(lang).startsWith('ko')) return 'ko';
-    return 'zh-HK';
-  }
-
   function translatePos(posStr) {
     if (!posStr) return pt('sense') || '釋義';
     const trimmed = String(posStr).trim();
-    if (POS_TRANSLATIONS[trimmed] && POS_TRANSLATIONS[trimmed][currentLang]) {
-      return POS_TRANSLATIONS[trimmed][currentLang];
+    const lookupLang = currentLang === 'yue' ? 'zh-HK' : currentLang;
+    if (POS_TRANSLATIONS[trimmed] && POS_TRANSLATIONS[trimmed][lookupLang]) {
+      return POS_TRANSLATIONS[trimmed][lookupLang];
     }
     return trimmed;
   }
@@ -594,27 +946,34 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     if (sentLabel) sentLabel.textContent = pt('optSentenceLabel');
     const textarea = popup.querySelector('.report-textarea');
     if (textarea) textarea.placeholder = pt('dictReportPlaceholder');
-    const cancelBtn = popup.querySelector('.report-cancel-btn');
-    if (cancelBtn) cancelBtn.textContent = pt('wordbookNoteCancel');
     const sendBtn = popup.querySelector('.report-send-btn');
-    if (sendBtn) sendBtn.textContent = pt('dictReportSend');
+    if (sendBtn && !sendBtn.classList.contains('is-sent')) sendBtn.textContent = pt('dictReportSend');
   }
 
+  let storedUiLang;
+  let storedExtensionLang;
+
   chrome.storage.local.get(['extensionLang', 'uiLang'], (res) => {
-    const raw = res.extensionLang || res.uiLang;
-    if (raw) {
-      currentLang = normalizeUiLang(raw);
+    storedUiLang = res ? res.uiLang : undefined;
+    storedExtensionLang = res ? res.extensionLang : undefined;
+    if (storedUiLang || storedExtensionLang) {
+      currentLang = resolveUiLang(storedUiLang, storedExtensionLang);
       updatePopupActionButtons();
       onDefTranslationPrefChanged();
     }
   });
   chrome.storage.onChanged.addListener((changes, area) => {
     if (area === 'local' && (changes.extensionLang || changes.uiLang)) {
-      const nextRaw = (changes.extensionLang || changes.uiLang).newValue;
-      if (nextRaw) {
-        currentLang = normalizeUiLang(nextRaw);
+      if (changes.uiLang) storedUiLang = changes.uiLang.newValue;
+      if (changes.extensionLang) storedExtensionLang = changes.extensionLang.newValue;
+      const nextLang = resolveUiLang(storedUiLang, storedExtensionLang);
+      if (nextLang !== currentLang) {
+        currentLang = nextLang;
+        yueDefTranslationCache.clear();
         updatePopupActionButtons();
         onDefTranslationPrefChanged();
+        if (telegramEnhancer) telegramEnhancer.refreshTranslations();
+        if (isFullPageTransActive) refreshFullPageTranslation();
       }
     }
   });
@@ -624,6 +983,10 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     'zh-HK': {
       toastRubyEnabled: '全文粵語注音已開啟。<br>如遇排版重疊，請刷新網頁 (F5) 以適應高度。',
       toastRubyDisabled: '全文粵語注音已關閉。<br>如遇排版異常，請刷新網頁 (F5)。'
+    },
+    yue: {
+      toastRubyEnabled: '成頁粵語注音開咗。<br>如果字行疊埋一齊，重新整理網頁 (F5) 就會自動調好行高。',
+      toastRubyDisabled: '成頁粵語注音熄咗。<br>如果排版有古怪，重新整理網頁 (F5) 就得。'
     },
     'zh-CN': {
       toastRubyEnabled: '全文粤语注音已开启。<br>如遇排版重叠，请刷新网页 (F5) 以适应高度。',
@@ -711,9 +1074,11 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     // 應用自定義字體
     if (customZhFont) {
       popup.style.setProperty('--popup-font-zh', customZhFont);
+      popup.style.setProperty('--popup-headword-font', customZhFont);
       if (translatePopup) translatePopup.style.setProperty('--popup-font-zh', customZhFont);
     } else {
       popup.style.removeProperty('--popup-font-zh');
+      popup.style.removeProperty('--popup-headword-font');
       if (translatePopup) translatePopup.style.removeProperty('--popup-font-zh');
     }
     
@@ -731,6 +1096,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
   const TTS_CACHE_MAX = 20;
   let pendingTtsText = ''; // 追蹤正在請求的文本
   let pendingTtsSessionId = -1; // 發起 TTS 網絡請求時的會話號，用於丟棄過期響應
+  let pendingTtsFallback = null; // { sessionId, text }：雲端語音失敗（ttsFailed）時改用系統語音讀這段文字
 
   // ==================== Shadow DOM 樣式隔離 ====================
   let shadowRoot = null; // 彈窗的影子根，實現 CSS 完全隔離
@@ -739,9 +1105,16 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     // 清除舊的 Shadow Host（擴展重載後殘留的）
     const oldHost = document.getElementById('jyutping-shadow-host');
     if (oldHost) oldHost.remove();
+    const oldJfHlHost = document.getElementById('jyutping-jyutfont-hl-host');
+    if (oldJfHlHost) oldJfHlHost.remove();
     // 同時清除舊的宿主頁面樣式標籤
     const oldHostStyles = document.getElementById('jyutping-host-styles');
     if (oldHostStyles) oldHostStyles.remove();
+
+    jyutfontHlHost = document.createElement('div');
+    jyutfontHlHost.id = 'jyutping-jyutfont-hl-host';
+    jyutfontHlHost.style.cssText = 'position: absolute; top: 0; left: 0; width: 0; height: 0; overflow: visible; z-index: 2147483640; pointer-events: none; mix-blend-mode: multiply; display: none;';
+    jyutfontHlRoot = jyutfontHlHost.attachShadow({ mode: 'closed' });
 
     const host = document.createElement('div');
     host.id = 'jyutping-shadow-host';
@@ -751,9 +1124,10 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
 
     // 動態加載 popup.css 到 Shadow Root 內部
     try {
+      const extRootUrl = chrome.runtime.getURL('');
       const cssUrl = chrome.runtime.getURL('popup.css');
       const resp = await fetch(cssUrl);
-      const cssText = await resp.text();
+      const cssText = (await resp.text()).replace(/chrome-extension:\/\/__MSG_@@extension_id__\//g, extRootUrl);
       const style = document.createElement('style');
       style.textContent = cssText;
       shadowRoot.appendChild(style);
@@ -761,10 +1135,10 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       console.error('[Jyutping] Failed to load popup.css into Shadow DOM:', e);
     }
 
-    // 創建虛線邊框專用覆蓋層（CSS.highlights 規範不支持 border/outline，通過 Shadow DOM 繪製）
+    // 創建虛線邊框專用覆蓋層（CSS.highlights 規範不支持 border/outline，通過 Shadow DOM 按行分段繪製，支援跨行換行詞組）
     highlightOverlay = document.createElement('div');
     highlightOverlay.id = 'jyutping-highlight-overlay';
-    highlightOverlay.style.cssText = 'position: fixed; pointer-events: none; border: 1.5px dashed #888; border-radius: 3px; z-index: 2147483640; display: none; box-sizing: border-box;';
+    highlightOverlay.style.cssText = 'position: absolute; top: 0; left: 0; width: 0; height: 0; overflow: visible; pointer-events: none; z-index: 2147483640; display: none;';
     shadowRoot.appendChild(highlightOverlay);
 
     // 在主頁面注入宿主層樣式（高亮、長按進度環、Toast、Ruby 注音、翻譯高亮）
@@ -885,7 +1259,114 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
         color: inherit !important;
       }
 
-      /* ========== 懸停注音 (Ruby) 樣式 ========== */
+      /* ========== 懸停注音 (Ruby) 原生 CSS Custom Highlight 樣式（零 DOM 注入、零文字抖動） ========== */
+      ::highlight(jyutping-ruby-tab-red) {
+        background-color: rgba(224, 62, 82, 0.22) !important;
+        color: inherit !important;
+        text-decoration: underline double #E03E52 2px !important;
+        text-underline-offset: 3px !important;
+      }
+      ::highlight(jyutping-ruby-tab-red-dark) {
+        background-color: rgba(224, 62, 82, 0.28) !important;
+        color: inherit !important;
+        text-decoration: underline double #FF758F 2px !important;
+        text-underline-offset: 3px !important;
+      }
+      ::highlight(jyutping-ruby-tab-blue) {
+        background-color: rgba(59, 130, 246, 0.22) !important;
+        color: inherit !important;
+        text-decoration: underline double #3B82F6 2px !important;
+        text-underline-offset: 3px !important;
+      }
+      ::highlight(jyutping-ruby-tab-blue-dark) {
+        background-color: rgba(59, 130, 246, 0.28) !important;
+        color: inherit !important;
+        text-decoration: underline double #60A5FA 2px !important;
+        text-underline-offset: 3px !important;
+      }
+      ::highlight(jyutping-ruby-tab-green) {
+        background-color: rgba(31, 191, 122, 0.22) !important;
+        color: inherit !important;
+        text-decoration: underline double #1FBF7A 2px !important;
+        text-underline-offset: 3px !important;
+      }
+      ::highlight(jyutping-ruby-tab-green-dark) {
+        background-color: rgba(31, 191, 122, 0.28) !important;
+        color: inherit !important;
+        text-decoration: underline double #5FE0A3 2px !important;
+        text-underline-offset: 3px !important;
+      }
+      ::highlight(jyutping-ruby-tab-orange) {
+        background-color: rgba(234, 179, 8, 0.24) !important;
+        color: inherit !important;
+        text-decoration: underline double #EAB308 2px !important;
+        text-underline-offset: 3px !important;
+      }
+      ::highlight(jyutping-ruby-tab-orange-dark) {
+        background-color: rgba(234, 179, 8, 0.28) !important;
+        color: inherit !important;
+        text-decoration: underline double #FDE047 2px !important;
+        text-underline-offset: 3px !important;
+      }
+      ::highlight(jyutping-ruby-tab-purple) {
+        background-color: rgba(139, 92, 246, 0.22) !important;
+        color: inherit !important;
+        text-decoration: underline double #8B5CF6 2px !important;
+        text-underline-offset: 3px !important;
+      }
+      ::highlight(jyutping-ruby-tab-purple-dark) {
+        background-color: rgba(139, 92, 246, 0.28) !important;
+        color: inherit !important;
+        text-decoration: underline double #A78BFA 2px !important;
+        text-underline-offset: 3px !important;
+      }
+      ::highlight(jyutping-ruby-tab-underline) {
+        background-color: transparent !important;
+        color: inherit !important;
+        text-decoration: underline dashed #787C82 1.5px !important;
+        text-underline-offset: 3px !important;
+      }
+      ::highlight(jyutping-ruby-tab-underline-dark) {
+        background-color: transparent !important;
+        color: inherit !important;
+        text-decoration: underline dashed #A8ADB5 1.5px !important;
+        text-underline-offset: 3px !important;
+      }
+      ::highlight(jyutping-ruby-tab-border) {
+        background-color: transparent !important;
+        color: inherit !important;
+      }
+      ::highlight(jyutping-ruby-tab-border-dark) {
+        background-color: transparent !important;
+        color: inherit !important;
+      }
+      ::highlight(jyutping-ruby-ink-red) {
+        background-color: transparent !important; color: #8A1C1C !important;
+      }
+      ::highlight(jyutping-ruby-ink-red-dark) {
+        background-color: transparent !important; color: #EA8085 !important;
+      }
+      ::highlight(jyutping-ruby-ink-border), ::highlight(jyutping-ruby-ink-border-dark) {
+        background-color: transparent !important; color: inherit !important;
+      }
+      ::highlight(jyutping-ruby-ink-blue) { background-color: transparent !important; color: #2B4C7E !important; }
+      ::highlight(jyutping-ruby-ink-blue-dark) { background-color: transparent !important; color: #8AB0E8 !important; }
+      ::highlight(jyutping-ruby-ink-green) { background-color: transparent !important; color: #2A5C48 !important; }
+      ::highlight(jyutping-ruby-ink-green-dark) { background-color: transparent !important; color: #82C9A8 !important; }
+      ::highlight(jyutping-ruby-ink-orange) { background-color: transparent !important; color: #8C4A1C !important; }
+      ::highlight(jyutping-ruby-ink-orange-dark) { background-color: transparent !important; color: #E5A86E !important; }
+      ::highlight(jyutping-ruby-ink-purple) { background-color: transparent !important; color: #5C3566 !important; }
+      ::highlight(jyutping-ruby-ink-purple-dark) { background-color: transparent !important; color: #C99CE0 !important; }
+      ::highlight(jyutping-ruby-ink-underline) {
+        background-color: transparent !important; color: inherit !important;
+        text-decoration: underline dashed #787C82 1.5px !important; text-underline-offset: 3px !important;
+      }
+      ::highlight(jyutping-ruby-ink-underline-dark) {
+        background-color: transparent !important; color: inherit !important;
+        text-decoration: underline dashed #A8ADB5 1.5px !important; text-underline-offset: 3px !important;
+      }
+
+      /* ========== 懸停注音 (Ruby) 舊瀏覽器 Fallback 樣式（不加任何 padding 以免抖動） ========== */
       ruby.jyutping-hover-ruby {
         cursor: pointer; line-height: inherit; position: relative !important; display: inline !important;
       }
@@ -899,12 +1380,21 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
         color: var(--ruby-hover-color, #8A1C1C) !important;
       }
       ruby.jyutping-hover-ruby.hl-ruby-red { --ruby-hover-color: #8A1C1C; }
-      ruby.jyutping-hover-ruby.hl-ruby-blue { --ruby-hover-color: #1565C0; }
-      ruby.jyutping-hover-ruby.hl-ruby-green { --ruby-hover-color: #2E7D32; }
-      ruby.jyutping-hover-ruby.hl-ruby-orange { --ruby-hover-color: #E65100; }
-      ruby.jyutping-hover-ruby.hl-ruby-purple { --ruby-hover-color: #6A1B9A; }
-      /* 暗色背景自適應：覆寫為亮色 */
-      ruby.jyutping-hover-ruby.dark-bg { --ruby-hover-color: #FFD54F; }
+      ruby.jyutping-hover-ruby.hl-ruby-underline,
+      ruby.jyutping-hover-ruby.hl-ruby-border { --ruby-hover-color: #787C82; color: inherit !important; }
+      ruby.jyutping-hover-ruby.hl-ruby-blue { --ruby-hover-color: #2B4C7E; }
+      ruby.jyutping-hover-ruby.hl-ruby-green { --ruby-hover-color: #2A5C48; }
+      ruby.jyutping-hover-ruby.hl-ruby-orange { --ruby-hover-color: #8C4A1C; }
+      ruby.jyutping-hover-ruby.hl-ruby-purple { --ruby-hover-color: #5C3566; }
+      /* 暗色背景自適應：依用戶所選書布色系切換為對應的高對比亮色墨水 */
+      ruby.jyutping-hover-ruby.dark-bg,
+      ruby.jyutping-hover-ruby.dark-bg.hl-ruby-red { --ruby-hover-color: #EA8085; }
+      ruby.jyutping-hover-ruby.dark-bg.hl-ruby-underline,
+      ruby.jyutping-hover-ruby.dark-bg.hl-ruby-border { --ruby-hover-color: #A8ADB5; color: inherit !important; }
+      ruby.jyutping-hover-ruby.dark-bg.hl-ruby-blue { --ruby-hover-color: #8AB0E8; }
+      ruby.jyutping-hover-ruby.dark-bg.hl-ruby-green { --ruby-hover-color: #82C9A8; }
+      ruby.jyutping-hover-ruby.dark-bg.hl-ruby-orange { --ruby-hover-color: #E5A86E; }
+      ruby.jyutping-hover-ruby.dark-bg.hl-ruby-purple { --ruby-hover-color: #C99CE0; }
       ruby.jyutping-hover-ruby.hl-ruby-underline:hover,
       ruby.jyutping-hover-ruby.hl-ruby-underline.jyutping-popup-active {
         text-decoration: underline dashed var(--ruby-hover-color, #8A1C1C) !important;
@@ -912,8 +1402,24 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       }
       ruby.jyutping-hover-ruby.hl-ruby-border:hover,
       ruby.jyutping-hover-ruby.hl-ruby-border.jyutping-popup-active {
-        outline: 1.5px dashed var(--ruby-hover-color, #8A1C1C) !important;
-        outline-offset: 1px !important; border-radius: 3px !important;
+        outline: none !important;
+      }
+      /* 書籤色籤 Fallback：保留原文字色，零 padding，使用 text-decoration 雙底線避免撐開行內盒模型 */
+      ruby.jyutping-hover-ruby.tab-bg,
+      ruby.jyutping-hover-ruby.tab-bg:hover,
+      ruby.jyutping-hover-ruby.tab-bg.jyutping-popup-active {
+        color: inherit !important;
+        background-color: var(--ruby-tab-wash, rgba(224, 62, 82, 0.22)) !important;
+        padding: 0 !important;
+        border-radius: 0 !important;
+      }
+      ruby.jyutping-hover-ruby.tab-bg:not(.hl-ruby-underline):not(.hl-ruby-border) {
+        text-decoration: underline double var(--ruby-tab-rule, #E03E52) 2px !important;
+        text-underline-offset: 3px !important;
+      }
+      ruby.jyutping-hover-ruby.tab-bg.hl-ruby-underline {
+        text-decoration: underline dashed var(--ruby-tab-rule, #E03E52) 1.5px !important;
+        text-underline-offset: 3px !important;
       }
 
       /* ========== 全文注音 (Ruby) 樣式 ========== */
@@ -956,6 +1462,9 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
         user-select: none; white-space: nowrap !important;
         transform: scale(0.9); transform-origin: center bottom;
       }
+      ruby.jyutping-ruby-injected > rt::after {
+        content: attr(data-rt);
+      }
 
       /* ========== 段落粵語翻譯（內聯於原文下方，灰色半透明以示區別）========== */
       .jyutping-cantonese-trans {
@@ -993,7 +1502,13 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       
       /* Speaker Button in Paragraph Translation */
       .jyutping-speaker-btn {
-        background: transparent; border: none; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 2px; margin-left: 6px; color: inherit; opacity: 0.6; transition: opacity 0.2s, color 0.2s; vertical-align: middle;
+        background: transparent; border: none; outline: none !important; box-shadow: none !important; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; padding: 2px; margin-left: 6px; color: inherit; opacity: 0.6; transition: opacity 0.2s, color 0.2s; vertical-align: middle; -webkit-tap-highlight-color: transparent;
+      }
+      .jyutping-speaker-btn:focus,
+      .jyutping-speaker-btn:focus-visible,
+      .jyutping-speaker-btn:active {
+        outline: none !important;
+        box-shadow: none !important;
       }
       .jyutping-speaker-btn:hover {
         opacity: 1;
@@ -1022,6 +1537,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     `;
     document.head.appendChild(hostStyle);
 
+    document.body.appendChild(jyutfontHlHost);
     document.body.appendChild(host);
   }
 
@@ -1033,16 +1549,95 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     loadSettings();
     setupEventListeners();
 
+    // 翡翠粵語歌詞（feitsui.com）專屬排版與詞組消歧優化
+    // 歌詞分詞時跳過「普通話→粵語對照」橋接詞條（例如「怎麼會」），避免把其誤拆為普通話橋接詞而遮蔽「怎麼 + 會」
+    const lookupCantoneseLyricWord = (text) => {
+      if (!text || !/[\u4e00-\u9fff]/.test(text)) return null;
+      for (let len = Math.min(text.length, 8); len > 0; len--) {
+        const w = text.substring(0, len);
+        const ent = dictionary[w];
+        if (ent && !isMandarinBridgeEntry(ent)) {
+          return { word: w, entry: ent, length: len };
+        }
+      }
+      return null;
+    };
+    const getCantoneseLyricEntry = (w) => {
+      const ent = dictionary && dictionary[w];
+      return ent && !isMandarinBridgeEntry(ent) ? ent : null;
+    };
+
+    feitsuiEnhancer = initFeitsuiEnhancer({
+      speakCantonese: (text, { targetBtn, preferWordshk } = {}) =>
+        speakCantonese(text, targetBtn || null, { preferWordshk: !!preferWordshk }),
+      // 初始先等待 loadSettings() 回報真實開關狀態，避免插件關閉時閃一下再撤銷或白白載入詞庫
+      isExtensionEnabled: () => false,
+      lookupWord: lookupCantoneseLyricWord,
+      getEntry: getCantoneseLyricEntry,
+      getWordCost: (w, e) => (sharedWordCostLookup ? sharedWordCostLookup(w, e) : null),
+      getCharReadingCounts: getSharedCharReadingCounts,
+      getContextReadings: (line) => (lyricToJyutping ? lyricToJyutping.get(line) : null),
+      getContextDetails: (line) => (lyricToJyutping ? lyricToJyutping.getWithPhraseFlags(line) : null),
+      toSimplified: (text) => (lyricToSimplified ? lyricToSimplified(text) : text),
+      getWordEntry: (w, jp) => {
+        if (dictionary && dictionary[w]) return dictionary[w];
+        if (!w || !jp) return null;
+        return buildFeitsuiFallbackEntry(w, jp, feitsuiFallbackTransCache.get(w));
+      },
+      translateWord: (w) => requestFeitsuiFallbackTranslation(w),
+      getMachineTranslateText: () => machineTranslateText(currentLang),
+      localizeEntry: (entryObj) => {
+        if (isZhDefMode()) ensureZhTranslationsLoaded();
+        return localizeEntryForDisplay(entryObj);
+      },
+      getCurrentLang: () => currentLang,
+      isWordSavedFn: (w) => isWordSaved(w),
+      toggleSaveWordFn: async (w, entry, contextLine) => {
+        const saved = await isWordSaved(w);
+        if (saved) {
+          await removeWordByCharacter(w);
+          trackContentEvent('wordbook_action', { action: 'remove', source: 'feitsui' });
+          showToast(pt('wordbookRemoved'), 1500, 'success');
+          return false;
+        }
+        await addWord({
+          character: w,
+          simplified: entry?.simplified || w,
+          jyutping: entry?.jyutping || '',
+          yale: entry?.jyutping ? jyutpingToYale(entry.jyutping) : '',
+          english: entry ? (localizeLegacyForDisplay(entry).english || []) : [],
+          context: contextLine || '',
+          sourceUrl: window.location.href,
+          sourceTitle: document.title,
+        });
+        showToast(pt('wordbookSaved'), 1500, 'success');
+        return true;
+      },
+      hidePopupFn: () => hidePopup(),
+      isDictionaryReady: () => lyricSentenceReadingsSettled && !!(dictionary && Object.keys(dictionary).length > 0),
+      ensureDictionaryReady: () => Promise.all([loadDictionary(), ensureSegmenterAssetsLoaded()]),
+    });
+
+    telegramEnhancer = initTelegramEnhancer({
+      // 同上：等待 loadSettings() 回報真實開關狀態後再啟動掃描，避免擴展關閉時發起請求
+      isExtensionEnabled: () => false,
+      getUiLang: () => currentLang,
+      getZhScript: () => zhScriptSetting,
+      getContrastTargetLang: () => contrastTargetLangSetting,
+      getParagraphTransEngine: () => paragraphTransEngine,
+      getParagraphTransMode: () => paragraphTransMode,
+      getDictionary: () => (dictionary && Object.keys(dictionary).length > 0 ? dictionary : null),
+      onHoverPopupChange: (hoverActive) => {
+        if (!hoverActive) {
+          hidePopup();
+          hideTranslatePopup();
+        }
+      },
+    });
+
     // 字典改為懶加載：首次滑鼠移動時才開始載入（見 mousemove 處理器），
     // 讓用戶從不交互的廣告/追蹤類 iframe 不再白白載入 ~80MB 字典。
-
-    // 如果 sessionStorage 記錄了開啟全文注音，則自動恢復（此路徑需要字典，先確保載入）
-    if (isFullPageRubyActive && isEnabled) {
-      await loadDictionary();
-      console.log('[Content] Auto-restoring Jyutping Full Page Ruby from sessionStorage');
-      injectRubyAnnotations(document.body);
-      startRubyObserver();
-    }
+    // 若 sessionStorage 記錄了開啟全文注音，則於 loadSettings() 取得最新引擎與總開關後自動恢復。
   }
 
   let hasUserSelection = false;
@@ -1141,68 +1736,77 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     }
   }
 
-  // 對於跨行/多行選區，選取距離當前滑鼠最近的行/區塊 Rect，並合併同行的 rects
+  // 對於跨行/多行選區，選取距離當前滑鼠最近的視覺行 Rect（要求 ≥50% 垂直重疊才合併同行，避免緊密行高誤將上下兩行合併成整段寬）
   function getBestRectForRange(range) {
-    if (!range) {
-      console.log('[Debug] getBestRectForRange: range is null');
-      return null;
-    }
-    const rects = Array.from(range.getClientRects());
-    console.log('[Debug] getBestRectForRange: rects count =', rects.length);
-    if (rects.length > 1) {
-      console.log('[Debug] getBestRectForRange: multiple rects detected', rects);
-    }
-    if (rects.length === 0) return null;
-    if (rects.length === 1) return rects[0];
+    if (!range) return null;
+    const lines = groupRectsIntoLines(range.getClientRects());
+    if (lines.length === 0) return null;
+    if (lines.length === 1) return lines[0];
+    const point = (currentMouseX !== 0 || currentMouseY !== 0)
+      ? { x: currentMouseX, y: currentMouseY }
+      : null;
+    return lines[pickNearestLineIndex(lines, point)];
+  }
 
-    // 如果滑鼠位置為 0，預設使用整體 bounding rect
-    if (currentMouseX === 0 && currentMouseY === 0) {
-      console.log('[Debug] getBestRectForRange: mouse position is 0, returning bounding box', range.getBoundingClientRect());
-      return range.getBoundingClientRect();
-    }
-
-    // 尋找距離最後滑鼠位置最近的 rect
-    let bestRect = rects[0];
-    let minDistance = Infinity;
-    for (let i = 0; i < rects.length; i++) {
-      const rect = rects[i];
-      // 計算滑鼠到這個矩形的距離
-      const dx = Math.max(rect.left - currentMouseX, 0, currentMouseX - rect.right);
-      const dy = Math.max(rect.top - currentMouseY, 0, currentMouseY - rect.bottom);
-      const dist = dx * dx + dy * dy;
-      if (dist < minDistance) {
-        minDistance = dist;
-        bestRect = rect;
+  // 逐碼點提取 Range 內每個字元的視覺矩形（支援跨行內標籤 TextNode 與粵語擴展區代理對漢字）
+  function getCharRectsFromRange(range) {
+    if (!range) return [];
+    const rects = [];
+    const collectSlice = (node, startOff, endOff) => {
+      const text = node.data || node.textContent || '';
+      let i = startOff;
+      while (i < endOff) {
+        const cp = text.codePointAt(i);
+        const step = cp !== undefined && cp > 0xFFFF ? 2 : 1;
+        const next = Math.min(i + step, endOff);
+        const charRange = document.createRange();
+        charRange.setStart(node, i);
+        charRange.setEnd(node, next);
+        const rawRects = charRange.getClientRects();
+        let chosen = null;
+        for (let k = 0; k < rawRects.length; k++) {
+          if (rawRects[k].width > 0 && rawRects[k].height > 0) {
+            chosen = rawRects[k];
+            break;
+          }
+        }
+        if (!chosen && rawRects[0]) chosen = rawRects[0];
+        if (chosen) {
+          rects.push({
+            left: chosen.left,
+            right: chosen.right,
+            top: chosen.top,
+            bottom: chosen.bottom,
+            width: chosen.width,
+            height: chosen.height,
+          });
+        }
+        i = next;
       }
-    }
-
-    // 將與 bestRect 處於同一行的所有 rect 合併（解決同行多個 span 的問題）
-    let minX = bestRect.left;
-    let maxX = bestRect.right;
-    let minY = bestRect.top;
-    let maxY = bestRect.bottom;
-    
-    for (let i = 0; i < rects.length; i++) {
-      const rect = rects[i];
-      // 判斷是否在同一行 (垂直有重疊)
-      if (rect.bottom > bestRect.top && rect.top < bestRect.bottom) {
-        minX = Math.min(minX, rect.left);
-        maxX = Math.max(maxX, rect.right);
-        minY = Math.min(minY, rect.top);
-        maxY = Math.max(maxY, rect.bottom);
-      }
-    }
-
-    const finalRect = {
-      left: minX,
-      right: maxX,
-      top: minY,
-      bottom: maxY,
-      width: maxX - minX,
-      height: maxY - minY
     };
-    console.log('[Debug] getBestRectForRange: returning merged finalRect', finalRect);
-    return finalRect;
+
+    if (range.startContainer === range.endContainer && range.startContainer.nodeType === Node.TEXT_NODE) {
+      collectSlice(range.startContainer, range.startOffset, range.endOffset);
+      return rects;
+    }
+
+    const root = range.commonAncestorContainer;
+    if (!root) return rects;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let started = false;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (n === range.startContainer) {
+        started = true;
+        const endOff = n === range.endContainer ? range.endOffset : n.length;
+        collectSlice(n, range.startOffset, endOff);
+        if (n === range.endContainer) break;
+      } else if (started) {
+        const endOff = n === range.endContainer ? range.endOffset : n.length;
+        collectSlice(n, 0, endOff);
+        if (n === range.endContainer) break;
+      }
+    }
+    return rects;
   }
 
   // 定位翻譯和AI浮窗（包含箭頭）
@@ -1814,6 +2418,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       updateBookmarkBtnState(true);
 
       if (result.isNew) {
+        trackContentEvent('wordbook_action', { action: 'add', source: 'popup' });
         showToast(pt('wordbookSaved'), 1500, 'success');
       } else {
         showToast(pt('wordbookExists'), 1500, 'success');
@@ -1901,20 +2506,40 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
         </div>
         <div class="popup-translate" style="display:none;"></div>
         
-        <!-- 內聯報告表單 (預設隱藏) -->
-        <div class="popup-report-form" style="display:none; padding: 12px; flex-direction: column; gap: 8px;">
-          <div style="font-weight: bold; color: var(--popup-text); margin-bottom: 4px; display: flex; justify-content: space-between; align-items: center;">
-            <span class="report-form-title">${pt('dictReportTitle')}</span>
-            <span class="report-cancel-icon" style="cursor: pointer; opacity: 0.6;">✕</span>
+        <!-- 內聯報告表單（書布標題帶 + 檔案紙面正文，開啟時釘選直至點擊 ✕ 或發送完成） -->
+        <div class="popup-report-form" style="display:none;">
+          <div class="report-form-header">
+            <span class="report-form-title-wrap">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z"></path>
+                <line x1="4" y1="22" x2="4" y2="15"></line>
+              </svg>
+              <span class="report-form-title">${pt('dictReportTitle')}</span>
+            </span>
+            <button type="button" class="report-cancel-icon" aria-label="Close">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <line x1="18" y1="6" x2="6" y2="18"></line>
+                <line x1="6" y1="6" x2="18" y2="18"></line>
+              </svg>
+            </button>
           </div>
-          <div style="font-size: 13px; color: var(--popup-text-muted); background: var(--popup-bg); padding: 6px; border-radius: 4px; border: 1px solid var(--popup-divider);">
-            <div><strong class="report-word-label">${pt('dictReportWord')}</strong><span class="report-word-preview"></span></div>
-            <div style="margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;"><strong class="report-sentence-label">${pt('optSentenceLabel')}</strong><span class="report-sentence-preview"></span></div>
-          </div>
-          <textarea class="report-textarea" placeholder="${pt('dictReportPlaceholder')}" style="width: 100%; height: 60px; padding: 6px; border: 1px solid var(--popup-border); border-radius: 4px; background: var(--popup-bg); color: var(--popup-text); font-size: 13px; resize: none; outline: none !important; box-shadow: none !important; -webkit-appearance: none; box-sizing: border-box;"></textarea>
-          <div style="display: flex; justify-content: flex-end; gap: 8px; margin-top: 4px;">
-            <button class="report-cancel-btn" style="padding: 4px 10px; border: 1px solid var(--popup-border); background: transparent; color: var(--popup-text); border-radius: 4px; cursor: pointer; font-size: 12px;">${pt('wordbookNoteCancel')}</button>
-            <button class="report-send-btn" style="padding: 4px 10px; border: none; background: var(--popup-accent); color: white; border-radius: 4px; cursor: pointer; font-size: 12px;">${pt('dictReportSend')}</button>
+          <div class="report-form-body">
+            <div class="report-context-card">
+              <div class="report-word-row">
+                <span class="report-word-label">${pt('dictReportWord')}</span>
+                <span class="report-word-preview"></span>
+                <span class="report-jp-preview"></span>
+              </div>
+              <div class="report-sentence-row">
+                <span class="report-sentence-label">${pt('optSentenceLabel')}</span>
+                <span class="report-sentence-preview"></span>
+              </div>
+            </div>
+            <textarea class="report-textarea" placeholder="${pt('dictReportPlaceholder')}"></textarea>
+            <div class="report-form-footer">
+              <span class="report-status-msg"></span>
+              <button type="button" class="report-send-btn">${pt('dictReportSend')}</button>
+            </div>
           </div>
         </div>
       </div>
@@ -2006,6 +2631,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       const saved = await isWordSaved(currentWord);
       if (saved) {
         await removeWordByCharacter(currentWord);
+        trackContentEvent('wordbook_action', { action: 'remove', source: 'popup' });
         updateBookmarkBtnState(false);
         showToast(pt('wordbookRemoved'), 1500, 'success');
       } else {
@@ -2013,17 +2639,73 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       }
     });
 
-    // 點擊報告錯誤：展開內聯表單
+    // 擷取當前報錯詞語與真實所在句子快照（避免打字途中網頁狀態變動，並精確命中該句而非整段開頭）
+    let activeReportSnapshot = { word: '', jyutping: '', sentence: '' };
+
+    const resolveCurrentReportSentence = (wordToFind) => {
+      let blockEl = null;
+      let rawOffset = -1;
+      if (currentRange && currentRange.startContainer) {
+        const blockTags = ['P', 'DIV', 'LI', 'TD', 'TH', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'BLOCKQUOTE', 'ARTICLE', 'SECTION'];
+        let el = currentRange.startContainer.nodeType === Node.TEXT_NODE
+          ? currentRange.startContainer.parentElement
+          : currentRange.startContainer;
+        while (el && !blockTags.includes(el.tagName)) el = el.parentElement;
+        blockEl = el || (currentRange.startContainer.nodeType === Node.TEXT_NODE ? currentRange.startContainer.parentElement : currentRange.startContainer);
+        if (blockEl) {
+          try {
+            const pre = document.createRange();
+            pre.selectNodeContents(blockEl);
+            pre.setEnd(currentRange.startContainer, currentRange.startOffset);
+            rawOffset = pre.toString().length;
+          } catch (_) {
+            rawOffset = -1;
+          }
+        }
+      }
+      const sourceText = (blockEl && blockEl.textContent) || currentContextSentence || '';
+      return extractReportSentence(sourceText, wordToFind, rawOffset);
+    };
+
+    const resetReportFormDOM = () => {
+      reportForm.style.display = 'none';
+      popupContainer.style.display = '';
+      actionsWrapper.style.display = 'flex';
+      const textarea = popup.querySelector('.report-textarea');
+      if (textarea) {
+        textarea.value = '';
+        textarea.classList.remove('is-empty-error');
+      }
+      const statusMsg = popup.querySelector('.report-status-msg');
+      if (statusMsg) statusMsg.textContent = '';
+      const sendBtn = popup.querySelector('.report-send-btn');
+      if (sendBtn) {
+        sendBtn.textContent = pt('dictReportSend');
+        sendBtn.classList.remove('is-sent');
+        sendBtn.style.opacity = '1';
+        sendBtn.style.pointerEvents = 'auto';
+      }
+    };
+
+    // 點擊報告錯誤：展開內聯表單並釘選彈窗
     reportBtn.addEventListener('click', (e) => {
       e.preventDefault();
       e.stopPropagation();
-      
+      cancelScheduledHide();
+
+      // 若例句雙欄（640px）或子詞浮出面板正打開，收束回乾淨的 320px 單欄反饋卡
+      if (popup.classList.contains('expanded-mode')) {
+        setExamplesExpanded(popup, false);
+      }
+      if (popupSubwordsFlyout) popupSubwordsFlyout.style.display = 'none';
+      releasePopupHeightHold();
+
       // 隱藏主內容，顯示表單
       popupContainer.style.display = 'none';
       if (popupTranslate) popupTranslate.style.display = 'none';
       reportForm.style.display = 'flex';
-      actionsWrapper.style.display = 'none'; // 隱藏右上角按鈕
-      
+      actionsWrapper.style.display = 'none';
+
       // 確保多語言文本即時刷新
       const formTitle = popup.querySelector('.report-form-title');
       if (formTitle) formTitle.textContent = pt('dictReportTitle');
@@ -2032,89 +2714,164 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       const sentLabel = popup.querySelector('.report-sentence-label');
       if (sentLabel) sentLabel.textContent = pt('optSentenceLabel');
       const textarea = popup.querySelector('.report-textarea');
-      if (textarea) textarea.placeholder = pt('dictReportPlaceholder');
-      const cancelBtn = popup.querySelector('.report-cancel-btn');
-      if (cancelBtn) cancelBtn.textContent = pt('wordbookNoteCancel');
+      if (textarea) {
+        textarea.placeholder = pt('dictReportPlaceholder');
+        textarea.value = '';
+        textarea.classList.remove('is-empty-error');
+      }
+      const statusMsg = popup.querySelector('.report-status-msg');
+      if (statusMsg) statusMsg.textContent = '';
       const sendBtn = popup.querySelector('.report-send-btn');
-      if (sendBtn) sendBtn.textContent = pt('dictReportSend');
+      if (sendBtn) {
+        sendBtn.textContent = pt('dictReportSend');
+        sendBtn.classList.remove('is-sent');
+        sendBtn.style.opacity = '1';
+        sendBtn.style.pointerEvents = 'auto';
+      }
 
-      // 填充預覽數據
-      popup.querySelector('.report-word-preview').textContent = currentWord || '未知';
-      popup.querySelector('.report-sentence-preview').textContent = currentContextSentence || '未知';
-      
-      // 清空輸入框
-      if (textarea) textarea.value = '';
+      // 填充詞語、當前粵拼與精確提取的所在句子
+      const wordSnap = currentWord || (lastPopupResult && lastPopupResult.word) || '';
+      const entrySnap = (wordSnap && dictionary && dictionary[wordSnap]) || (lastPopupResult && lastPopupResult.entry) || null;
+      const rawJp = (currentActiveReading && currentActiveReading.jyutping) || getEffectiveEntryJyutping(wordSnap, entrySnap) || '';
+      const displayJp = rawJp && toneStyle === 'superscript' ? convertToSuperscriptTone(rawJp) : rawJp;
+      const sentInfo = resolveCurrentReportSentence(wordSnap);
+
+      activeReportSnapshot = {
+        word: wordSnap || '未知',
+        jyutping: rawJp,
+        sentence: sentInfo.fullSentence || wordSnap || '未知',
+      };
+
+      const wordPreview = popup.querySelector('.report-word-preview');
+      if (wordPreview) wordPreview.textContent = activeReportSnapshot.word;
+      const jpPreview = popup.querySelector('.report-jp-preview');
+      if (jpPreview) jpPreview.textContent = displayJp ? `(${displayJp})` : '';
+
+      const sentenceRow = popup.querySelector('.report-sentence-row');
+      const sentencePreview = popup.querySelector('.report-sentence-preview');
+      if (sentenceRow && sentencePreview) {
+        sentencePreview.textContent = '';
+        if (sentInfo.previewParts && sentInfo.fullSentence && sentInfo.fullSentence !== wordSnap) {
+          sentenceRow.style.display = '';
+          const { before, match, after } = sentInfo.previewParts;
+          if (before) sentencePreview.appendChild(document.createTextNode(before));
+          if (match) {
+            const mark = document.createElement('mark');
+            mark.className = 'report-word-mark';
+            mark.textContent = match;
+            sentencePreview.appendChild(mark);
+          }
+          if (after) sentencePreview.appendChild(document.createTextNode(after));
+        } else {
+          sentenceRow.style.display = 'none';
+        }
+      }
+
+      schedulePopupReposition();
+      if (textarea) {
+        requestAnimationFrame(() => textarea.focus({ preventScroll: true }));
+      }
     });
-    
-    // 取消按鈕
-    const closeReportForm = (e) => {
+
+    // 隔離反饋輸入框按鍵事件，防止宿主網頁（如 YouTube 空白鍵、GitHub / 搜尋鍵）或插件快捷鍵搶走按鍵
+    reportForm.addEventListener('keydown', (e) => {
+      e.stopPropagation();
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+        e.preventDefault();
+        const sendBtn = popup.querySelector('.report-send-btn');
+        if (sendBtn) sendBtn.click();
+      }
+    });
+    reportForm.addEventListener('keyup', (e) => e.stopPropagation());
+    reportForm.addEventListener('keypress', (e) => e.stopPropagation());
+
+    const reportTextarea = popup.querySelector('.report-textarea');
+    if (reportTextarea) {
+      reportTextarea.addEventListener('input', () => {
+        reportTextarea.classList.remove('is-empty-error');
+        const statusMsg = popup.querySelector('.report-status-msg');
+        if (statusMsg) statusMsg.textContent = '';
+      });
+    }
+
+    // 點擊右上角 ✕：明確關閉反饋並收起整個彈窗
+    const dismissReportPopup = (e) => {
       if (e) {
         e.preventDefault();
         e.stopPropagation();
       }
-      reportForm.style.display = 'none';
-      popupContainer.style.display = '';
-      actionsWrapper.style.display = 'flex';
+      resetReportFormDOM();
+      hidePopup();
     };
-    popup.querySelector('.report-cancel-btn').addEventListener('click', closeReportForm);
-    popup.querySelector('.report-cancel-icon').addEventListener('click', closeReportForm);
-    
+    popup.querySelector('.report-cancel-icon').addEventListener('click', dismissReportPopup);
+
     // 發送按鈕
     popup.querySelector('.report-send-btn').addEventListener('click', async (e) => {
       e.preventDefault();
       e.stopPropagation();
-      
+
+      const textarea = popup.querySelector('.report-textarea');
+      const statusMsg = popup.querySelector('.report-status-msg');
+      const userDesc = textarea ? textarea.value.trim() : '';
+      if (!userDesc) {
+        if (textarea) {
+          textarea.classList.add('is-empty-error');
+          textarea.focus({ preventScroll: true });
+        }
+        return;
+      }
+
       const btn = e.currentTarget;
-      const originalText = pt('dictReportSend');
-      const originalBg = btn.style.backgroundColor;
-      
-      // 按鈕變為發送中狀態
+      if (statusMsg) statusMsg.textContent = '';
       btn.textContent = pt('reportSending');
       btn.style.opacity = '0.8';
       btn.style.pointerEvents = 'none';
-      
-      const userDesc = popup.querySelector('.report-textarea').value;
-      const subject = `[Jyutping Extension] 錯誤報告: ${currentWord || '未知'}`;
-      const message = `【單詞】：${currentWord || '未知'}\n【上下文】：${currentContextSentence || '未知'}\n\n【錯誤描述】：\n${userDesc || '未提供具體描述'}`;
-      
+
+      const snapWord = activeReportSnapshot.word || currentWord || '未知';
+      const snapJp = activeReportSnapshot.jyutping ? ` (${activeReportSnapshot.jyutping})` : '';
+      const snapSent = activeReportSnapshot.sentence || currentContextSentence || '未知';
+      const subject = `[JHK 詞典反饋] ${snapWord}`;
+      const message = `【詞語】：${snapWord}${snapJp}\n【句子】：${snapSent}\n【頁面】：${window.location.href}\n\n【問題描述】：\n${userDesc}`;
+
+      let sentOk = false;
       try {
         // 由 background 代發：content script 的 fetch 帶的是網頁的 Origin，會被 jyut.hk 拒絕
         const response = await chrome.runtime.sendMessage({
           action: 'submitFeedback',
           payload: {
             subject: subject,
-            source: 'Jyutping Extension 劃詞報錯',
+            source: 'JHK Extension 劃詞反饋',
             message: message
           }
         });
         if (!response) throw new Error('no response from background');
         const result = response.result || {};
-        
+
         if (response.ok && result.success) {
-          // 發送成功
+          sentOk = true;
           btn.textContent = pt('reportSent');
-          btn.style.backgroundColor = '#4caf50'; // 綠色
+          btn.classList.add('is-sent');
+          btn.style.opacity = '1';
         } else {
-          // 服務器返回錯誤
-          btn.textContent = pt('reportFailed');
-          btn.style.backgroundColor = '#f44336'; // 紅色
+          if (statusMsg) statusMsg.textContent = pt('reportFailed');
           console.error('Email API Error:', result);
         }
       } catch (error) {
-        // 網絡錯誤
-        btn.textContent = pt('reportNetworkError');
-        btn.style.backgroundColor = '#f44336'; // 紅色
+        if (statusMsg) statusMsg.textContent = pt('reportNetworkError');
         console.error('Network Error:', error);
       }
-      
-      // 1.5秒後關閉表單並恢復按鈕狀態
-      setTimeout(() => {
-        btn.textContent = originalText;
-        btn.style.backgroundColor = originalBg;
+
+      if (sentOk) {
+        setTimeout(() => {
+          resetReportFormDOM();
+          hidePopup();
+        }, 900);
+      } else {
+        // 發送失敗時絕不關閉彈窗或清空文字，讓用戶可直接重試或複製草稿
+        btn.textContent = pt('dictReportSend');
         btn.style.opacity = '1';
         btn.style.pointerEvents = 'auto';
-        closeReportForm();
-      }, 1500);
+      }
     });
 
     // 點擊設定
@@ -2142,9 +2899,13 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     // 滑鼠離開彈窗：以實際座標過濾 DOM 重繪造成的幽靈事件，真正離開則立即收起（回到詞語上則保留）
     popup.addEventListener('mouseleave', (e) => {
       const pointer = { x: e.clientX, y: e.clientY };
-      if (isGhostLeave(pointer, popup.getBoundingClientRect())) return;
+      const stillInsidePopup = popup.classList.contains('popup-ruby-mode')
+        ? Array.from(popup.querySelectorAll('.ruby-floating-text')).some((chip) => isGhostLeave(pointer, chip.getBoundingClientRect()))
+        : isGhostLeave(pointer, popup.getBoundingClientRect());
+      if (stillInsidePopup) return;
       isMouseOverPopup = false;
       recordPointer(e.clientX, e.clientY);
+      if (isReportFormOpen()) return;
       // 彈窗內操作令彈窗縮小、游標被動落在外面：保持，直到游標真正離開（縮小保持）
       if (isShrinkHoldKeeping()) return;
       if (justNavigated) return; // 剛在彈窗內導航（點擊連結）：等待游標回到彈窗
@@ -2153,8 +2914,12 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
 
     // 點擊彈窗內部不關閉，且不影響背景選區
     popup.addEventListener('mousedown', (e) => {
-      // 允許 QA 容器內的元素正常響應點擊
+      // 允許 QA 容器或反饋表單（輸入框、上下文文字複製）正常響應點擊
       if (e.target.closest('.popup-qa-container')) {
+        e.stopPropagation();
+        return;
+      }
+      if (e.target.closest('.popup-report-form') && !e.target.closest('button')) {
         e.stopPropagation();
         return;
       }
@@ -2181,6 +2946,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
   let dictionaryRetryAfter = 0;
   function loadDictionary() {
     ensureZhTranslationsLoaded();
+    ensureWordCostsLoaded();
     if (!dictionaryLoadPromise && Date.now() >= dictionaryRetryAfter) {
       dictionaryLoadPromise = (async () => {
         try {
@@ -2190,6 +2956,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
           if (!response.ok) throw new Error('HTTP ' + response.status);
           dictionary = await response.json();
           console.log('粵語詞典已載入，詞條數：', Object.keys(dictionary).length);
+          if (feitsuiEnhancer) feitsuiEnhancer.onDictionaryLoaded();
         } catch (error) {
           console.warn('載入詞典失敗：', error.message || error);
           // 不永久快取失敗結果：稍後允許重試（否則一次網絡 / 擴展重載失敗就要重新整理頁面）
@@ -2207,6 +2974,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
   // 未載入完成前先顯示英文，到達後重繪當前完整彈窗。
   let defTranslationLangSetting; // chrome.storage.sync 原值（undefined = 未設定）
   let zhScriptSetting = 'auto'; // 普通話字形：'auto'（跟隨介面）| 'hans' | 'hant'
+  let contrastTargetLangSetting = 'auto'; // 翻譯對照語言：'auto' | 'zh-Hant' | 'zh-Hans' | 'en' | 'ja' | 'ko'
 
   /** 普通話釋義是否顯示為簡體（明確設定優先，否則跟隨介面語言） */
   function needZhSimplified() {
@@ -2270,6 +3038,8 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
   }
 
   // 載入用戶設定
+  let fullPageRubyEngine = 'ruby';
+  let fullPageRubyBootstrapped = false;
   let toneDisplayStyle = 'normal';
   let rubyTextOpacity = '0.85';
   let rubyTextStyle = 'default';
@@ -2279,31 +3049,66 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
   let yueDefDisplayMode = 'expand'; // 'expand' or 'replace'
   const yueDefTranslationCache = new Map();
 
+  async function activateCurrentFullPageRuby() {
+    if (!isEnabled || !isFullPageRubyActive) return true;
+    if (fullPageRubyEngine === 'jyutfont') {
+      return enableJyutfontAnnotations({ toneStyle: toneDisplayStyle });
+    }
+    if (!dictionary || Object.keys(dictionary).length === 0 || !lyricSentenceReadingsSettled) {
+      await Promise.all([loadDictionary(), ensureSegmenterAssetsLoaded()]);
+    }
+    if (!isEnabled || !isFullPageRubyActive || fullPageRubyEngine !== 'ruby') return true;
+    injectRubyAnnotations(document.body);
+    startRubyObserver();
+    return true;
+  }
+
+  function deactivateAllFullPageRuby() {
+    stopRubyObserver();
+    removeRubyAnnotations(document.body);
+    disableJyutfontAnnotations();
+  }
+
+  async function applyFullPageRubyEngineChange(nextRaw) {
+    const next = normalizeFullPageRubyEngine(nextRaw);
+    if (next === fullPageRubyEngine) return;
+    fullPageRubyEngine = next;
+    if (!isFullPageRubyActive || !isEnabled) return;
+    deactivateAllFullPageRuby();
+    await activateCurrentFullPageRuby();
+  }
+
   function loadSettings() {
+    // Azure 金鑰只存在本機（chrome.storage.local），不經瀏覽器同步
+    chrome.storage.local.get(['azureTtsKey'], (localResult) => {
+      azureTtsKey = (localResult && localResult.azureTtsKey) || '';
+    });
     chrome.storage.sync.get([
-      'enabled', 'displayMode', 'toneStyle', 'rubyRtBackground', 'hoverModifier', 'popupDisplayStyle', 'popupTheme', 'popupThemeMode', 'popupThemeDay', 'popupThemeNight', 'popupSurface', 'popupThemeVersion', 'popupThemeDayStart', 'popupThemeNightStart', 'customZhFont', 'customEnFont', 'highlightStyle', 'rubyHoverStyle', 'compactExpandBtn', 'enableSubwordsFlyout', 'ttsEnabled', 
-      'ttsEngine', 'edgeTtsMode', 'edgeTtsUrl', 'azureTtsKey', 'azureTtsRegion', 'azureTtsVoice', 'ttsRate', 'toneDisplayStyle', 'rubyTextOpacity', 'rubyTextStyle', 'rubyDictionaryColor', 'transLang', 'transLangs', 'transTrigger', 'transHoverEngine', 'paragraphTransKey', 'paragraphTransMode', 'paragraphTransEngine', 'paragraphTransDirection', 'enableAutoTranslateYueDefs', 'autoTranslateYueDefsTargetLang', 'autoTranslateYueDefsEngine', 'yueDefDisplayMode', 'defTranslationLang', 'zhScript'
+      'enabled', 'displayMode', 'toneStyle', 'rubyRtBackground', 'hoverModifier', 'compactExpandKey', 'popupDisplayStyle', 'popupAlign', 'popupTheme', 'popupThemeMode', 'popupThemeDay', 'popupThemeNight', 'popupSurface', 'popupThemeVersion', 'popupThemeDayStart', 'popupThemeNightStart', 'customZhFont', 'customEnFont', 'highlightStyle', 'rubyHoverStyle', 'compactExpandBtn', 'enableSubwordsFlyout', 'ttsEnabled', 
+      'ttsEngine', 'edgeTtsMode', 'edgeTtsUrl', 'azureTtsRegion', 'azureTtsVoice', 'ttsRate', 'fullPageRubyEngine', 'toneDisplayStyle', 'rubyTextOpacity', 'rubyTextStyle', 'rubyDictionaryColor', 'transLang', 'transLangs', 'transTrigger', 'transHoverEngine', 'paragraphTransKey', 'paragraphTransMode', 'paragraphTransEngine', 'enableAutoTranslateYueDefs', 'autoTranslateYueDefsTargetLang', 'autoTranslateYueDefsEngine', 'yueDefDisplayMode', 'defTranslationLang', 'zhScript', 'contrastTargetLang'
     ], (result) => {
       defTranslationLangSetting = result.defTranslationLang;
       zhScriptSetting = normalizeZhScript(result.zhScript);
+      contrastTargetLangSetting = normalizeContrastTargetLang(result.contrastTargetLang);
       onDefTranslationPrefChanged();
       // enabled 可能在 sync 中設定（Options 頁面），先讀取
       if (result.enabled !== undefined) isEnabled = result.enabled !== false;
+      if (feitsuiEnhancer) feitsuiEnhancer.setEnabled(isEnabled);
+      if (telegramEnhancer) telegramEnhancer.setEnabled(isEnabled);
       enableSubwordsFlyout = result.enableSubwordsFlyout !== false;
       yueDefDisplayMode = result.yueDefDisplayMode || 'expand';
 
       displayMode = result.displayMode || 'jyutping';
       toneStyle = result.toneStyle || 'superscript';
-      // 兼容舊版布爾值：true → 'solid', false → 'none'
-      if (result.rubyRtBackground === true) rubyRtBackground = 'solid';
-      else if (result.rubyRtBackground === false || !result.rubyRtBackground) rubyRtBackground = 'none';
-      else rubyRtBackground = result.rubyRtBackground;
+      // 兼容舊版布爾值並以 'tab'（書籤色籤）為未設定預設值
+      rubyRtBackground = normalizeRubyRtBackground(result.rubyRtBackground);
       hoverModifier = result.hoverModifier || 'none';
+      compactExpandKey = result.compactExpandKey || 'none';
       paragraphTransKey = result.paragraphTransKey || 'shift';
       paragraphTransMode = result.paragraphTransMode || 'below';
       paragraphTransEngine = result.paragraphTransEngine || 'bing';
-      paragraphTransDirection = result.paragraphTransDirection || 'yue_to_target';
       popupDisplayStyle = result.popupDisplayStyle || 'full';
+      popupAlign = result.popupAlign === 'center' ? 'center' : 'left';
       // 舊版主題設定（經典 / 香港紅 / 毛玻璃……）在記憶中即時換算成書布版本；
       // 實際寫回由 background 的升級遷移完成（storage-migration.js）
       ({ popupTheme, popupSurface, popupThemeMode, popupThemeDayStart, popupThemeNightStart } = normalizeThemeSettings(result));
@@ -2319,11 +3124,12 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       ttsEngine = result.ttsEngine || 'edgeTts';
       edgeTtsMode = result.edgeTtsMode || 'default';
       edgeTtsUrl = result.edgeTtsUrl || '';
-      azureTtsKey = result.azureTtsKey || '';
       azureTtsRegion = result.azureTtsRegion || '';
       azureTtsVoice = result.azureTtsVoice || 'zh-HK-HiuMaanNeural';
       ttsRate = result.ttsRate || 0.9;
+      fullPageRubyEngine = normalizeFullPageRubyEngine(result.fullPageRubyEngine);
       toneDisplayStyle = result.toneDisplayStyle || 'normal';
+      setJyutfontToneStyle(toneDisplayStyle);
       rubyTextOpacity = result.rubyTextOpacity || '0.85';
       rubyTextStyle = result.rubyTextStyle || 'default';
       rubyDictionaryColor = result.rubyDictionaryColor || '#999999';
@@ -2359,6 +3165,14 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
         document.documentElement.style.setProperty('--jyutping-rt-font-weight', 'normal', 'important');
         document.documentElement.style.setProperty('-webkit-font-smoothing', 'auto', 'important');
       }
+
+      if (!fullPageRubyBootstrapped) {
+        fullPageRubyBootstrapped = true;
+        if (isFullPageRubyActive && isEnabled) {
+          console.log('[Content] Auto-restoring Jyutping Full Page Ruby from sessionStorage, engine:', fullPageRubyEngine);
+          activateCurrentFullPageRuby();
+        }
+      }
     });
     // aiEnabled 狀態從 local storage 讀取
     chrome.storage.local.get(['aiEnabled'], (result) => {
@@ -2379,29 +3193,50 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
         if (next !== zhScriptSetting) {
           zhScriptSetting = next;
           onZhScriptChanged();
+          if (telegramEnhancer) telegramEnhancer.refreshTranslations();
+        }
+      }
+      if (changes.contrastTargetLang) {
+        const next = normalizeContrastTargetLang(changes.contrastTargetLang.newValue);
+        if (next !== contrastTargetLangSetting) {
+          contrastTargetLangSetting = next;
+          yueDefTranslationCache.clear();
+          if (telegramEnhancer) telegramEnhancer.refreshTranslations();
+          if (isFullPageTransActive) refreshFullPageTranslation();
         }
       }
       if (changes.enabled !== undefined) {
         isEnabled = changes.enabled.newValue !== false;
         if (isEnabled) reEnableHover();
+        if (isFullPageRubyActive) {
+          if (isEnabled) activateCurrentFullPageRuby();
+          else deactivateAllFullPageRuby();
+        }
+        if (feitsuiEnhancer) feitsuiEnhancer.setEnabled(isEnabled);
+        if (telegramEnhancer) telegramEnhancer.setEnabled(isEnabled);
       }
       if (changes.popupDisplayStyle) {
         popupDisplayStyle = changes.popupDisplayStyle.newValue || 'full';
       }
+      if (changes.popupAlign) {
+        popupAlign = changes.popupAlign.newValue === 'center' ? 'center' : 'left';
+        if (isFullPopupVisible()) positionFullPopup();
+      }
       if (changes.displayMode) {
         displayMode = changes.displayMode.newValue || 'jyutping';
+        refreshInjectedRubyFormatting();
       }
       if (changes.toneStyle) {
         toneStyle = changes.toneStyle.newValue || 'superscript';
       }
       if (changes.rubyRtBackground) {
-        const val = changes.rubyRtBackground.newValue;
-        if (val === true) rubyRtBackground = 'solid';
-        else if (val === false || !val) rubyRtBackground = 'none';
-        else rubyRtBackground = val;
+        rubyRtBackground = normalizeRubyRtBackground(changes.rubyRtBackground.newValue);
       }
       if (changes.hoverModifier) {
         hoverModifier = changes.hoverModifier.newValue || 'none';
+      }
+      if (changes.compactExpandKey) {
+        compactExpandKey = changes.compactExpandKey.newValue || 'none';
       }
       if (changes.popupTheme || changes.popupThemeMode || changes.popupSurface || changes.popupThemeVersion
           || changes.popupThemeDayStart || changes.popupThemeNightStart) {
@@ -2452,9 +3287,6 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       if (changes.edgeTtsUrl) {
         edgeTtsUrl = changes.edgeTtsUrl.newValue || '';
       }
-      if (changes.azureTtsKey) {
-        azureTtsKey = changes.azureTtsKey.newValue || '';
-      }
       if (changes.azureTtsRegion) {
         azureTtsRegion = changes.azureTtsRegion.newValue || '';
       }
@@ -2469,9 +3301,13 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       }
       if (changes.paragraphTransMode) {
         paragraphTransMode = changes.paragraphTransMode.newValue || 'below';
+        if (telegramEnhancer) telegramEnhancer.refreshTranslations();
+        if (isFullPageTransActive) refreshFullPageTranslation();
       }
       if (changes.paragraphTransEngine) {
         paragraphTransEngine = changes.paragraphTransEngine.newValue || 'bing';
+        if (telegramEnhancer) telegramEnhancer.refreshTranslations();
+        if (isFullPageTransActive) refreshFullPageTranslation();
       }
       
       if (changes.uiTheme) {
@@ -2479,8 +3315,13 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
         applyPopupTheme();
       }
 
+      if (changes.fullPageRubyEngine) {
+        applyFullPageRubyEngineChange(changes.fullPageRubyEngine.newValue);
+      }
       if (changes.toneDisplayStyle) {
-        toneDisplayStyle = changes.toneDisplayStyle.newValue;
+        toneDisplayStyle = changes.toneDisplayStyle.newValue || 'normal';
+        setJyutfontToneStyle(toneDisplayStyle);
+        refreshInjectedRubyFormatting();
       }
       if (changes.rubyTextOpacity) {
         rubyTextOpacity = changes.rubyTextOpacity.newValue;
@@ -2524,9 +3365,8 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
         transTrigger = changes.transTrigger.newValue;
       } else if (changes.transHoverEngine) {
         transHoverEngine = changes.transHoverEngine.newValue;
-      } else if (changes.paragraphTransDirection) {
-        paragraphTransDirection = changes.paragraphTransDirection.newValue || 'yue_to_target';
-      } else if (changes.enableAutoTranslateYueDefs) {
+      }
+      if (changes.enableAutoTranslateYueDefs) {
         enableAutoTranslateYueDefs = changes.enableAutoTranslateYueDefs.newValue === true;
       } else if (changes.autoTranslateYueDefsEngine) {
         autoTranslateYueDefsEngine = changes.autoTranslateYueDefsEngine.newValue;
@@ -2815,6 +3655,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
 
       activeAudioSourceNodes.push(source);
       source.start(0);
+      trackContentEvent('tts_play', { engine: 'localAudio', source: 'popup' });
       onPlaybackActuallyStarted(mergedBuffer.duration / effectiveRate);
       return true;
 
@@ -3040,6 +3881,9 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       // 先掐斷仍在播放的音頻，避免與稍後抵達的 TTS 音頻疊音
       stopActiveAudioNodes();
       pendingTtsSessionId = sessionId;
+      pendingTtsFallback = ['edgeTts', 'googleTts', 'azureTts'].includes(ttsEngine)
+        ? { sessionId, text: textToSpeak }
+        : null;
 
       // 保底計時器：僅在「請求發不出去或音頻始終沒開始播」時收掉喇叭動畫。
       // ★ 只清視覺狀態，絕不掐斷音頻 —— 此計時器從發出網路請求起算，
@@ -3088,11 +3932,9 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
           return;
         }
         console.error('TTS error:', error);
+        pendingTtsFallback = null;
         if (sessionId === currentAudioSessionId) stopSpeakerAnimation();
-        if (!window.hasShownTtsFallbackToast) {
-          showToast('🔊 語音服務連線異常，已自動降級為系統本機發音。<br>請檢查網絡或刷新網頁。', 4000);
-          window.hasShownTtsFallbackToast = true;
-        }
+        showTtsFallbackToastOnce();
         // 降級到 Web Speech
         speakWithWebSpeech(textToSpeak);
       }
@@ -3152,8 +3994,27 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     await fallbackToTtsEngine();
   }
 
+  function showTtsFallbackToastOnce() {
+    if (window.hasShownTtsFallbackToast) return;
+    showToast('🔊 語音服務連線異常，已自動降級為系統本機發音。<br>請檢查網絡或刷新網頁。', 4000);
+    window.hasShownTtsFallbackToast = true;
+  }
+
+  // background 取不到雲端語音（逾時、離線、伺服器錯誤）：改用系統語音讀同一段文字。
+  // 只處理仍然是目前這一次朗讀的失敗；喇叭動畫由 Web Speech 的 onend / onerror 收起。
+  function handleCloudTtsFailed(request) {
+    const text = resolveTtsFallbackText(request, pendingTtsFallback, currentAudioSessionId);
+    if (!text) return;
+    pendingTtsFallback = null;
+    pendingTtsText = '';
+    pendingTtsSessionId = -1;
+    showTtsFallbackToastOnce();
+    speakWithWebSpeech(text);
+  }
+
   // Web Speech API
   function speakWithWebSpeech(text) {
+    trackContentEvent('tts_play', { engine: 'webSpeech', source: 'popup' });
     speechSynthesis.cancel();
     const utterance = new SpeechSynthesisUtterance(text);
     utterance.lang = 'zh-HK';
@@ -3205,6 +4066,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     document.addEventListener('mousemove', (e) => {
       currentMouseX = e.clientX;
       currentMouseY = e.clientY;
+      lastModifierState = { altKey: !!e.altKey, ctrlKey: !!e.ctrlKey, shiftKey: !!e.shiftKey, metaKey: !!e.metaKey };
       recordPointer(e.clientX, e.clientY);
 
       // ── 守衛旗標自我修復：結束事件遺失時，旗標必須與現實一致（見 hover-guards.js）──
@@ -3343,6 +4205,8 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       if (path.some(el => el.id === 'jyutping-shadow-host' || el.id === 'cantonese-popup-dict' || el.id === 'cantonese-translate-popup')) {
         return;
       }
+      // 反饋表單開啟期間釘選：允許用戶在網頁上點擊、選取複製文字而不關閉反饋視窗
+      if (isReportFormOpen()) return;
 
       // 如果用戶有手動選中的文本，檢查點擊是否在選區內
       if (hasUserSelection) {
@@ -3469,10 +4333,15 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
           } catch (err) {}
         }
       } else if (currentWord && currentRange) {
-        const rect = currentRange.getBoundingClientRect();
-        if (rect.width > 0 && rect.height > 0 &&
-            e.clientX >= rect.left && e.clientX <= rect.right &&
-            e.clientY >= rect.top && e.clientY <= rect.bottom) {
+        const rects = typeof currentRange.getClientRects === 'function'
+          ? Array.from(currentRange.getClientRects())
+          : [currentRange.getBoundingClientRect()];
+        const hitSegment = rects.some((r) =>
+          r.width > 0 && r.height > 0 &&
+          e.clientX >= r.left && e.clientX <= r.right &&
+          e.clientY >= r.top && e.clientY <= r.bottom
+        );
+        if (hitSegment) {
           clickInHighlight = true;
           wordToSpeak = currentWord;
         }
@@ -3667,6 +4536,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       if (path.some(el => el.id === 'jyutping-shadow-host' || el.id === 'cantonese-popup-dict' || el.id === 'cantonese-translate-popup')) {
         return;
       }
+      if (isReportFormOpen()) return;
 
       // 情況 0：雙擊注音區塊顯示完整懸浮窗
       const ruby = e.target.closest('.jyutping-ruby-injected');
@@ -3735,7 +4605,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
         
         if (selectedText.length > 1 && /[\u4e00-\u9fff]/.test(selectedText)) {
           hasUserSelection = true;
-          hidePopup();
+          if (!isReportFormOpen()) hidePopup();
         } else {
           hasUserSelection = false;
         }
@@ -3744,7 +4614,8 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
 
     // 滾動時隱藏彈窗
     document.addEventListener('scroll', () => {
-      // 如果打開了 Q&A，不自動隱藏
+      // 如果打開了 Q&A 或反饋表單，不自動隱藏
+      if (isReportFormOpen()) return;
       if (popup && popup.querySelector('.popup-qa-container')) return;
       if (translatePopup && translatePopup.querySelector('.popup-qa-container')) return;
 
@@ -3809,12 +4680,18 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       document.addEventListener('mouseup', onUp, true);
     }, true);
 
-    // 判斷是否處於文本輸入/編輯區域（防止輸入框打字時誤觸發）
-    function isEditableElement(target) {
-      if (!target) return false;
-      const tagName = target.tagName;
-      if (tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT') return true;
-      if (target.isContentEditable) return true;
+    // 判斷是否處於文本輸入/編輯區域（含 Shadow DOM 內部的反饋 / Q&A 輸入框，防止打字時誤觸發）
+    function isEditableElement(target, evt = null) {
+      const real = (evt && typeof evt.composedPath === 'function' && evt.composedPath()[0]) || target;
+      if (real && real.tagName) {
+        const tagName = real.tagName;
+        if (tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT') return true;
+        if (real.isContentEditable) return true;
+      }
+      const shadowActive = shadowRoot && shadowRoot.activeElement;
+      if (shadowActive && (shadowActive.tagName === 'INPUT' || shadowActive.tagName === 'TEXTAREA' || shadowActive.isContentEditable)) {
+        return true;
+      }
       const active = document.activeElement;
       if (active && (active.tagName === 'INPUT' || active.tagName === 'TEXTAREA' || active.isContentEditable)) {
         return true;
@@ -3836,14 +4713,16 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       }
 
       if (e.key === 'Escape') {
+        if (isReportFormOpen()) return;
+        lastLinePlacement = null;
         hidePopup();
         hideTranslatePopup();
         hasUserSelection = false;
       }
 
-      // 如果按下了設定的修飾鍵，立刻觸發懸停查詞（僅在非編輯區域時）
+      // 如果按下了設定的修飾鍵，立刻觸發懸停查詞（僅在完整模式且非編輯區域時）
       const keyMap = { 'alt': 'Alt', 'ctrl': 'Control', 'shift': 'Shift', 'meta': 'Meta' };
-      if (!isEditableElement(e.target) && e.key === keyMap[hoverModifier] && currentMouseX !== 0 && currentMouseY !== 0) {
+      if (popupDisplayStyle === 'full' && !isReportFormOpen() && !isEditableElement(e.target, e) && e.key === keyMap[hoverModifier] && currentMouseX !== 0 && currentMouseY !== 0) {
         console.log('[Debug] Trigger key pressed! Key:', e.key, 'mouseX:', currentMouseX, 'mouseY:', currentMouseY);
         // 模擬滑鼠移動觸發查詞
         handleMouseOver({ 
@@ -3862,16 +4741,54 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       }
     });
 
-    // 監聽按鍵抬起（段落翻譯觸發：在 keyup 時精確判定乾淨的單擊或雙擊，徹底杜絕組合鍵誤觸）
+    // 監聽按鍵抬起（展開完整詞典與段落翻譯觸發：在 keyup 時精確判定乾淨的單擊或雙擊，徹底杜絕組合鍵誤觸）
     document.addEventListener('keyup', (e) => {
-      if (!isEnabled || paragraphTransKey === 'off' || paragraphTransKey === 'longpress') return;
-      if (isEditableElement(e.target)) return;
+      if (!isEnabled || isReportFormOpen()) return;
+      const editable = isEditableElement(e.target, e);
+      if (editable) return;
 
       // 如果按下期間伴隨了其他非修飾鍵（如 Cmd+Shift+C / Shift+A 等組合鍵），直接忽略
       if (hadNonModifierKeyPressed) return;
 
-      const now = Date.now();
       const key = e.key;
+      const otherModifiersHeld =
+        (key === 'Shift' && (e.ctrlKey || e.altKey || e.metaKey)) ||
+        (key === 'Alt' && (e.ctrlKey || e.shiftKey || e.metaKey)) ||
+        (key === 'Control' && (e.altKey || e.shiftKey || e.metaKey)) ||
+        (key === 'Meta' && (e.altKey || e.shiftKey || e.ctrlKey));
+
+      // 0. 精簡音標 / 內嵌注音模式：小籤顯示中時單獨敲擊展開完整詞典（再按一次收起），優先於段落翻譯
+      const popupVisible = !!(popup && popup.style.display !== 'none' && lastPopupResult);
+      const expandAction = resolveCompactExpandKeyAction({
+        displayStyle: popupDisplayStyle,
+        expandKey: compactExpandKey,
+        key,
+        popupVisible,
+        showingFull: popupShowingFull,
+        isEditable: editable,
+        hadNonModifierKeyPressed,
+        otherModifiersHeld,
+      });
+      if (expandAction === 'expand') {
+        const expandRect = (currentRange ? getBestRectForRange(currentRange) : null) || lastPopupRect;
+        popupLifecycle.beginExpandAwaitingEntry();
+        showPopup(lastPopupResult, expandRect, true);
+        return;
+      }
+      if (expandAction === 'collapse') {
+        popupLifecycle.endExpandAwaitingEntry();
+        if (!isMouseOverPopup && lastPopupResult) {
+          const collapseRect = (currentRange ? getBestRectForRange(currentRange) : null) || lastPopupRect;
+          showPopup(lastPopupResult, collapseRect, false);
+        } else {
+          hidePopup();
+        }
+        return;
+      }
+
+      if (paragraphTransKey === 'off' || paragraphTransKey === 'longpress') return;
+
+      const now = Date.now();
 
       // 1. 雙擊模式判定 (350ms 內連續兩次單獨敲擊)
       if (paragraphTransKey === 'double_shift' && key === 'Shift') {
@@ -3929,10 +4846,12 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
   // 處理滑鼠懸停事件
   function handleMouseOver(e) {
     if (!isEnabled) return;
+    if (isReportFormOpen()) return;
+    if (telegramEnhancer && !telegramEnhancer.shouldShowHoverPopup()) return;
     
-    // 優先且絕對地忽略彈窗內部的任何滑鼠移動，防止因為 DOM 刷新或 isMouseOverPopup 狀態延遲而導致彈窗異常消失
+    // 優先且絕對地忽略彈窗與詞典側欄內部的滑鼠移動，防止重複觸發懸浮窗
     const targetNode = e.target;
-    if (targetNode && (targetNode.id === 'jyutping-shadow-host' || (targetNode.closest && (targetNode.closest('#cantonese-popup-dict') || targetNode.closest('#cantonese-translate-popup'))))) {
+    if (targetNode && (targetNode.id === 'jyutping-shadow-host' || (targetNode.closest && (targetNode.closest('#cantonese-popup-dict') || targetNode.closest('#cantonese-translate-popup') || targetNode.closest('#jhk-feitsui-side-dict'))))) {
       return;
     }
     
@@ -3954,8 +4873,8 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     // 展開後「等待進入」粘滯期間不重新渲染/收起（手動查詞快捷鍵則解除粘滯並允許替換）
     if (popupLifecycle.shouldIgnoreHover(e)) return;
     
-    // 檢查修飾鍵是否按下（精簡模式不需要修飾鍵）
-    const modifierPressed = popupDisplayStyle === 'compact' || hoverModifier === 'none' ||
+    // 檢查修飾鍵是否按下（精簡模式與內嵌注音模式不需要懸停修飾鍵）
+    const modifierPressed = popupDisplayStyle === 'compact' || popupDisplayStyle === 'ruby' || hoverModifier === 'none' ||
       (hoverModifier === 'alt' && e.altKey) ||
       (hoverModifier === 'ctrl' && e.ctrlKey) ||
       (hoverModifier === 'shift' && e.shiftKey) ||
@@ -3990,20 +4909,36 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       if (translatePopup) translatePopup.style.pointerEvents = originalTranslatePointerEvents;
     }
 
-    if (!e.isTriggerKey && targetElement && (targetElement.id === 'jyutping-shadow-host' || targetElement.closest('#cantonese-popup-dict') || targetElement.closest('#cantonese-translate-popup'))) {
+    if (!e.isTriggerKey && targetElement && (targetElement.id === 'jyutping-shadow-host' || targetElement.closest('#cantonese-popup-dict') || targetElement.closest('#cantonese-translate-popup') || targetElement.closest('[data-jhk-tg-ui]'))) {
       return;
     }
 
-    // 游標正從當前詞跨過箭頭縫隙移向彈窗（走廊保護）：暫停掃描縫隙下露出的相鄰行文字，
-    // 防止彈窗在上方／下方時誤命中上一行或下一行漢字導致當前彈窗被替換或翻邊消失
-    if (!e.isTriggerKey && isElementShown(popup) && isMovingToPopupCorridor({
-      pointer: { x: clientX, y: clientY },
-      prevPointer: getPointerApex(),
-      anchorRect: getCurrentAnchorRect(),
-      popupRect: popup.getBoundingClientRect(),
-    })) {
-      cancelScheduledHide();
-      return;
+    // 游標正從當前詞移向彈窗（走廊 + 斜向 safePolygon 安全多邊形保護）：
+    // 在詞上時持續記錄離詞起點；一旦斜向朝彈窗（如精簡小籤紫荊花、完整彈窗左上角詞頭）移動，
+    // 同步凍結途經同行鄰字與相鄰行文字的掃描，並在持續拉近距離時維持寬限看門狗
+    if (!e.isTriggerKey && isElementShown(popup)) {
+      const anchorRect = getCurrentAnchorRect();
+      const popupRect = popup.getBoundingClientRect();
+      const nowPt = { x: clientX, y: clientY };
+      if (anchorRect && pointInRect(nowPt, anchorRect, 0)) {
+        rememberAnchorPointer(clientX, clientY);
+      } else {
+        const navDecision = decideHoverDismiss({
+          pointer: nowPt,
+          prevPointer: getPointerApex(),
+          exitPointer: getAnchorExitPoint(),
+          anchorRect,
+          popupRect,
+          options: {
+            allowLeftHorizontalAim: popupShowingFull,
+            allowRightFlowerAim: !popupShowingFull && compactExpandBtn,
+          },
+        });
+        if (navDecision.reason === 'on-popup' || navDecision.reason === 'in-corridor' || navDecision.reason === 'toward-popup') {
+          popupLifecycle.applyDismissDecision(navDecision);
+          return;
+        }
+      }
     }
     
     // 如果是已經被全文注音的區域，則顯示懸浮窗並高亮該 ruby 元素
@@ -4052,6 +4987,47 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       return;
     }
     
+    // 翡翠歌詞網詞組級 ruby：直接以完整詞語命中詞典（而非被拆成單字）
+    const feitsuiRuby = targetElement && targetElement.closest('.jhk-feitsui-ruby');
+    if (feitsuiRuby) {
+      if (feitsuiEnhancer && dictionary && Object.keys(dictionary).length > 0 && !feitsuiEnhancer.isWordSegmented()) {
+        feitsuiEnhancer.onDictionaryLoaded();
+        return;
+      }
+      // 純點讀模式或詞典側欄模式：不彈出懸浮窗，由點擊事件處理朗讀／側欄展開
+      if (feitsuiEnhancer && !feitsuiEnhancer.shouldShowHoverPopup()) {
+        hidePopup();
+        return;
+      }
+      cancelScheduledHide();
+      const word = feitsuiRuby.dataset.word;
+      const fallbackJp = feitsuiRuby.dataset.jp || '';
+      const dictEntry = word && dictionary[word] ? dictionary[word] : null;
+      if (word && (dictEntry || fallbackJp)) {
+        justNavigated = false;
+        if (currentWord !== word || highlightedRubyElement !== feitsuiRuby) {
+          removeHighlight();
+          highlightedRubyElement = feitsuiRuby;
+          feitsuiRuby.classList.add('jhk-feitsui-ruby-active');
+          currentWord = word;
+          currentContextSentence = feitsuiRuby.dataset.line || word;
+          currentRange = document.createRange();
+          currentRange.selectNodeContents(feitsuiRuby);
+        }
+        const rect = feitsuiRuby.getBoundingClientRect();
+        const entry = dictEntry || buildFeitsuiFallbackEntry(word, fallbackJp, feitsuiFallbackTransCache.get(word));
+        const result = { word, entry };
+        if (modifierPressed) {
+          showPopup(result, rect);
+        } else {
+          scheduleHideIfMouseOutside();
+        }
+      } else {
+        maybeScheduleHide();
+      }
+      return;
+    }
+
     if (targetElement && (targetElement.classList.contains('jyutping-highlight') || targetElement.closest('.jyutping-hover-ruby'))) {
       if (!popup || popup.getAttribute('data-current-word') === currentWord) {
         cancelScheduledHide();
@@ -4101,13 +5077,31 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       return;
     }
 
-    // 提取文字內容
-    const text = textNode.textContent;
-    currentContextSentence = text.trim();
-    
-    // 從當前位置往後取 15 個字符（標準查詞行為：只匹配光標後的詞）
-    const searchText = text.substring(offset, offset + 15);
-    const result = lookupWord(searchText);
+    // ★ 詞內原子保護（對齊 .jyutping-hover-ruby / 舊版 .jyutping-highlight span 的行為）：
+    //    CSS Custom Highlight API 不建立 DOM 包裹層，當游標仍在當前已高亮多字詞（如「共識」）的 Range 內移動
+    //    （例如從首字「共」移向右上紫荊花按鈕而掠過次字「識」），保持「共識」完整高亮與小籤位置，絕不重切為單字「識」
+    if (currentWord && currentRange && isCaretInsideWordRange(currentRange, textNode, offset)) {
+      if (!popup || popup.getAttribute('data-current-word') === currentWord) {
+        cancelScheduledHide();
+      }
+      if (modifierPressed && popup && dictionary[currentWord]) {
+        if (popup.style.display === 'none' || popup.getAttribute('data-current-word') !== currentWord) {
+          justNavigated = false;
+          const bestRect = getBestRectForRange(currentRange);
+          showPopup(
+            { word: currentWord, entry: dictionary[currentWord], length: Array.from(currentWord).length },
+            bestRect || currentRange.getBoundingClientRect()
+          );
+        }
+      }
+      return;
+    }
+
+    // 跨相鄰碎片 Text 節點與行內 <span> 提取視覺連續文字（適配 Gemini / ChatGPT 等流式輸出 DOM 與行內標籤）
+    const scanned = scanInlineText(textNode, offset, 24);
+    const parentBlockText = (textNode.parentElement && textNode.parentElement.textContent) || textNode.textContent || '';
+    currentContextSentence = parentBlockText.trim();
+    const result = lookupWord(scanned.text);
     
     if (result) {
       // 如果是用戶正在瀏覽的同一詞且彈窗與高亮依然存在，取消隱藏定時器並直接返回
@@ -4145,8 +5139,10 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
         return;
       }
 
-      // 應用新高亮
-      highlightText(freshTextNode, freshOffset, result);
+      // 應用新高亮（重新解析跨節點終點，以防移除舊 DOM 高亮後節點引用變更）
+      const freshScan = scanInlineText(freshTextNode, freshOffset, 24);
+      const endTarget = freshScan.resolveEnd(result.length);
+      highlightText(freshTextNode, freshOffset, result, endTarget);
       currentWord = result.word;
       
       // 使用文字本身的位置來定位彈窗（而非滑鼠位置）
@@ -4178,58 +5174,18 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
   }
 
 
-  // 查詞函數：從長到短匹配（標準：從左向右）
+  // 查詞函數：以游標所在字為起點，透過 Viterbi 對數機率前瞻與非自拆不變量消歧
   function lookupWord(text) {
-    if (!text) return null;
-    
-    // 只處理中文字符
-    if (!/[\u4e00-\u9fff]/.test(text)) {
-      return null;
-    }
-
-    // 從最長開始匹配（最多 8 個字）
-    for (let len = Math.min(text.length, 8); len > 0; len--) {
-      const word = text.substring(0, len);
-      
-      if (dictionary[word]) {
-        return {
-          word: word,
-          entry: dictionary[word],
-          length: len
-        };
-      }
-    }
-
-    return null;
+    return lookupWordAtCursor(text, {
+      dictionary,
+      getWordCost: sharedWordCostLookup || null,
+      toSimplified: lyricToSimplified || null,
+    });
   }
 
-  // 提取子詞與單字候選列表（保持純文字，從長到短子詞 + 各個單字）
+  // 提取子詞與單字候選列表（按 Unicode 碼位切分，避免擴展區代理對被切碎）
   function getSubwordCandidates(word) {
-    if (!word || typeof word !== 'string' || word.length <= 1 || !dictionary) return [];
-    const candidates = [word];
-    const seen = new Set([word]);
-
-    // 1. 先提取長度 >= 2 的子詞（從長到短）
-    for (let len = word.length - 1; len >= 2; len--) {
-      for (let i = 0; i <= word.length - len; i++) {
-        const sub = word.substr(i, len);
-        if (!seen.has(sub) && dictionary[sub]) {
-          seen.add(sub);
-          candidates.push(sub);
-        }
-      }
-    }
-
-    // 2. 提取單字（按從左到右順序）
-    for (let i = 0; i < word.length; i++) {
-      const char = word[i];
-      if (!seen.has(char) && dictionary[char]) {
-        seen.add(char);
-        candidates.push(char);
-      }
-    }
-
-    return candidates;
+    return extractSubwordCandidates(word, dictionary);
   }
 
   function scheduleHideFlyout() {
@@ -4372,13 +5328,17 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     popup.style.removeProperty('max-width');
     popup.style.removeProperty('background');
     popup.style.removeProperty('box-shadow');
+    popup.style.removeProperty('filter');
     popup.style.removeProperty('border');
+    popup.style.removeProperty('border-radius');
+    popup.style.removeProperty('overflow');
     popup.style.removeProperty('padding');
     popup.style.removeProperty('margin');
     popup.style.removeProperty('pointer-events');
 
-    // 清除 popup-ruby-mode 相關類名
-    popup.classList.remove('popup-ruby-mode');
+    // 清除 popup-ruby-mode 相關類名與消散遮罩
+    hideRubyFadeMask();
+    popup.classList.remove('popup-ruby-mode', 'with-bg', 'fade-bg', 'tab-bg', 'tab-below');
     popup.classList.remove('with-bg');
     popup.classList.remove('fade-bg');
     popup.classList.remove('dark-bg');
@@ -4397,6 +5357,8 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       inner.style.removeProperty('height');
       inner.style.removeProperty('background');
       inner.style.removeProperty('border');
+      inner.style.removeProperty('border-radius');
+      inner.style.removeProperty('overflow');
       inner.style.removeProperty('box-shadow');
       inner.style.removeProperty('padding');
       inner.style.removeProperty('margin');
@@ -4433,7 +5395,16 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     const actionsWrapper = popup.querySelector('.popup-actions-wrapper');
     const reportForm = popup.querySelector('.popup-report-form');
 
-    // 重置/隱藏非必要元素
+    // 重置/隱藏非必要元素（含從完整模式收起時的子詞面板與高度鎖）
+    if (popupSubwordsFlyout) popupSubwordsFlyout.style.display = 'none';
+    clearTimeout(flyoutDwellTimeout);
+    flyoutDwellTimeout = null;
+    cancelHideFlyout();
+    popup.style.minHeight = '';
+    releasePopupHeightHold();
+    popupShrinkHold = null;
+    popup.querySelector('.popup-qa-container')?.remove();
+    popup.querySelector('.qa-upper-display')?.remove();
     popupExamples.style.display = 'none';
     popupExamples.innerHTML = '';
     if (popupTranslate) { popupTranslate.style.display = 'none'; popupTranslate.innerHTML = ''; }
@@ -4497,7 +5468,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       compactText.addEventListener('pointerup', (e) => {
         if (e.button !== 0) return;
         e.stopPropagation();
-        speakCantonese(entry.traditional, null, { jyutping: entry.jyutping || '', preferWordshk: true });
+        speakCantonese(entry.traditional, null, { jyutping: getEffectiveEntryJyutping(result.word, entry), preferWordshk: true });
         
         // 觸發點擊動畫
         compactText.classList.remove('playing');
@@ -4564,7 +5535,10 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     popup.style.setProperty('max-width', '320px', 'important');
     popup.style.setProperty('background', 'transparent', 'important');
     popup.style.setProperty('box-shadow', 'none', 'important');
+    popup.style.setProperty('filter', 'none', 'important');
     popup.style.setProperty('border', 'none', 'important');
+    popup.style.setProperty('border-radius', '0', 'important');
+    popup.style.setProperty('overflow', 'visible', 'important');
     popup.style.setProperty('padding', '0', 'important');
     popup.style.setProperty('margin', '0', 'important');
 
@@ -4575,6 +5549,8 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       inner.style.setProperty('height', 'auto', 'important');
       inner.style.setProperty('background', 'transparent', 'important');
       inner.style.setProperty('border', 'none', 'important');
+      inner.style.setProperty('border-radius', '0', 'important');
+      inner.style.setProperty('overflow', 'visible', 'important');
       inner.style.setProperty('box-shadow', 'none', 'important');
       inner.style.setProperty('padding', '0', 'important');
       inner.style.setProperty('margin', '0', 'important');
@@ -4611,7 +5587,16 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     const actionsWrapper = popup.querySelector('.popup-actions-wrapper');
     const reportForm = popup.querySelector('.popup-report-form');
 
-    // 重置/隱藏非必要元素
+    // 重置/隱藏非必要元素（含從完整模式收起時的子詞面板與高度鎖）
+    if (popupSubwordsFlyout) popupSubwordsFlyout.style.display = 'none';
+    clearTimeout(flyoutDwellTimeout);
+    flyoutDwellTimeout = null;
+    cancelHideFlyout();
+    popup.style.minHeight = '';
+    releasePopupHeightHold();
+    popupShrinkHold = null;
+    popup.querySelector('.popup-qa-container')?.remove();
+    popup.querySelector('.qa-upper-display')?.remove();
     popupExamples.style.display = 'none';
     popupExamples.innerHTML = '';
     if (popupTranslate) { popupTranslate.style.display = 'none'; popupTranslate.innerHTML = ''; }
@@ -4625,8 +5610,10 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     applyRubyStyles();
     popup.classList.add('popup-ruby-mode');
 
-    popup.classList.remove('with-bg', 'fade-bg');
-    if (rubyRtBackground === 'solid') {
+    popup.classList.remove('with-bg', 'fade-bg', 'tab-bg', 'tab-below');
+    if (rubyRtBackground === 'tab') {
+      popup.classList.add('tab-bg');
+    } else if (rubyRtBackground === 'solid') {
       popup.classList.add('with-bg');
     } else if (rubyRtBackground === 'fade') {
       popup.classList.add('fade-bg');
@@ -4666,85 +5653,177 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     classesToRemove.forEach(cls => popup.classList.remove(cls));
     popup.classList.add(hoverColorClass);
 
-    // 為了安全，也可以在 popup 上直接寫 CSS 變量
-    let hoverColorVal = '#8A1C1C';
-    if (isDark) {
-      hoverColorVal = '#FFD54F';
-    } else {
-      switch (rubyHoverStyle) {
-        case 'ruby-red': hoverColorVal = '#8A1C1C'; break;
-        case 'ruby-blue': hoverColorVal = '#1565C0'; break;
-        case 'ruby-green': hoverColorVal = '#2E7D32'; break;
-        case 'ruby-orange': hoverColorVal = '#E65100'; break;
-        case 'ruby-purple': hoverColorVal = '#6A1B9A'; break;
-      }
-    }
+    // 依網頁底色明暗與用戶選中的書布色系，提供高對比懸停與注音墨水色
+    const RUBY_INK_LIGHT = {
+      'ruby-red': '#8A1C1C',
+      'ruby-blue': '#2B4C7E',
+      'ruby-green': '#2A5C48',
+      'ruby-orange': '#8C4A1C',
+      'ruby-purple': '#5C3566',
+      'ruby-underline': '#4A4D52',
+      'ruby-border': '#4A4D52',
+    };
+    const RUBY_INK_DARK = {
+      'ruby-red': '#EA8085',
+      'ruby-blue': '#8AB0E8',
+      'ruby-green': '#82C9A8',
+      'ruby-orange': '#E5A86E',
+      'ruby-purple': '#C99CE0',
+      'ruby-underline': '#D6DAE0',
+      'ruby-border': '#D6DAE0',
+    };
+    const palette = isDark ? RUBY_INK_DARK : RUBY_INK_LIGHT;
+    const hoverColorVal = palette[rubyHoverStyle] || (isDark ? '#EA8085' : '#8A1C1C');
     popup.style.setProperty('--ruby-hover-color', hoverColorVal, 'important');
+    if (rubyRtBackground === 'tab') {
+      const tabPal = resolveRubyTabPalette(rubyHoverStyle || 'ruby-red', isDark);
+      popup.style.setProperty('--ruby-tab-bg', tabPal.tabBg, 'important');
+      popup.style.setProperty('--ruby-tab-wash', tabPal.chipWash, 'important');
+      popup.style.setProperty('--ruby-tab-fg', tabPal.tabFg, 'important');
+    }
 
-    // 構建拼音內容
-    popupMain.innerHTML = `
-      <span class="ruby-floating-text" style="cursor: pointer;">${pronunciation}</span>
-    `;
+    const anchorPoint = (currentMouseX !== 0 || currentMouseY !== 0)
+      ? { x: currentMouseX, y: currentMouseY }
+      : (rect ? { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 } : null);
+    const charRects = currentRange ? getCharRectsFromRange(currentRange) : [];
+    const fallbackRects = currentRange && typeof currentRange.getClientRects === 'function'
+      ? Array.from(currentRange.getClientRects())
+      : (rect ? [rect] : []);
+    const lineChunks = buildRubyLineChunks({
+      word: result.word,
+      pronunciation,
+      charRects,
+      fallbackRects,
+      anchorPoint,
+    });
 
-    // 綁定發音事件
-    const rubyText = popupMain.querySelector('.ruby-floating-text');
-    if (rubyText) {
+    const effectiveChunks = lineChunks.length > 0
+      ? lineChunks
+      : [{
+          reading: pronunciation,
+          rect: rect || { left: 0, right: 0, top: 0, bottom: 0, width: 0, height: 0 },
+          isAnchor: true,
+          openLeft: false,
+          openRight: false,
+          align: 'center',
+        }];
+
+    // 構建拼音內容（跨行詞語按視覺行拆分多枚 .ruby-floating-text，書籤色籤模式下首末段套用切口直角類名）
+    popupMain.innerHTML = effectiveChunks
+      .map((chunk, idx) => {
+        const cls = ['ruby-floating-text'];
+        if (rubyRtBackground === 'tab') {
+          if (chunk.openLeft) cls.push('tab-open-left');
+          if (chunk.openRight) cls.push('tab-open-right');
+        }
+        return `<span class="${cls.join(' ')}" data-chunk-idx="${idx}" style="cursor: pointer;">${escapeHtml(chunk.reading)}</span>`;
+      })
+      .join('');
+
+    const chipEls = Array.from(popupMain.querySelectorAll('.ruby-floating-text'));
+    chipEls.forEach((rubyText) => {
       rubyText.addEventListener('pointerup', (e) => {
         if (e.button !== 0) return;
         e.stopPropagation();
         speakCantonese(entry.traditional, null, { jyutping: entry.jyutping || '', preferWordshk: true });
-        
-        rubyText.style.opacity = '0.5';
-        setTimeout(() => rubyText.style.opacity = '1', 200);
+        chipEls.forEach((el) => { el.style.opacity = '0.5'; });
+        setTimeout(() => { chipEls.forEach((el) => { el.style.opacity = '1'; }); }, 200);
       });
-    }
+    });
 
-    // 設置 pointer-events = auto 以允許點擊
-    popup.style.pointerEvents = 'auto';
+    // 外層透明穿透，僅各枚 .ruby-floating-text 本身接收點擊與懸停，避免跨行間隙阻擋頁面其他詞語查詞
+    popup.style.pointerEvents = 'none';
 
-    // 定位
-    if (rect) {
+    if (rect || lineChunks.length > 0) {
+      let anchorIdx = effectiveChunks.findIndex((c) => c.isAnchor);
+      if (anchorIdx < 0) anchorIdx = 0;
+
+      // 測量前將非主錨點色籤設為 absolute，使 popup 自身盒模型嚴格等於游標所在行的主色籤
+      chipEls.forEach((el, idx) => {
+        if (idx !== anchorIdx) {
+          el.style.position = 'absolute';
+          el.style.left = '0px';
+          el.style.top = '0px';
+        } else {
+          el.style.position = 'relative';
+        }
+      });
+
       popup.style.visibility = 'hidden';
       popup.style.display = 'block';
 
-      const popupWidth = popup.offsetWidth || 60;
-      const popupHeight = popup.offsetHeight || 16;
       const viewportWidth = window.innerWidth;
+      const borderLift = rubyHoverStyle === 'ruby-border' ? 3 : 0;
+      const placements = effectiveChunks.map((chunk, idx) => {
+        const chipEl = chipEls[idx];
+        const chipBox = chipEl ? chipEl.getBoundingClientRect() : null;
+        const w = (chipBox && chipBox.width) || (chipEl && chipEl.offsetWidth) || popup.offsetWidth || 40;
+        const h = (chipBox && chipBox.height) || (chipEl && chipEl.offsetHeight) || popup.offsetHeight || 13;
+        const r = chunk.rect;
+        const chipLeft = computeRubyChunkHorizontalLeft({
+          rect: r,
+          chipWidth: w,
+          align: rubyRtBackground === 'tab' ? (chunk.align || 'center') : 'center',
+          viewportWidth,
+        });
 
-      // 水平居中
-      let left = rect.left + rect.width / 2 - popupWidth / 2;
-      left = Math.max(5, Math.min(left, viewportWidth - popupWidth - 5));
+        let chipTop;
+        let isBelow = false;
+        if (rubyRtBackground === 'tab') {
+          chipTop = r.top - h - borderLift;
+          if (chipTop < 2) {
+            chipTop = r.bottom + borderLift;
+            isBelow = true;
+          }
+        } else if (rubyRtBackground === 'solid') {
+          chipTop = r.top - h - 4;
+          if (chipTop < 2) {
+            chipTop = r.bottom + 2;
+            isBelow = true;
+          }
+        } else {
+          chipTop = r.top - h - 5;
+          if (chipTop < 2) {
+            chipTop = r.bottom + 1;
+            isBelow = true;
+          }
+        }
+        return { left: chipLeft, top: chipTop, width: w, height: h, isBelow, rect: r };
+      });
 
-      // 垂直定位：
-      // 原版 <rt> 使用 CSS：bottom: 100%; transform: translate(-50%, -0.2em)
-      // 等效於：注音底部位於字頂端上方 0.2em（約 3px）處
-      // 有背景時稍微再高一點，留出背景框的 padding 空間
-      const floatingText = popupMain.querySelector('.ruby-floating-text');
-      const textHeight = floatingText ? floatingText.offsetHeight : popupHeight;
-      let top;
-      if (rubyRtBackground === 'solid') {
-        // 有實色背景框：整體在字頂端上方，留空間給 padding/border
-        top = rect.top - textHeight - 4;
-      } else {
-        // 無背景 / 消散背景：緊貼字頂端上方
-        top = rect.top - textHeight - 5;
-      }
+      const anchorPlace = placements[anchorIdx];
+      placements.forEach((p, idx) => {
+        const chipEl = chipEls[idx];
+        if (!chipEl) return;
+        chipEl.classList.toggle('tab-below', rubyRtBackground === 'tab' && p.isBelow);
+        if (idx !== anchorIdx) {
+          chipEl.style.left = (p.left - anchorPlace.left) + 'px';
+          chipEl.style.top = (p.top - anchorPlace.top) + 'px';
+        }
+      });
+      popup.classList.toggle('tab-below', rubyRtBackground === 'tab' && anchorPlace.isBelow);
 
-      if (top < 2) {
-        // 上方空間不足，放到下方
-        top = rect.bottom + (rubyRtBackground === 'solid' ? 2 : 1);
-      }
+      setPopupAnchor(anchorPlace.rect, {
+        word: result.word,
+        mode: 'compact',
+        side: anchorPlace.isBelow ? 'below' : 'above',
+      });
 
       popup.style.position = 'absolute';
-      popup.style.left = (left + window.scrollX) + 'px';
-      popup.style.top = (top + window.scrollY) + 'px';
+      popup.style.left = (anchorPlace.left + window.scrollX) + 'px';
+      popup.style.top = (anchorPlace.top + window.scrollY) + 'px';
 
       if (popupArrow) popupArrow.className = 'popup-arrow popup-arrow-hidden';
       popup.style.visibility = 'visible';
 
-      // 消散模式：在主 DOM 中創建/更新隱形遮罩，用 backdrop-filter 擦除頁面文字
       if (rubyRtBackground === 'fade') {
-        showRubyFadeMask(left + window.scrollX, top + window.scrollY, popupWidth, textHeight, bgColor);
+        const maskBoxes = placements.map((p) => ({
+          x: p.left + window.scrollX,
+          y: p.top + window.scrollY,
+          w: p.width,
+          h: p.height,
+        }));
+        showRubyFadeMask(maskBoxes, bgColor);
       } else {
         hideRubyFadeMask();
       }
@@ -4754,47 +5833,55 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     }
   }
 
-  // 消散模式遮罩：在主 DOM 中創建 div，背景色與原網頁背景一致，邊緣羽化
-  function showRubyFadeMask(x, y, w, h, bgColor) {
+  // 消散模式遮罩：在主 DOM 中為每枚色籤（含跨行拆分後的多行色籤）繪製與網頁底色一致的羽化遮罩
+  function showRubyFadeMask(boxesOrX, yOrBgColor, w, h, bgColorArg) {
     if (!rubyFadeMask) {
       rubyFadeMask = document.createElement('div');
       rubyFadeMask.id = 'jyutping-ruby-fade-mask';
       document.body.appendChild(rubyFadeMask);
     }
-    
+
+    const boxes = Array.isArray(boxesOrX)
+      ? boxesOrX
+      : [{ x: boxesOrX, y: yOrBgColor, w, h }];
+    const bgColor = Array.isArray(boxesOrX) ? yOrBgColor : bgColorArg;
+
     const padX = 8;
     const padTop = 0;
     const padBottom = 2;
-    const maskW = w + padX * 2;
-    const maskH = h + padTop + padBottom;
-    
-    // 提取純淨顏色，不加透明度，以確保中間區域能完全遮擋文字
-    let solidBgColor = bgColor;
-    if (bgColor.startsWith('rgba')) {
-      // 嘗試把 rgba 轉成 rgb，簡單粗暴去透明度
-      solidBgColor = bgColor.replace(/rgba\((.*?),\s*[\d.]+\)/, 'rgb($1)');
+
+    let solidBgColor = bgColor || 'rgb(255, 255, 255)';
+    if (solidBgColor.startsWith('rgba')) {
+      solidBgColor = solidBgColor.replace(/rgba\((.*?),\s*[\d.]+\)/, 'rgb($1)');
     }
-    
-    rubyFadeMask.style.cssText = `
-      position: absolute;
-      pointer-events: none;
-      z-index: 2147483644;
-      background-color: ${solidBgColor};
-      border: none;
-      left: ${x - padX}px;
-      top: ${y - padTop + 4}px;
-      width: ${maskW}px;
-      height: ${maskH}px;
-      -webkit-mask-image:
-        linear-gradient(to right, transparent, black ${padX}px, black calc(100% - ${padX}px), transparent),
-        linear-gradient(to bottom, transparent, black ${padTop}px, black calc(100% - ${padBottom}px), transparent);
-      -webkit-mask-composite: destination-in;
-      mask-image:
-        linear-gradient(to right, transparent, black ${padX}px, black calc(100% - ${padX}px), transparent),
-        linear-gradient(to bottom, transparent, black ${padTop}px, black calc(100% - ${padBottom}px), transparent);
-      mask-composite: intersect;
-      display: block;
-    `;
+
+    rubyFadeMask.style.cssText = 'position: static; pointer-events: none; display: block;';
+    rubyFadeMask.textContent = '';
+    for (const box of boxes) {
+      const maskW = box.w + padX * 2;
+      const maskH = box.h + padTop + padBottom;
+      const seg = document.createElement('div');
+      seg.style.cssText = `
+        position: absolute;
+        pointer-events: none;
+        z-index: 2147483644;
+        background-color: ${solidBgColor};
+        border: none;
+        left: ${box.x - padX}px;
+        top: ${box.y - padTop + 4}px;
+        width: ${maskW}px;
+        height: ${maskH}px;
+        -webkit-mask-image:
+          linear-gradient(to right, transparent, black ${padX}px, black calc(100% - ${padX}px), transparent),
+          linear-gradient(to bottom, transparent, black ${padTop}px, black calc(100% - ${padBottom}px), transparent);
+        -webkit-mask-composite: destination-in;
+        mask-image:
+          linear-gradient(to right, transparent, black ${padX}px, black calc(100% - ${padX}px), transparent),
+          linear-gradient(to bottom, transparent, black ${padTop}px, black calc(100% - ${padBottom}px), transparent);
+        mask-composite: intersect;
+      `;
+      rubyFadeMask.appendChild(seg);
+    }
   }
 
   function hideRubyFadeMask() {
@@ -4894,15 +5981,11 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
   }
 
   function getYueDefTargetLangCode() {
-    switch (currentLang) {
-      case 'zh-CN': return 'zh-Hans';
-      case 'zh-TW':
-      case 'zh-HK': return 'zh-Hant';
-      case 'en': return 'en';
-      case 'ja': return 'ja';
-      case 'ko': return 'ko';
-      default: return 'zh-Hant';
-    }
+    return resolveYueDefTargetLang({
+      contrastTargetLang: contrastTargetLangSetting,
+      uiLang: currentLang,
+      zhScript: zhScriptSetting,
+    });
   }
 
   function bindPopupSeeAlsoLinks(rootEl) {
@@ -5042,6 +6125,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
   // rect: { left, right, top, bottom, width, height }
   function showPopup(result, rect, forceFull = false) {
     console.log('[Debug] showPopup called. word:', result.word, 'rect:', rect, 'forceFull:', forceFull);
+    const wasFullPopupOpen = isFullPopupVisible();
     cancelScheduledHide();
     
     if (activePopupRubyElement) {
@@ -5065,7 +6149,12 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     
     // 儲存最後一次的彈窗數據與位置（供展開/Q&A使用）
     lastPopupResult = result;
-    if (rect) lastPopupRect = rect;
+    if (rect) {
+      lastPopupRect = rect;
+      if (currentMouseX !== 0 || currentMouseY !== 0) {
+        anchorExitPoint = { x: currentMouseX, y: currentMouseY, word: result.word };
+      }
+    }
 
     // 子詞候選列表維護（若非內部子詞導航或詞條不在候選集中，則重新計算根詞候選）
     if (!justNavigated || !currentSubwordCandidates.includes(result.word)) {
@@ -5079,10 +6168,12 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     activeQAContext.originalTranslation = (result.entry && result.entry.english) ? exportGloss(result.entry.english) : '';
     activeQAContext.history = []; // 重置對話歷史
     
-    // 選擇顯示的拼音格式
+    // 選擇顯示的拼音格式（普通話橋接詞條統一採用字頭本身的粵語字面讀音，避免誤顯首個粵語對應詞的讀音）
+    const effectiveJyutping = getEffectiveEntryJyutping(result.word, entry);
+    const effectiveYale = effectiveJyutping ? jyutpingToYale(effectiveJyutping) : '';
     let pronunciation = displayMode === 'yale' 
-      ? jyutpingToYale(entry.jyutping)
-      : entry.jyutping;
+      ? effectiveYale
+      : effectiveJyutping;
 
     if (pronunciation && toneStyle === 'superscript' && displayMode !== 'yale') {
       pronunciation = convertToSuperscriptTone(pronunciation);
@@ -5103,13 +6194,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       return;
     }
 
-    // ========== 精簡模式：僅顯示音標 ==========
-    if (renderMode === 'compact') {
-      showCompactPopup(result, entry, pronunciation, rect);
-      return;
-    }
-
-    // 判斷是否處於暗色網頁背景，並動態應用對應主題
+    // 判斷是否處於暗色網頁背景，並動態應用對應書布版本與明暗主題（精簡音標與完整詞典共用）
     let parentElem = null;
     if (currentRange && currentRange.startContainer) {
       parentElem = currentRange.startContainer.nodeType === Node.TEXT_NODE 
@@ -5118,20 +6203,26 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     }
     applyPopupTheme(null, parentElem);
 
+    // ========== 精簡模式：僅顯示音標 ==========
+    if (renderMode === 'compact') {
+      showCompactPopup(result, entry, pronunciation, rect);
+      return;
+    }
+
     // 構建 POS 原生條目內容
     if (isZhDefMode()) ensureZhTranslationsLoaded();
+    const isBridgeEntry = isMandarinBridgeEntry(entry);
     const rawPosEntries = (entry.entries && Array.isArray(entry.entries) && entry.entries.length > 0)
-      ? entry.entries
+      ? entry.entries.map((sub) => (isBridgeEntry
+          ? { ...sub, pronunciations: effectiveJyutping ? [{ jyutping: effectiveJyutping, yale: effectiveYale }] : [] }
+          : sub))
       : [
           {
             id: 0,
             pos: '',
-            pronunciations: [
-              {
-                jyutping: entry.jyutping || '',
-                yale: entry.yale || ''
-              }
-            ],
+            pronunciations: effectiveJyutping
+              ? [{ jyutping: effectiveJyutping, yale: effectiveYale }]
+              : [],
             defs: (entry.english || []).map((e, idx) => {
               const line = splitYueMarker(e);
               return {
@@ -5149,7 +6240,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     let currentEntryObj = posEntries[0];
 
     function updateActiveContext(curEntry) {
-      const activePr = curEntry.pronunciations?.[0] || { jyutping: entry.jyutping || '', yale: entry.yale || '' };
+      const activePr = curEntry.pronunciations?.[0] || { jyutping: effectiveJyutping, yale: effectiveYale };
       const activeEnglish = [];
       // 生詞本與 AI 提示用的釋義：純文字，不帶詞典內部的 see-also 標記與 [粵] 記號
       (curEntry.defs || []).map(normalizeDef).forEach(d => {
@@ -5158,8 +6249,8 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       });
       currentActiveReading = {
         word: result.word,
-        jyutping: activePr.jyutping || entry.jyutping || '',
-        yale: jyutpingToYale(activePr.jyutping || entry.jyutping || ''),
+        jyutping: activePr.jyutping || effectiveJyutping,
+        yale: jyutpingToYale(activePr.jyutping || effectiveJyutping),
         english: activeEnglish
       };
       activeQAContext.originalTranslation = activeEnglish.join('; ');
@@ -5168,9 +6259,9 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     updateActiveContext(currentEntryObj);
 
     function generatePronunciationHtml(entryObj) {
-      const prs = entryObj.pronunciations || [];
-      if (prs.length === 0 && entry.jyutping) {
-        prs.push({ jyutping: entry.jyutping, yale: entry.yale || '' });
+      const prs = (entryObj.pronunciations || []).slice();
+      if (prs.length === 0 && effectiveJyutping) {
+        prs.push({ jyutping: effectiveJyutping, yale: effectiveYale });
       }
       if (prs.length === 0) return '';
 
@@ -5346,6 +6437,9 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     // 標題帶固定在欄頂，只有其下的正文滾動：捲軸不會延伸到標題帶旁邊（不再露出一條紙色縫），
     // 標題帶可以左右貼齊彈窗邊緣
     wrapPopupMainBody(popupMain);
+    if (result.entry && result.entry._feitsuiNeedsTranslation) {
+      mountFeitsuiTranslateButton(popupMain, result.word, result.entry.jyutping, rect);
+    }
 
     function bindPronunciationEvents(container, curEntry) {
       container.querySelectorAll('.reading-speaker-btn').forEach(btn => {
@@ -5522,7 +6616,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       wordSection.addEventListener('click', (e) => {
         e.stopPropagation();
         const activePr = posEntries[currentActiveEntryIndex]?.pronunciations?.[0];
-        const curJp = activePr ? activePr.jyutping : (entry.jyutping || '');
+        const curJp = activePr ? activePr.jyutping : effectiveJyutping;
         const firstBtn = popupMain.querySelector('.reading-speaker-btn');
         // 點擊詞頭漢字：調用用戶配置的 TTS 引擎進行整詞發音
         speakCantonese(entry.traditional, firstBtn, {
@@ -5658,15 +6752,22 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     popup.dataset.heldWord = result.word;
 
     if (rect) {
-      // 精簡標籤展開為完整詞典時沿用原來的一側（通常在詞語上方），其餘情況預設顯示在下方
-      const expandingFromCompact = !!popupAnchor && popupAnchor.mode === 'compact' && popupAnchor.word === result.word;
-      const preferredSide = expandingFromCompact ? popupAnchor.side : 'below';
-      setPopupAnchor(rect, { word: result.word, mode: 'full', side: preferredSide, showArrow: true, minLeft: minLeftMargin });
+      // 無論直接懸停完整模式、點擊紫荊花展開或按快捷鍵展開，統一依當前行在視口中的位置決定（優先下方，近底緣自動翻至上方）
+      const sameLineSide = resolveSameLineLock(lastLinePlacement, rect, window.scrollY, Date.now(), wasFullPopupOpen);
+      const preferredSide = sameLineSide || 'below';
+      setPopupAnchor(rect, {
+        word: result.word,
+        mode: 'full',
+        side: preferredSide,
+        lockSide: sameLineSide,
+        showArrow: true,
+        minLeft: minLeftMargin,
+      });
 
       // 先隱藏顯示以計算尺寸
       popup.style.visibility = 'hidden';
       popup.style.display = 'block';
-      positionFullPopup({ preferredSide });
+      positionFullPopup({ preferredSide, lockSide: sameLineSide });
       popup.style.visibility = 'visible';
     } else if (popupAnchor) {
       // 原地重繪 / 導航：保持錨定在原詞的同一側；導航到其他詞時隱藏箭頭（箭頭只指向原詞）
@@ -5809,11 +6910,20 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       viewportWidth: document.documentElement.clientWidth || window.innerWidth,
       viewportHeight: window.innerHeight,
       preferredSide: opts.preferredSide || popupAnchor.side,
+      lockSide: opts.lockSide || popupAnchor.lockSide,
+      align: popupAlign,
       minLeft: popupAnchor.minLeft,
       showArrow: popupAnchor.showArrow,
     });
 
     popupAnchor.side = placement.side;
+    popupAnchor.lockSide = placement.side;
+    lastLinePlacement = {
+      docMidY: (popupAnchor.top + popupAnchor.bottom) / 2,
+      lineHeight: Math.max(14, popupAnchor.bottom - popupAnchor.top),
+      side: placement.side,
+      ts: Date.now(),
+    };
     popup.style.setProperty('--jyut-popup-max-height', placement.maxHeight + 'px');
     popup.style.position = 'absolute';
     popup.style.left = (placement.left + window.scrollX) + 'px';
@@ -5840,6 +6950,9 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     popup.querySelectorAll('.popup-main-body, .popup-examples').forEach((pane) => {
       const more = pane.scrollHeight - pane.scrollTop - pane.clientHeight > 2;
       pane.classList.toggle('jy-more-below', more);
+      if (pane.classList.contains('popup-main-body') && pane.parentElement) {
+        pane.parentElement.classList.toggle('jy-col-more-below', more);
+      }
     });
   }
 
@@ -5888,7 +7001,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     try {
       if (highlightedRubyElement && highlightedRubyElement.isConnected) return highlightedRubyElement.getBoundingClientRect();
       if (currentRange) {
-        const r = currentRange.getBoundingClientRect();
+        const r = getBestRectForRange(currentRange);
         if (r && (r.width > 0 || r.height > 0)) return r;
       }
     } catch (e) { /* range 已失效 */ }
@@ -5901,9 +7014,10 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
 
   /**
    * 游標離開目標詞（且不在彈窗上）：立即收起彈窗與高亮；
-   * 僅當游標正從詞語移向彈窗時給予短暫寬限（安全三角形，見 hover-intent.js）。
+   * 僅當游標正從詞語移向彈窗時給予短暫寬限（安全多邊形，見 hover-intent.js）。
    */
   function requestHoverDismiss() {
+    if (isReportFormOpen()) return;
     if (justNavigated) return; // 彈窗內導航後保持，直到游標回到彈窗
     if (isMouseOverPopup) return;
     if (isShrinkHoldKeeping()) { cancelScheduledHide(); return; }
@@ -5913,9 +7027,14 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     const decision = decideHoverDismiss({
       pointer: getPointer(),
       prevPointer: getPointerApex(),
+      exitPointer: getAnchorExitPoint(),
       anchorRect: getCurrentAnchorRect(),
       popupRect: hasPopup ? popup.getBoundingClientRect() : null,
-      options: (translatePopup && translatePopup.style.display !== 'none') ? { graceMs: 300 } : undefined,
+      options: {
+        allowLeftHorizontalAim: popupShowingFull,
+        allowRightFlowerAim: !popupShowingFull && compactExpandBtn,
+        ...((translatePopup && translatePopup.style.display !== 'none') ? { graceMs: 300 } : {}),
+      },
     });
     popupLifecycle.applyDismissDecision(decision);
   }
@@ -5942,6 +7061,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     // 任何隱藏（含點擊外部、Escape 等明確關閉）都清除展開粘滯與待執行的隱藏計時器，避免卡住
     popupLifecycle.notifyHidden();
     popupShowingFull = false;
+    if (lastLinePlacement) lastLinePlacement.ts = Date.now();
     popupAnchor = null;
     // 隱藏後游標不可能還「在彈窗上」（隱藏元素不會再派發 mouseleave），彈窗內導航狀態也隨之結束
     isMouseOverPopup = false;
@@ -5981,7 +7101,11 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       const inner = popup.querySelector('.popup-inner');
       if (inner) {
         Array.from(inner.children).forEach(child => {
-          if (child.className !== 'popup-qa-container' && child.className !== 'qa-upper-display') {
+          if (child.classList.contains('popup-report-form') || child.classList.contains('popup-translate')) {
+            child.style.display = 'none';
+          } else if (child.classList.contains('popup-actions-wrapper')) {
+            child.style.display = 'flex';
+          } else if (child.className !== 'popup-qa-container' && child.className !== 'qa-upper-display') {
             child.style.display = '';
           }
         });
@@ -5993,37 +7117,173 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     // 如果是用戶手動選中的文本，或者要求保留高亮，則不清除選區
     if (!hasUserSelection && !keepHighlight) {
       currentWord = null;
+      anchorExitPoint = null;
       removeHighlight();
     }
     clearQAContext();
   }
 
-  // 選中文字（使用 CSS 高亮 span 或內嵌 Ruby 代替原生 Selection）
-  function highlightText(textNode, offset, result) {
+  // 在 Shadow DOM 內按每個視覺行分段繪製虛線邊框（跨行詞語自動拆為行尾右開口 [定 與下一行左開口 義]）
+  function renderDashedBorderOverlay(range, color = '#888') {
+    if (!highlightOverlay || !range) return;
+    highlightOverlay.textContent = '';
+    const fragments = buildDashedBorderFragments(range.getClientRects(), {
+      pad: 2,
+      scrollX: window.scrollX,
+      scrollY: window.scrollY,
+    });
+    if (fragments.length === 0) {
+      highlightOverlay.style.display = 'none';
+      return;
+    }
+    for (const frag of fragments) {
+      const box = document.createElement('div');
+      box.style.cssText = [
+        'position: absolute',
+        'pointer-events: none',
+        'box-sizing: border-box',
+        `top: ${frag.top}px`,
+        `left: ${frag.left}px`,
+        `width: ${frag.width}px`,
+        `height: ${frag.height}px`,
+        `border-top: 1.5px dashed ${color}`,
+        `border-bottom: 1.5px dashed ${color}`,
+        `border-left: ${frag.openLeft ? 'none' : `1.5px dashed ${color}`}`,
+        `border-right: ${frag.openRight ? 'none' : `1.5px dashed ${color}`}`,
+        `border-radius: ${frag.borderRadius}`,
+      ].join('; ');
+      highlightOverlay.appendChild(box);
+    }
+    highlightOverlay.style.display = 'block';
+  }
+
+  // 粵拼字體模式 1:1 原樣高亮克隆層：
+  // 直接在宿主層獨立的 #jyutping-jyutfont-hl-host 上啟用 mix-blend-mode: multiply / screen，
+  // 100% 保留原生 CSS.highlights 的矩形尺寸、0px 直角、內縮下劃線與純黑文字清晰度，僅避開 Chromium 對懸挑音標的硬裁剪。
+  function renderJyutfontHighlightOverlay(range, paint) {
+    if (!jyutfontHlHost || !jyutfontHlRoot || !range) return;
+    jyutfontHlRoot.textContent = '';
+    const fragments = buildJyutfontHighlightFragments(range.getClientRects(), {
+      scrollX: window.scrollX,
+      scrollY: window.scrollY,
+    });
+    if (fragments.length === 0) {
+      jyutfontHlHost.style.display = 'none';
+      return;
+    }
+    jyutfontHlHost.style.mixBlendMode = paint.blendMode || 'multiply';
+    for (const frag of fragments) {
+      const box = document.createElement('div');
+      box.style.cssText = [
+        'position: absolute',
+        'pointer-events: none',
+        'box-sizing: border-box',
+        `top: ${frag.top}px`,
+        `left: ${frag.left}px`,
+        `width: ${frag.width}px`,
+        `height: ${frag.height}px`,
+        `background: ${paint.background || 'transparent'}`,
+        'border-radius: 0',
+      ].join('; ');
+      if (paint.underlineStyle && paint.underlineStyle !== 'none' && paint.underlineColor) {
+        const uline = document.createElement('div');
+        const bottomPx = paint.underlineBottomPx ?? 2.5;
+        const thickPx = paint.underlineHeightPx ?? 1.5;
+        if (paint.underlineStyle === 'solid') {
+          uline.style.cssText = `position: absolute; left: 0; right: 0; bottom: ${bottomPx}px; height: ${thickPx}px; background: ${paint.underlineColor};`;
+        } else {
+          uline.style.cssText = `position: absolute; left: 0; right: 0; bottom: ${bottomPx}px; height: 0; border-bottom: ${thickPx}px ${paint.underlineStyle} ${paint.underlineColor};`;
+        }
+        box.appendChild(uline);
+      }
+      jyutfontHlRoot.appendChild(box);
+    }
+    jyutfontHlHost.style.display = 'block';
+  }
+
+  let activeRubyHighlightName = null;
+
+  // 選中文字（現代瀏覽器全程使用 CSS Custom Highlight API 零 DOM 注入、零文字抖動，支援跨碎片 Text 節點 Range）
+  function highlightText(textNode, offset, result, endTarget = null) {
     try {
       // 先移除舊的高亮
       removeHighlight();
       
       const length = result.length;
-      const end = Math.min(offset + length, textNode.textContent.length);
-      const originalText = textNode.textContent.substring(offset, end);
+      const endNode = (endTarget && endTarget.node) || textNode;
+      const end = endTarget ? endTarget.offset : Math.min(offset + length, textNode.textContent.length);
+      const originalText = endNode === textNode ? textNode.textContent.substring(offset, end) : result.word;
       
       // 創建 Range 用於定位彈窗和繪製高亮
       const range = document.createRange();
       range.setStart(textNode, offset);
-      range.setEnd(textNode, end);
+      range.setEnd(endNode, end);
       currentRange = range;
       
-      if (popupDisplayStyle === 'ruby') {
-        // 內嵌 Ruby 模式
+      const hasCustomHighlights = typeof CSS !== 'undefined' && !!CSS.highlights;
+      // 僅在無 CSS.highlights 的舊瀏覽器需修改 DOM 時，若跨了不同父元素的行內標籤邊界，退回僅包裹首節點以免破壞原頁標籤結構
+      const safeToMutateCrossNode = endNode === textNode || endNode.parentNode === textNode.parentNode;
+      if (!hasCustomHighlights && !safeToMutateCrossNode) {
+        range.setEnd(textNode, Math.min(offset + length, textNode.textContent.length));
+      }
+      
+      if (popupDisplayStyle === 'ruby' && hasCustomHighlights) {
+        // 現代標準（對齊 Rubi）：內嵌注音同樣使用 CSS Custom Highlight API，完全不插入 <ruby> 節點、零水平抖動
+        const activeRubyStyle = rubyHoverStyle || 'ruby-red';
+        const shortKey = activeRubyStyle.replace(/^ruby-/, '') || 'red';
+        const onDarkBg = isElementOnDarkBackground(textNode.parentElement);
+        if (isJyutfontActive()) {
+          const tabPal = resolveRubyTabPalette(activeRubyStyle, onDarkBg);
+          const blendMode = onDarkBg ? 'screen' : 'multiply';
+          if (activeRubyStyle === 'ruby-border') {
+            renderDashedBorderOverlay(range, tabPal.rule);
+          } else if (activeRubyStyle === 'ruby-underline') {
+            renderJyutfontHighlightOverlay(range, {
+              blendMode,
+              background: 'transparent',
+              underlineStyle: 'dashed',
+              underlineColor: tabPal.rule,
+              underlineBottomPx: 2.5,
+              underlineHeightPx: 1.5,
+            });
+          } else {
+            renderJyutfontHighlightOverlay(range, {
+              blendMode,
+              background: tabPal.wash,
+              underlineStyle: rubyRtBackground === 'tab' ? 'double' : 'solid',
+              underlineColor: tabPal.rule,
+              underlineBottomPx: rubyRtBackground === 'tab' ? 1.5 : 2.5,
+              underlineHeightPx: rubyRtBackground === 'tab' ? 2.5 : 1.5,
+            });
+          }
+        } else {
+          const suffix = onDarkBg ? '-dark' : '';
+          const modePrefix = rubyRtBackground === 'tab' ? 'jyutping-ruby-tab-' : 'jyutping-ruby-ink-';
+          const hlName = `${modePrefix}${shortKey}${suffix}`;
+          CSS.highlights.set(hlName, new Highlight(range));
+          activeRubyHighlightName = hlName;
+          if (activeRubyStyle === 'ruby-border') {
+            const borderCol = resolveRubyTabPalette(activeRubyStyle, onDarkBg).rule;
+            renderDashedBorderOverlay(range, borderCol);
+          }
+        }
+      } else if (popupDisplayStyle === 'ruby') {
+        // 舊瀏覽器 Fallback：內嵌 Ruby 模式
+        const activeRubyStyle = rubyHoverStyle || 'ruby-red';
+        const onDarkBg = isElementOnDarkBackground(textNode.parentElement);
         const wrapper = document.createElement('ruby');
-        wrapper.className = 'jyutping-hover-ruby hl-' + (rubyHoverStyle || 'ruby-red');
-        if (rubyRtBackground === 'solid') {
+        wrapper.className = 'jyutping-hover-ruby hl-' + activeRubyStyle;
+        if (rubyRtBackground === 'tab') {
+          wrapper.classList.add('tab-bg');
+          const tabPal = resolveRubyTabPalette(activeRubyStyle, onDarkBg);
+          wrapper.style.setProperty('--ruby-tab-wash', tabPal.wash, 'important');
+          wrapper.style.setProperty('--ruby-tab-rule', tabPal.rule, 'important');
+        } else if (rubyRtBackground === 'solid') {
           wrapper.classList.add('with-bg');
         } else if (rubyRtBackground === 'fade') {
           wrapper.classList.add('fade-bg');
         }
-        if (isElementOnDarkBackground(textNode.parentElement)) {
+        if (onDarkBg) {
           wrapper.classList.add('dark-bg');
         }
         wrapper.dataset.originalText = originalText;
@@ -6036,22 +7296,27 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
         highlightSpans.push(wrapper);
         currentRange = document.createRange();
         currentRange.selectNodeContents(wrapper);
-      } else if (typeof CSS !== 'undefined' && CSS.highlights) {
+        if (activeRubyStyle === 'ruby-border') {
+          const borderCol = resolveRubyTabPalette(activeRubyStyle, onDarkBg).rule;
+          renderDashedBorderOverlay(currentRange, borderCol);
+        }
+      } else if (hasCustomHighlights) {
         // 現代標準：使用 CSS Custom Highlight API，完全不修改 DOM，不破壞 TextNode
         const styleKey = highlightStyle || 'yellow';
         if (styleKey === 'border-dashed') {
           // CSS Custom Highlight 規範只支持文字裝飾，不支持 border/outline 盒模型屬性
-          // 因此使用 Shadow DOM 內的 overlay 容器無侵入精準繪製虛線邊框
-          if (highlightOverlay) {
-            const rect = range.getBoundingClientRect();
-            if (rect.width > 0 && rect.height > 0) {
-              highlightOverlay.style.top = `${rect.top - 2}px`;
-              highlightOverlay.style.left = `${rect.left - 2}px`;
-              highlightOverlay.style.width = `${rect.width + 4}px`;
-              highlightOverlay.style.height = `${rect.height + 4}px`;
-              highlightOverlay.style.display = 'block';
-            }
-          }
+          // 因此使用 Shadow DOM 內的 overlay 容器按視覺行分段無侵入精準繪製虛線邊框
+          renderDashedBorderOverlay(range, '#888');
+        } else if (isJyutfontActive()) {
+          // 粵拼字體模式下音標向字格左右懸挑，使用 1:1 mix-blend-mode 混合層避免 Chromium CSS.highlights 硬裁剪音標首尾字母
+          const onDark = isElementOnDarkBackground(textNode.parentElement);
+          const { edition } = resolveEffectivePopupTheme(textNode.parentElement);
+          const lightUnderline = paperPalette(edition, 'light').highlightUnderline;
+          const darkUnderline = paperPalette(edition, 'dark').highlightUnderline;
+          renderJyutfontHighlightOverlay(
+            range,
+            resolveJyutfontHighlightPaint({ styleKey, onDark, lightUnderline, darkUnderline }),
+          );
         } else {
           const highlight = new Highlight(range);
           // 預設高亮在深色網頁上改用亮暖色版本，深淺網頁都清晰而不刺眼
@@ -6093,10 +7358,19 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       CSS.highlights.delete('jyutping-highlight-gray');
       CSS.highlights.delete('jyutping-highlight-underline-dashed');
       CSS.highlights.delete('jyutping-highlight-border-dashed');
+      if (activeRubyHighlightName) {
+        CSS.highlights.delete(activeRubyHighlightName);
+        activeRubyHighlightName = null;
+      }
     }
 
     if (highlightOverlay) {
+      highlightOverlay.textContent = '';
       highlightOverlay.style.display = 'none';
+    }
+    if (jyutfontHlRoot && jyutfontHlHost) {
+      jyutfontHlRoot.textContent = '';
+      jyutfontHlHost.style.display = 'none';
     }
 
     // 移除所有高亮 span，恢復原始文字節點
@@ -6124,7 +7398,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     
     // 移除全文注音模式下的 ruby 高亮
     if (highlightedRubyElement) {
-      highlightedRubyElement.classList.remove('jyutping-highlight', 'jyutping-clicked-hover');
+      highlightedRubyElement.classList.remove('jyutping-highlight', 'jyutping-clicked-hover', 'jhk-feitsui-ruby-active');
       highlightedRubyElement.classList.remove('hl-yellow', 'hl-blue', 'hl-red', 'hl-green', 'hl-gray', 'hl-underline-dashed', 'hl-border-dashed');
       highlightedRubyElement = null;
     }
@@ -6139,7 +7413,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     let el = document.elementFromPoint(x, y);
     if (!el) return null;
     // 排除插件自身 UI 與已生成的譯文
-    if (el.closest('#cantonese-popup-dict, #cantonese-translate-popup, .jyutping-cantonese-trans')) return null;
+    if (el.closest('#cantonese-popup-dict, #cantonese-translate-popup, .jyutping-cantonese-trans, [data-jhk-tg-ui]')) return null;
     if (isEditableElement(el)) return null;
 
     const BLOCK_TAGS = new Set([
@@ -6157,26 +7431,27 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     return null;
   }
 
-  // 觸發：翻譯指定座標下的段落（已翻譯則移除，toggle）
-  function translateBlockAtPoint(x, y) {
-    if (x === 0 && y === 0) return;
-    const block = findTranslatableBlock(x, y);
-    if (!block) return;
-
-    // 已有譯文 → 移除（toggle）
-    const existingId = block.getAttribute('data-jyutping-trans-id');
-    if (existingId) {
-      removeBlockTranslation(block);
-      return;
+  // 觸發：翻譯指定 DOM 塊元素
+  function translateBlockElement(block, { toggleIfExisting = false, fromFullPage = false, onSettled } = {}) {
+    if (!block || !block.isConnected) {
+      if (typeof onSettled === 'function') onSettled();
+      return false;
     }
 
-    const id = ++paraTransSeq;
-    
+    const existingId = block.getAttribute('data-jyutping-trans-id');
+    if (existingId) {
+      if (toggleIfExisting) {
+        removeBlockTranslation(block);
+      }
+      if (typeof onSettled === 'function') onSettled();
+      return false;
+    }
+
     // 提取精確的段落文本 HTML：白名單過濾
     // 只提取文字節點和內聯文字標籤，精確定位文本流，徹底過濾掉視頻、廣告、無關組件等非文字區塊
     const container = document.createElement('div');
     const ALLOWED_INLINE_TAGS = new Set(['span', 'a', 'b', 'strong', 'i', 'em', 'sup', 'sub', 'font', 'ruby', 'rt', 'br', 'label', 'time', 'mark', 'q', 'cite', 'code']);
-    
+
     let hasTextContent = false;
     for (const child of block.childNodes) {
       if (child.nodeType === 3) {
@@ -6190,23 +7465,220 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
         }
       }
     }
-    
+
     const html = container.innerHTML;
-    // 將 <br> 轉換為換行符號以保留斷行
     const tempContainer = container.cloneNode(true);
     tempContainer.querySelectorAll('br').forEach(br => br.replaceWith('\\n'));
-    // 不使用 replace(/\s+/g, ' ') 以免把換行符號消滅
     const textContent = tempContainer.textContent.trim();
-    if (!html || !hasTextContent) return;
+    if (!html || !hasTextContent) {
+      if (typeof onSettled === 'function') onSettled();
+      return false;
+    }
 
+    const id = ++paraTransSeq;
     const hasComplexMedia = !!block.querySelector('video, iframe, [data-module-type="video"], [class*="video"]');
     const isReplaceMode = paragraphTransMode === 'replace' && !hasComplexMedia;
 
+    // 按需異步預熱繁簡字表（首次未完成時由內置高頻異形字表 0ms 同步兜底，不阻塞翻譯請求）
+    ensureSimplifiedCharMapLoaded().catch(() => {});
+    const plan = resolveParagraphTranslationPlan(textContent, {
+      uiLang: currentLang,
+      zhScript: zhScriptSetting,
+      contrastTargetLang: contrastTargetLangSetting,
+      toSimplified: lyricToSimplified,
+    });
+
     const translationEl = createTranslationPlaceholder(block);
     block.setAttribute('data-jyutping-trans-id', String(id));
-    pendingParaTrans.set(id, { block, translationEl, isReplaceMode });
+    pendingParaTrans.set(id, {
+      block,
+      translationEl,
+      isReplaceMode,
+      sourceText: textContent,
+      plan,
+      fromFullPage,
+      onSettled,
+    });
 
-    chrome.runtime.sendMessage({ action: 'aiTranslateParagraph', id, html, textContent, direction: paragraphTransDirection });
+    chrome.runtime.sendMessage({
+      action: 'aiTranslateParagraph',
+      id,
+      html,
+      textContent,
+      direction: plan.effectiveDirection,
+      sourceLang: plan.sourceLang,
+      targetLang: plan.targetLang,
+    });
+    return true;
+  }
+
+  // 觸發：翻譯指定座標下的段落（已翻譯則移除，toggle）
+  function translateBlockAtPoint(x, y) {
+    if (x === 0 && y === 0) return;
+    const block = findTranslatableBlock(x, y);
+    if (!block) return;
+    translateBlockElement(block, { toggleIfExisting: true });
+  }
+
+  // ==================== 全文自動翻譯（視口懶加載 + 滾動續翻） ====================
+
+  function pumpFullPageTransQueue() {
+    if (!isFullPageTransActive || !isEnabled) return;
+    while (fullPageInFlight < FULL_PAGE_MAX_CONCURRENCY && fullPageQueue.length > 0) {
+      const nextBlock = fullPageQueue.shift();
+      if (!nextBlock || !nextBlock.isConnected || nextBlock.hasAttribute('data-jyutping-trans-id')) {
+        continue;
+      }
+      fullPageInFlight++;
+      const started = translateBlockElement(nextBlock, {
+        toggleIfExisting: false,
+        fromFullPage: true,
+        onSettled: () => {
+          fullPageInFlight = Math.max(0, fullPageInFlight - 1);
+          pumpFullPageTransQueue();
+        },
+      });
+      if (!started) {
+        fullPageInFlight = Math.max(0, fullPageInFlight - 1);
+      }
+    }
+  }
+
+  function registerFullPageBlocks(rootEl) {
+    if (!isFullPageTransActive || !rootEl) return;
+    const blocks = collectFullPageTranslatableBlocks(rootEl);
+    for (const block of blocks) {
+      if (fullPageObservedBlocks.has(block)) continue;
+      fullPageObservedBlocks.add(block);
+      if (fullPageIntersectionObserver) {
+        fullPageIntersectionObserver.observe(block);
+      } else {
+        fullPageQueue.push(block);
+      }
+    }
+    pumpFullPageTransQueue();
+  }
+
+  function startFullPageTranslation({ silent = false } = {}) {
+    if (!isEnabled) return;
+    isFullPageTransActive = true;
+    fullPageObservedBlocks = new WeakSet();
+    fullPageDwellTimers = new WeakMap();
+    fullPageQueue = [];
+    fullPageInFlight = 0;
+
+    if (typeof IntersectionObserver !== 'undefined') {
+      fullPageIntersectionObserver = new IntersectionObserver(
+        (entries) => {
+          if (!isFullPageTransActive) return;
+          for (const entry of entries) {
+            const block = entry.target;
+            if (entry.isIntersecting) {
+              const prev = fullPageDwellTimers.get(block);
+              if (prev) clearTimeout(prev);
+              const t = setTimeout(() => {
+                fullPageDwellTimers.delete(block);
+                if (!isFullPageTransActive || !block.isConnected) return;
+                if (!block.hasAttribute('data-jyutping-trans-id') && !fullPageQueue.includes(block)) {
+                  fullPageQueue.push(block);
+                  pumpFullPageTransQueue();
+                }
+              }, 120);
+              fullPageDwellTimers.set(block, t);
+            } else {
+              const prev = fullPageDwellTimers.get(block);
+              if (prev) {
+                clearTimeout(prev);
+                fullPageDwellTimers.delete(block);
+              }
+            }
+          }
+        },
+        { rootMargin: '160px 0px 160px 0px', threshold: 0.05 }
+      );
+    }
+
+    registerFullPageBlocks(document.body);
+
+    fullPageMutationObserver = new MutationObserver((mutations) => {
+      if (!isFullPageTransActive) return;
+      let hasNewElements = false;
+      for (const m of mutations) {
+        if (m.type !== 'childList') continue;
+        for (const n of m.addedNodes) {
+          if (n.nodeType !== 1) continue;
+          if (n.classList && n.classList.contains('jyutping-cantonese-trans')) continue;
+          if (n.id === 'jyutping-toast-container' || n.id === 'jyutping-shadow-host') continue;
+          hasNewElements = true;
+          break;
+        }
+        if (hasNewElements) break;
+      }
+      if (hasNewElements) {
+        clearTimeout(fullPageMutationTimer);
+        fullPageMutationTimer = setTimeout(() => {
+          if (isFullPageTransActive && document.body) {
+            registerFullPageBlocks(document.body);
+          }
+        }, 450);
+      }
+    });
+
+    if (document.body) {
+      fullPageMutationObserver.observe(document.body, { childList: true, subtree: true });
+    }
+
+    if (!silent) {
+      const isHans = currentLang === 'zh-CN' || currentLang === 'zh-Hans';
+      showToast(
+        isHans ? '已开启全文自动翻译（随滚动加载）' : '已開啟全文自動翻譯（隨滾動載入）',
+        2000,
+        'success'
+      );
+    }
+  }
+
+  function stopFullPageTranslation({ silent = false } = {}) {
+    isFullPageTransActive = false;
+    fullPageQueue = [];
+    fullPageInFlight = 0;
+    if (fullPageIntersectionObserver) {
+      fullPageIntersectionObserver.disconnect();
+      fullPageIntersectionObserver = null;
+    }
+    if (fullPageMutationObserver) {
+      fullPageMutationObserver.disconnect();
+      fullPageMutationObserver = null;
+    }
+    clearTimeout(fullPageMutationTimer);
+
+    document.querySelectorAll('[data-jyutping-trans-id]').forEach((block) => {
+      removeBlockTranslation(block);
+    });
+
+    if (!silent) {
+      const isHans = currentLang === 'zh-CN' || currentLang === 'zh-Hans';
+      showToast(isHans ? '已关闭全文自动翻译' : '已關閉全文自動翻譯', 1800, 'error');
+    }
+  }
+
+  function refreshFullPageTranslation() {
+    if (!isFullPageTransActive) return;
+    stopFullPageTranslation({ silent: true });
+    startFullPageTranslation({ silent: true });
+  }
+
+  function toggleFullPageTranslation(trigger = 'unknown') {
+    if (!isEnabled) return;
+    if (isFullPageTransActive) {
+      stopFullPageTranslation();
+    } else {
+      trackContentEvent('full_page_translate', {
+        mode: paragraphTransMode || 'contrast',
+        trigger: trigger || 'unknown',
+      });
+      startFullPageTranslation();
+    }
   }
 
   // 創建翻譯佔位符：永遠先在段落末尾添加一個 span 顯示 loading，不立刻隱藏原文
@@ -6274,8 +7746,12 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     if (!entry) return;
     pendingParaTrans.delete(id);
     const { block, translationEl, isReplaceMode } = entry;
+    const finishSettled = () => {
+      if (typeof entry.onSettled === 'function') entry.onSettled();
+    };
     if (!translationEl || !translationEl.parentNode) {
       if (block) block.removeAttribute('data-jyutping-trans-id');
+      finishSettled();
       return;
     }
 
@@ -6322,8 +7798,13 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       } else {
         finalTargetEl.innerHTML = sanitizeTranslatedHtml(payloadHtml);
       }
-      
+
+      // 在插入喇叭按鈕前先擷取純淨譯文文本
+      const translatedPlainText = finalTargetEl.textContent.trim();
+      const speakSourceCantonese = entry.plan?.speakSide === 'source';
+
       const speakerIcon = document.createElement('button');
+      speakerIcon.type = 'button';
       speakerIcon.className = 'jyutping-speaker-btn';
       speakerIcon.innerHTML = `
         <svg class="tts-speaker-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -6332,21 +7813,33 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
           <path class="tts-wave tts-wave-2" d="M19.07 4.93a10 10 0 0 1 0 14.14"></path>
         </svg>
       `;
-      speakerIcon.title = paragraphTransDirection === 'target_to_yue' ? '朗讀粵語翻譯' : '朗讀翻譯';
-      
+      speakerIcon.title = speakSourceCantonese ? '朗讀粵語原文' : '朗讀粵語譯文';
+
+      // 阻止滑鼠按下時聚焦按鈕，徹底消除點擊小喇叭後的藍色聚焦外框
+      speakerIcon.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      });
+
       speakerIcon.addEventListener('click', (e) => {
         e.stopPropagation();
         e.preventDefault();
-        const textToSpeak = finalTargetEl.textContent.trim();
-        speakCantonese(textToSpeak, speakerIcon);
+        const textToSpeak = (speakSourceCantonese ? entry.sourceText : translatedPlainText || '').trim();
+        if (textToSpeak) {
+          speakCantonese(textToSpeak, speakerIcon);
+        }
       });
-      
+
       finalTargetEl.appendChild(speakerIcon);
+      finishSettled();
     } else {
-      // 失敗：撤掉占位塊與標記，提示
+      // 失敗：撤掉占位塊與標記；單段觸發時提示，全文批量模式則靜默跳過該段以免刷屏彈提示
       translationEl.remove();
       if (block) block.removeAttribute('data-jyutping-trans-id');
-      showToast('粵語翻譯失敗：' + (error || '未知錯誤'));
+      if (!entry.fromFullPage) {
+        showToast('粵語翻譯失敗：' + (error || '未知錯誤'));
+      }
+      finishSettled();
     }
   }
 
@@ -6362,29 +7855,44 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     if (request.action === 'toggleEnabled') {
       isEnabled = request.enabled;
       if (isEnabled) reEnableHover();
+      if (feitsuiEnhancer) feitsuiEnhancer.setEnabled(isEnabled);
+      if (telegramEnhancer) telegramEnhancer.setEnabled(isEnabled);
       if (!isEnabled) {
         hidePopup();
-        if (isFullPageRubyActive) removeRubyAnnotations(document.body);
+        if (isFullPageRubyActive) deactivateAllFullPageRuby();
+        if (isFullPageTransActive) stopFullPageTranslation({ silent: true });
       } else {
-        if (isFullPageRubyActive) injectRubyAnnotations(document.body);
+        if (isFullPageRubyActive) {
+          activateCurrentFullPageRuby();
+        }
       }
+    } else if (request.action === 'changeFullPageRubyEngine') {
+      applyFullPageRubyEngineChange(request.engine);
+    } else if (request.action === 'changeToneDisplayStyle') {
+      toneDisplayStyle = request.style || 'normal';
+      setJyutfontToneStyle(toneDisplayStyle);
     } else if (request.action === 'changeHoverModifier') {
       hoverModifier = request.modifier;
-      if (hoverModifier !== 'none' && popup && !isMouseOverPopup) {
+      if (popupDisplayStyle === 'full' && hoverModifier !== 'none' && popup && !isMouseOverPopup) {
         hidePopup();
       }
+    } else if (request.action === 'changeCompactExpandKey') {
+      compactExpandKey = request.key || 'none';
     } else if (request.action === 'changeDisplayMode') {
       displayMode = request.mode;
     } else if (request.action === 'changeToneStyle') {
       toneStyle = request.style;
     } else if (request.action === 'changePopupDisplayStyle') {
       popupDisplayStyle = request.style;
+    } else if (request.action === 'changePopupAlign') {
+      popupAlign = request.align === 'center' ? 'center' : 'left';
+      if (isFullPopupVisible()) positionFullPopup();
     } else if (request.action === 'changeCompactExpandBtn') {
       compactExpandBtn = request.enabled;
     } else if (request.action === 'changeEnableSubwordsFlyout') {
       enableSubwordsFlyout = request.enabled !== false;
     } else if (request.action === 'changeRubyRtBackground') {
-      rubyRtBackground = request.value;
+      rubyRtBackground = normalizeRubyRtBackground(request.value);
     } else if (request.action === 'changeHighlightStyle') {
       if (request.style && request.style.startsWith('ruby-')) {
         rubyHoverStyle = request.style;
@@ -6452,6 +7960,8 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       autoTranslateYueDefsEngine = request.autoTranslateYueDefsEngine;
     } else if (request.action === 'changeYueDefDisplayMode') {
       yueDefDisplayMode = request.yueDefDisplayMode || 'expand';
+    } else if (request.action === 'ttsFailed') {
+      handleCloudTtsFailed(request);
     } else if (request.action === 'playAudio') {
       const rawAudioData = request.audioData;
       if (!rawAudioData) {
@@ -6484,6 +7994,7 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       }
       const sessionId = request.sessionId || (pendingTtsSessionId !== -1 ? pendingTtsSessionId : ++currentAudioSessionId);
       pendingTtsSessionId = -1;
+      pendingTtsFallback = null; // 這一次朗讀的音頻已到，不再需要系統語音後備
       stopActiveAudioNodes();
 
       try {
@@ -6558,7 +8069,9 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       aiEnabled = request.aiEnabled;
     } else if (request.action === 'toggleRuby') {
       console.log('[Content] Received toggleRuby message from background');
-      toggleRubyAnnotations();
+      toggleRubyAnnotations(request.trigger || 'unknown');
+    } else if (request.action === 'toggleFullTranslate') {
+      toggleFullPageTranslation(request.trigger || 'unknown');
     } else if (request.action === 'addToWordbook') {
       // 右鍵菜單「加入生詞本」：查字典後存入
       const text = (request.text || '').trim();
@@ -6568,17 +8081,19 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
         const reading = (currentActiveReading && currentActiveReading.word === text)
           ? currentActiveReading
           : null;
+        const fallbackJp = entry ? getEffectiveEntryJyutping(text, entry) : '';
         addWord({
           character: text,
           simplified: entry ? entry.simplified : text,
-          jyutping: reading ? reading.jyutping : (entry ? entry.jyutping : ''),
-          yale: reading ? (reading.yale || jyutpingToYale(reading.jyutping)) : (entry ? jyutpingToYale(entry.jyutping) : ''),
+          jyutping: reading ? reading.jyutping : fallbackJp,
+          yale: reading ? (reading.yale || jyutpingToYale(reading.jyutping)) : jyutpingToYale(fallbackJp),
           english: reading ? (reading.english || []) : (entry ? (localizeLegacyForDisplay(entry).english || []) : []),
           sourceUrl: window.location.href,
           sourceTitle: document.title,
           entry_id: entry && entry.entries && entry.entries[0] ? entry.entries[0].id : null,
         }).then(result => {
           if (result.isNew) {
+            trackContentEvent('wordbook_action', { action: 'add', source: 'context_menu' });
             showToast(pt('wordbookSaved'), 1500, 'success');
           } else {
             showToast(pt('wordbookExists'), 1500, 'success');
@@ -6595,10 +8110,12 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
       paragraphTransKey = request.paragraphTransKey || 'off';
     } else if (request.action === 'changeParagraphTransMode') {
       paragraphTransMode = request.paragraphTransMode || 'below';
+      if (telegramEnhancer) telegramEnhancer.refreshTranslations();
+      if (isFullPageTransActive) refreshFullPageTranslation();
     } else if (request.action === 'updateParagraphTransEngine') {
       paragraphTransEngine = request.paragraphTransEngine || 'bing';
-    } else if (request.action === 'changeParagraphTransDirection') {
-      paragraphTransDirection = request.value || 'yue_to_target';
+      if (telegramEnhancer) telegramEnhancer.refreshTranslations();
+      if (isFullPageTransActive) refreshFullPageTranslation();
     } else if (request.action === 'aiTranslateSentenceLangResult') {
       let row = null;
       if (translatePopup && translatePopup.style.display !== 'none') {
@@ -6698,33 +8215,51 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     }
   });
 
-  async function toggleRubyAnnotations() {
-    console.log('[Content] toggleRubyAnnotations called. isEnabled:', isEnabled, 'isFullPageRubyActive:', isFullPageRubyActive);
+  async function toggleRubyAnnotations(trigger = 'unknown') {
+    console.log('[Content] toggleRubyAnnotations called. isEnabled:', isEnabled, 'isFullPageRubyActive:', isFullPageRubyActive, 'engine:', fullPageRubyEngine);
     if (!isEnabled) {
       console.log('[Content] Extension is disabled, aborting toggle.');
       return;
     }
-    
-    // 確保詞典已載入
-    if (!dictionary || Object.keys(dictionary).length === 0) {
-      showToast("正在加載粵語詞典，請稍候...", 1500);
-      await loadDictionary();
-    }
-    
-    isFullPageRubyActive = !isFullPageRubyActive;
-    sessionStorage.setItem('jyutping_full_page_ruby', isFullPageRubyActive ? 'true' : 'false');
-    
+
     if (isFullPageRubyActive) {
-      console.log('[Content] Jyutping Full Page Ruby: ON');
-      injectRubyAnnotations(document.body);
-      startRubyObserver();
-      showToast(tt('toastRubyEnabled'), 2000, 'success');
-    } else {
+      isFullPageRubyActive = false;
+      sessionStorage.setItem('jyutping_full_page_ruby', 'false');
       console.log('Jyutping Full Page Ruby: OFF');
-      stopRubyObserver();
-      removeRubyAnnotations(document.body);
+      deactivateAllFullPageRuby();
       showToast(tt('toastRubyDisabled'), 2000, 'error');
+      return;
     }
+
+    if (fullPageRubyEngine === 'jyutfont') {
+      const loaded = await enableJyutfontAnnotations({ toneStyle: toneDisplayStyle });
+      if (!loaded) {
+        showToast('粵拼字體載入失敗，請重試', 2000, 'error');
+        return;
+      }
+      isFullPageRubyActive = true;
+      sessionStorage.setItem('jyutping_full_page_ruby', 'true');
+      trackContentEvent('full_page_ruby', { engine: 'jyutfont', trigger: trigger || 'unknown' });
+      console.log('[Content] Jyutping Full Page Font Mode: ON');
+      showToast(tt('toastRubyEnabled'), 2000, 'success');
+      return;
+    }
+
+    // 詞典分詞 <ruby> 模式：確保詞典與全文注音消歧資源已載入
+    if (!dictionary || Object.keys(dictionary).length === 0 || !lyricSentenceReadingsSettled) {
+      if (!dictionary || Object.keys(dictionary).length === 0) {
+        showToast("正在加載粵語詞典，請稍候...", 1500);
+      }
+      await Promise.all([loadDictionary(), ensureSegmenterAssetsLoaded()]);
+    }
+
+    isFullPageRubyActive = true;
+    trackContentEvent('full_page_ruby', { engine: 'ruby', trigger: trigger || 'unknown' });
+    sessionStorage.setItem('jyutping_full_page_ruby', 'true');
+    console.log('[Content] Jyutping Full Page Ruby: ON');
+    injectRubyAnnotations(document.body);
+    startRubyObserver();
+    showToast(tt('toastRubyEnabled'), 2000, 'success');
   }
 
   let rubyMutationTimer = null;
@@ -6740,24 +8275,19 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
         if (m.type === 'childList') {
           for (const node of m.addedNodes) {
             if (node.nodeType === Node.ELEMENT_NODE) {
-              if (node.tagName === 'RUBY' && node.classList.contains('jyutping-ruby-injected')) continue;
-              if (node.tagName === 'RT') continue;
-              if (node.id === 'jyutping-toast-container' || node.id === 'jyutping-popup') continue;
-              // 忽略 svg 等非文本容器
-              if (['script', 'style', 'noscript'].includes(node.tagName.toLowerCase())) continue;
+              if (shouldSkipFullPageRubyElement(node)) continue;
+              if (!CJK_CHAR_RE.test(node.textContent || '')) continue;
               shouldTrigger = true;
               break;
             } else if (node.nodeType === Node.TEXT_NODE) {
-              if (/[\\u4e00-\\u9fff]/.test(node.textContent)) {
-                if (node.parentElement && node.parentElement.closest('ruby.jyutping-ruby-injected')) continue;
+              if (CJK_CHAR_RE.test(node.textContent || '') && !shouldSkipFullPageRubyElement(node.parentElement)) {
                 shouldTrigger = true;
                 break;
               }
             }
           }
         } else if (m.type === 'characterData') {
-          if (/[\\u4e00-\\u9fff]/.test(m.target.textContent)) {
-            if (m.target.parentElement && m.target.parentElement.closest('ruby.jyutping-ruby-injected')) continue;
+          if (CJK_CHAR_RE.test(m.target.textContent || '') && !shouldSkipFullPageRubyElement(m.target.parentElement)) {
             shouldTrigger = true;
             break;
           }
@@ -6896,6 +8426,25 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     }, duration);
   }
 
+  function formatSyllableForRuby(baseSyl) {
+    if (!baseSyl) return '';
+    let formatted = displayMode === 'jyutping' ? baseSyl : jyutpingToYale(baseSyl);
+    if (toneDisplayStyle === 'superscript') {
+      formatted = convertToSuperscriptTone(formatted);
+    } else if (toneDisplayStyle === 'hidden') {
+      formatted = formatted.replace(/\d/g, '');
+    }
+    return formatted;
+  }
+
+  function refreshInjectedRubyFormatting() {
+    if (!isFullPageRubyActive || fullPageRubyEngine !== 'ruby') return;
+    const rts = document.querySelectorAll('ruby.jyutping-ruby-injected > rt[data-raw-jp]');
+    rts.forEach((rt) => {
+      rt.dataset.rt = formatSyllableForRuby(rt.dataset.rawJp || '');
+    });
+  }
+
   function injectRubyAnnotations(rootElement) {
     console.log('[Content] injectRubyAnnotations started on element:', rootElement);
     if (!dictionary || Object.keys(dictionary).length === 0) {
@@ -6906,27 +8455,13 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
 
     const walker = document.createTreeWalker(rootElement, NodeFilter.SHOW_TEXT, {
       acceptNode: function(node) {
-        const parent = node.parentNode;
-        if (!parent || !parent.tagName) return NodeFilter.FILTER_REJECT;
-        
-        const tagName = parent.tagName.toLowerCase();
-        if (['script', 'style', 'noscript', 'textarea', 'input', 'code', 'pre', 'ruby', 'rt', 'rp', 'option', 'optgroup', 'title'].includes(tagName)) {
+        const parent = node.parentElement || node.parentNode;
+        if (shouldSkipFullPageRubyElement(parent)) {
           return NodeFilter.FILTER_REJECT;
         }
-        
-        // 忽略插件自己生成的 UI 元素（懸浮窗、提示框），防止在提示文字上再次注入拼音
-        if (parent.closest('#jyutping-toast-container, #jyutping-popup')) {
+        if (!CJK_CHAR_RE.test(node.textContent)) {
           return NodeFilter.FILTER_REJECT;
         }
-        
-        if (parent.isContentEditable) {
-          return NodeFilter.FILTER_REJECT;
-        }
-        
-        if (!/[\u4e00-\u9fff]/.test(node.textContent)) {
-          return NodeFilter.FILTER_REJECT;
-        }
-        
         return NodeFilter.FILTER_ACCEPT;
       }
     });
@@ -6945,90 +8480,47 @@ import { createZhTranslationLoader, resolveDefTranslationLang, resolveZhSimplifi
     function processNode(node) {
       const text = node.textContent;
       const fragment = document.createDocumentFragment();
-      let currentIndex = 0;
-      let nonChineseBuffer = ''; // 緩衝非中文字符，合併為一個文本節點
+      const onDarkBg = isElementOnDarkBackground(node.parentElement || node);
 
-      while (currentIndex < text.length) {
-        const char = text[currentIndex];
-        
-        if (/[\u4e00-\u9fff]/.test(char)) {
-          // 先清空非中文緩衝
-          if (nonChineseBuffer) {
-            fragment.appendChild(document.createTextNode(nonChineseBuffer));
-            nonChineseBuffer = '';
-          }
-          
-          const remainingText = text.substring(currentIndex);
-          try {
-            const match = lookupWord(remainingText);
-            if (match && match.length > 0) {
-              const wordText = match.word;
-              const entry = match.entry;
-              
-              let jpString = '';
-              if (displayMode === 'jyutping') {
-                jpString = entry.jyutping ? (Array.isArray(entry.jyutping) ? entry.jyutping[0] : entry.jyutping) : '';
-              } else {
-                const baseJp = entry.jyutping ? (Array.isArray(entry.jyutping) ? entry.jyutping[0] : entry.jyutping) : '';
-                jpString = jyutpingToYale(baseJp);
-              }
-              
-              if (jpString) {
-                if (toneDisplayStyle === 'superscript') {
-                  jpString = convertToSuperscriptTone(jpString);
-                } else if (toneDisplayStyle === 'hidden') {
-                  jpString = jpString.replace(/\d/g, '');
-                }
-                
-                // 將標準空格替換為窄空格(Hair Space)以縮減拼音長度
-                jpString = jpString.replace(/ /g, '\u200A');
-                
-                const ruby = document.createElement('ruby');
-                ruby.className = 'jyutping-ruby-injected';
-                if (isElementOnDarkBackground(node.parentElement || node)) ruby.classList.add('dark-bg');
-                ruby.dataset.word = wordText;
-                
-                const chars = wordText.split('');
-                const pinyins = jpString.split('\u200A');
-                
-                if (chars.length === pinyins.length) {
-                  for (let i = 0; i < chars.length; i++) {
-                    ruby.appendChild(document.createTextNode(chars[i]));
-                    const rt = document.createElement('rt');
-                    rt.textContent = pinyins[i];
-                    ruby.appendChild(rt);
-                  }
-                } else {
-                  ruby.appendChild(document.createTextNode(wordText));
-                  const rt = document.createElement('rt');
-                  rt.textContent = jpString;
-                  ruby.appendChild(rt);
-                }
-                
-                fragment.appendChild(ruby);
-                replacedWordsCount++;
-              } else {
-                fragment.appendChild(document.createTextNode(wordText));
-              }
-              currentIndex += match.length;
-            } else {
-              nonChineseBuffer += char;
-              currentIndex++;
-            }
-          } catch (err) {
-            console.error('lookupWord error:', err);
-            nonChineseBuffer += char;
-            currentIndex++;
-          }
-        } else {
-          nonChineseBuffer += char;
-          currentIndex++;
-        }
+      let segments;
+      try {
+        segments = segmentTextForFullPageRuby(text, {
+          dictionary,
+          getWordCost: sharedWordCostLookup || null,
+          getCharReadingCounts: getSharedCharReadingCounts,
+          getContextDetails: (s) => (lyricToJyutping ? lyricToJyutping.getWithPhraseFlags(s) : null),
+          toSimplified: (s) => (lyricToSimplified ? lyricToSimplified(s) : s),
+        });
+      } catch (err) {
+        console.error('segmentTextForFullPageRuby error:', err);
+        return;
       }
-      
-      // 清空剩餘的非中文緩衝
-      if (nonChineseBuffer) {
-        fragment.appendChild(document.createTextNode(nonChineseBuffer));
+
+      for (const seg of segments) {
+        if (seg.type === 'ruby') {
+          const formattedSyls = seg.chars.map((c) => formatSyllableForRuby(c.jyutping));
+          if (formattedSyls.some(Boolean)) {
+            const ruby = document.createElement('ruby');
+            ruby.className = 'jyutping-ruby-injected';
+            if (onDarkBg) ruby.classList.add('dark-bg');
+            ruby.dataset.word = seg.word;
+
+            for (let idx = 0; idx < seg.chars.length; idx++) {
+              ruby.appendChild(document.createTextNode(seg.chars[idx].char));
+              const rt = document.createElement('rt');
+              rt.lang = 'yue-Latn';
+              rt.dataset.rawJp = seg.chars[idx].jyutping || '';
+              rt.dataset.rt = formattedSyls[idx];
+              ruby.appendChild(rt);
+            }
+            fragment.appendChild(ruby);
+            replacedWordsCount++;
+          } else {
+            fragment.appendChild(document.createTextNode(seg.word));
+          }
+        } else if (seg.text) {
+          fragment.appendChild(document.createTextNode(seg.text));
+        }
       }
       
       if (node.parentNode) {
