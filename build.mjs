@@ -45,6 +45,8 @@ const targets = [
   { in: 'src/shared/popover-dismiss.js', out: 'popover-dismiss.js', globalName: 'JyutPopoverDismiss' },
   // 生詞本詳情欄義項整理（粵 → 對譯 → 例句）與例句預設展開規則：全域 JyutWordbookSenses
   { in: 'src/shared/wordbook-senses.js', out: 'wordbook-senses.js', globalName: 'JyutWordbookSenses' },
+  // AI 回覆（marked 輸出）放進頁面前的白名單 HTML 淨化器：全域 JyutHtmlSanitizer
+  { in: 'src/shared/html-sanitizer.js', out: 'html-sanitizer.js', globalName: 'JyutHtmlSanitizer' },
 ];
 
 if (watch) {

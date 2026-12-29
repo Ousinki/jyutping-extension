@@ -5,6 +5,7 @@
 
 import GoogleAnalytics from './scripts/google-analytics.js';
 import './edge-tts-client.js';
+import { requestLocalServerAccess } from './local-server-permission.js';
 import { EDITIONS, DAILY, DAILY_EDITION_IDS, editionById, THEME_VERSION, resolveEdition, resolveSurface, buildThemeVars, normalizeThemeSettings, clothAssetPath, paperAssetPath, paperPalette, onClothColor, mix, IVORY } from './bookcloth-editions.js';
 import { resolveUiLang, loadMergedLocaleMessages, normalizeContrastTargetLang, resolveYueDefTargetLang, normalizeAiExplainLang, resolveAiExplainLang } from './lang-preferences.js';
 import { DEFAULT_ZH_FONT_STACK, DEFAULT_EN_FONT_STACK, buildInstalledFontCatalog, probeInstalledFontsViaCanvas, resolveSavedFontSelection, normalizeCustomFontInput, formatCustomFontForInput, getCustomFontPlaceholder, formatCustomFontStatus } from './font-catalog.js';
@@ -2425,6 +2426,8 @@ async function applyI18n(lang) {
   // 監聽 Edge TTS URL 變更
   edgeTtsUrlInput.addEventListener('change', () => {
     const url = edgeTtsUrlInput.value.trim();
+    // 本機語音伺服器：按需請求 localhost 主機權限（見 local-server-permission.js）
+    requestLocalServerAccess(url);
     chrome.storage.sync.set({ edgeTtsUrl: url });
     notifyContentScripts({ action: 'changeEdgeTtsUrl', edgeTtsUrl: url });
   });
@@ -2500,6 +2503,8 @@ async function applyI18n(lang) {
   // AI Base URL 變更
   aiBaseUrlInput.addEventListener('change', () => {
     const url = aiBaseUrlInput.value.trim();
+    // 本機 AI 伺服器（如 Ollama）：按需請求 localhost 主機權限（見 local-server-permission.js）
+    requestLocalServerAccess(url);
     chrome.storage.local.set({ aiBaseUrl: url });
     syncSettingToCloud('translate_ai_base_url', url);
     notifyContentScripts({ action: 'changeAiBaseUrl', aiBaseUrl: url });
@@ -2554,6 +2559,8 @@ async function applyI18n(lang) {
   // 測試 AI 連接
   testAiBtn.addEventListener('click', async () => {
     const baseUrl = aiBaseUrlInput.value.trim();
+    // 點擊是可靠的使用者手勢：change 時若未能請求到本機權限，在這裡補請求
+    const localAccess = requestLocalServerAccess(baseUrl);
     const apiKey = aiApiKeyInput.value.trim();
     const model = aiModelInput.value.trim();
 
@@ -2564,6 +2571,7 @@ async function applyI18n(lang) {
 
     testAiBtn.disabled = true;
     testAiBtn.textContent = t('optTestingAI');
+    await localAccess;
 
     try {
       const effectiveAiLang = getEffectiveAiExplainLang();
@@ -2739,6 +2747,7 @@ async function applyI18n(lang) {
     if (!baseUrl) {
       throw new Error('請先設定 Edge TTS 伺服器地址');
     }
+    await requestLocalServerAccess(baseUrl);
 
     const audioBlob = await globalThis.JyutEdgeTts.fetchAudio({ text, baseUrl, rate });
     const audioUrl = URL.createObjectURL(audioBlob);

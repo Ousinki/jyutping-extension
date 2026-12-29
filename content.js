@@ -1,8 +1,97 @@
 (() => {
+  // src/shared/html-sanitizer.js
+  var ALLOWED_TAGS = Object.freeze([
+    "p",
+    "br",
+    "strong",
+    "b",
+    "em",
+    "i",
+    "del",
+    "s",
+    "code",
+    "pre",
+    "ul",
+    "ol",
+    "li",
+    "blockquote",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "hr",
+    "span",
+    "a",
+    "table",
+    "thead",
+    "tbody",
+    "tr",
+    "th",
+    "td"
+  ]);
+  var DROPPED_TAGS = Object.freeze([
+    "script",
+    "style",
+    "iframe",
+    "frame",
+    "frameset",
+    "object",
+    "embed",
+    "applet",
+    "template",
+    "noscript",
+    "noembed",
+    "noframes",
+    "xmp",
+    "plaintext",
+    "svg",
+    "math",
+    "link",
+    "meta",
+    "base",
+    "title",
+    "head",
+    "form",
+    "input",
+    "button",
+    "select",
+    "option",
+    "textarea",
+    "audio",
+    "video",
+    "source",
+    "track",
+    "picture",
+    "img",
+    "canvas",
+    "map",
+    "area",
+    "dialog",
+    "slot",
+    "portal"
+  ]);
+  var ALLOWED = new Set(ALLOWED_TAGS);
+  var DROPPED = new Set(DROPPED_TAGS);
+  function safeHttpsUrl(href) {
+    if (typeof href !== "string") return null;
+    const raw = href.trim();
+    if (!/^https:\/\//i.test(raw)) return null;
+    try {
+      const url = new URL(raw);
+      if (url.protocol !== "https:" || !url.hostname) return null;
+      if (url.username || url.password) return null;
+      return url.href;
+    } catch {
+      return null;
+    }
+  }
+
   // src/content/markdown.js
   function renderMarkdown(md) {
     if (!md) return "";
-    let escaped = md.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    let escaped = md.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
     const lines = escaped.split(/\r?\n/);
     let htmlResult = "";
     const listStack = [];
@@ -14,7 +103,13 @@
       html = html.replace(/(\*\*|__)(.*?)\1/g, "<strong>$2</strong>");
       html = html.replace(/(\*|_)(.*?)\1/g, "<em>$2</em>");
       html = html.replace(/`(.*?)`/g, '<code style="font-family: monospace; background: var(--popup-divider, rgba(0,0,0,0.06)); padding: 2px 4px; border-radius: 4px; font-size: 0.9em; word-break: break-all;">$1</code>');
-      html = html.replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" target="_blank" style="color: var(--popup-accent, var(--popup-text-label)); text-decoration: underline; cursor: pointer;">$1</a>');
+      html = html.replace(/\[(.*?)\]\((.*?)\)/g, (match, label, target) => {
+        const decoded = target.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
+        const url = safeHttpsUrl(decoded);
+        if (!url) return label;
+        const href = url.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+        return `<a href="${href}" target="_blank" rel="noopener noreferrer nofollow" style="color: var(--popup-accent, var(--popup-text-label)); text-decoration: underline; cursor: pointer;">${label}</a>`;
+      });
       return html;
     }
     for (let i = 0; i < lines.length; i++) {
@@ -4842,7 +4937,7 @@ ${rubyLyricsText}` : rubyLyricsText;
   var HANS_DISTINCT_SET = new Set(
     "这个们说没会发对现时东车书长门问间开关国语学体实经进动种样点从还让觉认议论设记识证评词译试话该请读课谁调谈谢资赛赞赢达远连迟选际陆陈险随隐难页预领题风飞饭馆马验鱼鸟齐龙爱备笔边标处传创带单当导灯递断队尔妇复盖构购顾观汉号护怀坏欢环击继价坚检见荐渐讲节洁仅惊竞旧剧据惧块亏类礼联练疗临邻乱么梦灭脑盘凭启签权劝确热荣软杀伤烧绍审声胜圣师湿诗势释视寿输属术树数双顺丝诉虽岁损缩态叹听统头图团脱湾万网违围为维伟卫温闻稳无务误习戏细显宪县线乡响项写兴须续悬寻训讯压严颜厌养药业叶医仪艺亿忆义异阴银饮应营拥优忧邮犹与狱誉园员圆缘愿跃粤阅运杂载暂择泽责贼赠战张涨账织职执纸质滞钟终众昼骤诸嘱筑专转赚庄装壮状总纵组钻"
   );
-  var ALLOWED_TAGS = /* @__PURE__ */ new Set([
+  var ALLOWED_TAGS2 = /* @__PURE__ */ new Set([
     "A",
     "B",
     "I",
@@ -4914,7 +5009,7 @@ ${rubyLyricsText}` : rubyLyricsText;
         el.remove();
         continue;
       }
-      if (!ALLOWED_TAGS.has(tag)) {
+      if (!ALLOWED_TAGS2.has(tag)) {
         const parent = el.parentNode;
         if (parent) {
           while (el.firstChild) parent.insertBefore(el.firstChild, el);
@@ -12141,8 +12236,12 @@ ${userDesc}`;
         transEl.className = "yue-def-translation";
         transEl.addEventListener("click", (e) => e.stopPropagation());
         defItemEl.appendChild(transEl);
+        const setTranslationText = (value) => {
+          transEl.innerHTML = `${langBadgeHtml}<span></span>`;
+          transEl.lastElementChild.textContent = value;
+        };
         if (cached) {
-          transEl.innerHTML = `${langBadgeHtml}<span>${cached}</span>`;
+          setTranslationText(cached);
           return;
         }
         const translatingText = pt("badgeTranslating");
@@ -12153,7 +12252,7 @@ ${userDesc}`;
           transEl.classList.remove("loading");
           if (translation) {
             yueDefTranslationCache.set(cacheKey, translation);
-            transEl.innerHTML = `${langBadgeHtml}<span>${translation}</span>`;
+            setTranslationText(translation);
           } else {
             transEl.innerHTML = `${langBadgeHtml}<span style="color: var(--popup-text-muted); opacity: 0.7;">${pt("badgeTranslationError")}</span>`;
           }
@@ -14367,7 +14466,7 @@ ${userDesc}`;
           qaUpperDisplay.style.display = "block";
           qaUpperDisplay.style.padding = `10px ${paddingLeft}`;
           if (chrome.runtime.lastError) {
-            qaUpperDisplay.innerHTML = `<div style="color: var(--popup-text-muted); font-size: 13px; line-height: 1.4;">❌ 錯誤: ${chrome.runtime.lastError.message}</div>`;
+            qaUpperDisplay.innerHTML = `<div style="color: var(--popup-text-muted); font-size: 13px; line-height: 1.4;">❌ 錯誤: ${escapeHtml(chrome.runtime.lastError.message)}</div>`;
             adjustPopupVerticalPosition(activePopup);
             setTimeout(() => {
               textarea.focus();
@@ -14379,7 +14478,7 @@ ${userDesc}`;
             activeQAContext.history.push({ role: "assistant", content: response.reply });
             qaUpperDisplay.innerHTML = `<div style="font-size: 13px; color: var(--popup-text); line-height: 1.4; white-space: pre-wrap;">${renderMarkdown(response.reply)}</div>`;
           } else {
-            qaUpperDisplay.innerHTML = `<div style="color: var(--popup-text-muted); font-size: 13px; line-height: 1.4;">❌ 錯誤: ${response ? response.error : "未知錯誤"}</div>`;
+            qaUpperDisplay.innerHTML = `<div style="color: var(--popup-text-muted); font-size: 13px; line-height: 1.4;">❌ 錯誤: ${escapeHtml(response ? response.error : "未知錯誤")}</div>`;
           }
           qaUpperDisplay.scrollTop = 0;
           adjustPopupVerticalPosition(activePopup);

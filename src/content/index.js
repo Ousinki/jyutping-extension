@@ -6096,8 +6096,14 @@ import {
       transEl.addEventListener('click', (e) => e.stopPropagation());
       defItemEl.appendChild(transEl);
 
+      // 譯文來自第三方翻譯服務 / AI：一律以 textContent 放入，不當 HTML 解析
+      const setTranslationText = (value) => {
+        transEl.innerHTML = `${langBadgeHtml}<span></span>`;
+        transEl.lastElementChild.textContent = value;
+      };
+
       if (cached) {
-        transEl.innerHTML = `${langBadgeHtml}<span>${cached}</span>`;
+        setTranslationText(cached);
         return;
       }
 
@@ -6110,7 +6116,7 @@ import {
         transEl.classList.remove('loading');
         if (translation) {
           yueDefTranslationCache.set(cacheKey, translation);
-          transEl.innerHTML = `${langBadgeHtml}<span>${translation}</span>`;
+          setTranslationText(translation);
         } else {
           transEl.innerHTML = `${langBadgeHtml}<span style="color: var(--popup-text-muted); opacity: 0.7;">${pt('badgeTranslationError')}</span>`;
         }
@@ -8760,7 +8766,7 @@ import {
         qaUpperDisplay.style.padding = `10px ${paddingLeft}`;
 
         if (chrome.runtime.lastError) {
-          qaUpperDisplay.innerHTML = `<div style="color: var(--popup-text-muted); font-size: 13px; line-height: 1.4;">❌ 錯誤: ${chrome.runtime.lastError.message}</div>`;
+          qaUpperDisplay.innerHTML = `<div style="color: var(--popup-text-muted); font-size: 13px; line-height: 1.4;">❌ 錯誤: ${escapeHtml(chrome.runtime.lastError.message)}</div>`;
           adjustPopupVerticalPosition(activePopup);
           setTimeout(() => { textarea.focus(); }, 50);
           return;
@@ -8774,7 +8780,7 @@ import {
           // 顯示回覆 (使用 Markdown 渲染)
           qaUpperDisplay.innerHTML = `<div style="font-size: 13px; color: var(--popup-text); line-height: 1.4; white-space: pre-wrap;">${renderMarkdown(response.reply)}</div>`;
         } else {
-          qaUpperDisplay.innerHTML = `<div style="color: var(--popup-text-muted); font-size: 13px; line-height: 1.4;">❌ 錯誤: ${response ? response.error : '未知錯誤'}</div>`;
+          qaUpperDisplay.innerHTML = `<div style="color: var(--popup-text-muted); font-size: 13px; line-height: 1.4;">❌ 錯誤: ${escapeHtml(response ? response.error : '未知錯誤')}</div>`;
         }
         
         // 回覆內容只有單條最新內容，所以應該滾動到頂部以便用戶從頭閱讀

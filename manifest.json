@@ -14,13 +14,18 @@
     "identity"
   ],
   "host_permissions": [
-    "*://*.bing.com/*",
-    "*://*.google.com/*",
+    "https://www.bing.com/*",
+    "https://cn.bing.com/*",
+    "https://translate.google.com/*",
+    "https://clients5.google.com/*",
     "https://*.jyut.hk/*",
     "https://jyut.hk/*",
-    "http://localhost:*/*",
-    "http://127.0.0.1:*/*",
+    "http://127.0.0.1:18989/*",
     "https://gbgwypgyucttshxobyau.supabase.co/*"
+  ],
+  "optional_host_permissions": [
+    "http://localhost/*",
+    "http://127.0.0.1/*"
   ],
   "background": {
     "service_worker": "background.js",

@@ -32,9 +32,6 @@ function registerWordbookPopover(opts) {
   }
 
   function renderSimpleMarkdown(text) {
-    if (typeof marked !== 'undefined') {
-      return marked.parse(text);
-    }
     // Escape HTML first for safety
     let html = escapeHtml(text);
 
@@ -92,7 +89,9 @@ function registerWordbookPopover(opts) {
     return result.join('\n');
   }
 
-  function renderMarkdown(text) {
+  // 回傳的是「未淨化」的 HTML：AI 回覆不可信，marked 會原樣保留內嵌 HTML。
+  // 不可直接交給 innerHTML，只能經 renderMarkdownInto() 淨化後放進頁面。
+  function renderMarkdownUnsafe(text) {
     if (!text) return '';
     let cleanText = text.trim();
 
@@ -121,6 +120,19 @@ function registerWordbookPopover(opts) {
       }
     } catch(e) {}
     return renderSimpleMarkdown(cleanText);
+  }
+
+  // 把 AI 回覆（Markdown）渲染進 el：先轉 HTML，再經白名單淨化器（html-sanitizer.js）重建成 DOM 節點。
+  // 淨化器不可用或出錯時退回純文字，絕不退回未淨化的 HTML。
+  function renderMarkdownInto(el, text) {
+    if (!el) return;
+    const sanitizer = (typeof window !== 'undefined' && window.JyutHtmlSanitizer) || null;
+    try {
+      if (!sanitizer || typeof sanitizer.sanitizeHtmlToFragment !== 'function') throw new Error('sanitizer unavailable');
+      el.replaceChildren(sanitizer.sanitizeHtmlToFragment(renderMarkdownUnsafe(text), document));
+    } catch (e) {
+      el.textContent = text || '';
+    }
   }
 
   const WORDBOOK_KEY = 'wordbook';
@@ -4789,7 +4801,7 @@ function registerWordbookPopover(opts) {
         <span class="ai-badge">AI</span>
         <span class="ai-timing">思考了 ${elapsed}s</span>
       </div>
-      <div class="ai-response-content">${renderMarkdown(replyText)}</div>
+      <div class="ai-response-content"></div>
       <div class="ai-response-actions">
         <button class="ai-action-btn ai-copy-btn" title="${copyLabel}" aria-label="${copyLabel}">
           <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -4816,6 +4828,8 @@ function registerWordbookPopover(opts) {
         </button>
       </div>
     `;
+
+    renderMarkdownInto(bubble.querySelector('.ai-response-content'), replyText);
 
     // Copy event handler
     const copyBtn = bubble.querySelector('.ai-copy-btn');
@@ -5620,8 +5634,14 @@ function registerWordbookPopover(opts) {
           containerEl.appendChild(transEl);
         }
 
+        // 譯文來自第三方翻譯服務 / AI：一律以 textContent 放入，不當 HTML 解析
+        const setTranslationText = (value) => {
+          transEl.innerHTML = `${langBadgeHtml}<span></span>`;
+          transEl.lastElementChild.textContent = value;
+        };
+
         if (cached) {
-          transEl.innerHTML = `${langBadgeHtml}<span>${cached}</span>`;
+          setTranslationText(cached);
           return;
         }
 
@@ -5634,7 +5654,7 @@ function registerWordbookPopover(opts) {
           transEl.classList.remove('loading');
           if (translation) {
             yueDefTranslationCache.set(cacheKey, translation);
-            transEl.innerHTML = `${langBadgeHtml}<span>${translation}</span>`;
+            setTranslationText(translation);
           } else {
             transEl.innerHTML = `${langBadgeHtml}<span style="color: var(--text-muted); opacity: 0.7;">${t('badgeTranslationError') || '翻譯失敗'}</span>`;
           }

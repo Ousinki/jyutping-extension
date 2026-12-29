@@ -95,6 +95,7 @@ zip -r "$OUTPUT" \
     zh-translations.js \
     popover-dismiss.js \
     wordbook-senses.js \
+    html-sanitizer.js \
     options.html \
     options.js \
     whats-new.html \
@@ -103,6 +104,7 @@ zip -r "$OUTPUT" \
     install-notice.js \
     context-menus.js \
     lang-preferences.js \
+    local-server-permission.js \
     font-catalog.js \
     wordbook.html \
     wordbook.js \

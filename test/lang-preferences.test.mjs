@@ -565,11 +565,13 @@ describe('lang-preferences', () => {
       .replace(/^import\s+'\.\/edge-tts-client\.js';/m, '')
       .replace(/^import\s+\{([^}]+)\}\s+from\s+'\.\/bookcloth-editions\.js';/m, (_, names) => `const {${names.replace(/\bas\b/g, ':')}} = window.__testBookcloth;`)
       .replace(/^import\s+\{([^}]+)\}\s+from\s+'\.\/lang-preferences\.js';/m, (_, names) => `const {${names.replace(/\bas\b/g, ':')}} = window.__testLangPrefs;`)
-      .replace(/^import\s+\{([^}]+)\}\s+from\s+'\.\/font-catalog\.js';/m, (_, names) => `const {${names.replace(/\bas\b/g, ':')}} = window.__testFontCatalog;`);
+      .replace(/^import\s+\{([^}]+)\}\s+from\s+'\.\/font-catalog\.js';/m, (_, names) => `const {${names.replace(/\bas\b/g, ':')}} = window.__testFontCatalog;`)
+      .replace(/^import\s+\{([^}]+)\}\s+from\s+'\.\/local-server-permission\.js';/m, (_, names) => `const {${names.replace(/\bas\b/g, ':')}} = window.__testLocalServerPermission;`);
 
     window.__testBookcloth = await import('../bookcloth-editions.js');
     window.__testLangPrefs = await import('../lang-preferences.js');
     window.__testFontCatalog = await import('../font-catalog.js');
+    window.__testLocalServerPermission = await import('../local-server-permission.js');
     window.GoogleAnalytics = { trackPageView() {}, firePageViewEvent() {}, fireEvent() {} };
     window.eval(optJsSrc);
     window.document.dispatchEvent(new window.Event('DOMContentLoaded'));

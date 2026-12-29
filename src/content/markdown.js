@@ -1,6 +1,13 @@
 // Markdown -> HTML renderer used by the AI/QA popups.
 // Pure: no DOM access, no shared extension state. Output is inline-styled
 // HTML so it renders correctly inside the shadow-DOM popup.
+//
+// Input is untrusted (AI replies, error text). Every HTML metacharacter,
+// quotes included, is escaped before any markup is added, so the only tags
+// and attributes in the output are the ones written here. Links are kept
+// only for absolute https: URLs; anything else renders as plain text.
+
+import { safeHttpsUrl } from '../shared/html-sanitizer.js';
 
 export function renderMarkdown(md) {
   if (!md) return '';
@@ -9,7 +16,9 @@ export function renderMarkdown(md) {
   let escaped = md
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
 
   const lines = escaped.split(/\r?\n/);
   let htmlResult = '';
@@ -27,7 +36,14 @@ export function renderMarkdown(md) {
     // 行內代碼: `code`
     html = html.replace(/`(.*?)`/g, '<code style="font-family: monospace; background: var(--popup-divider, rgba(0,0,0,0.06)); padding: 2px 4px; border-radius: 4px; font-size: 0.9em; word-break: break-all;">$1</code>');
     // 超連結: [text](url)
-    html = html.replace(/\[(.*?)\]\((.*?)\)/g, '<a href="$2" target="_blank" style="color: var(--popup-accent, var(--popup-text-label)); text-decoration: underline; cursor: pointer;">$1</a>');
+    // 只保留絕對 https: 連結；javascript:、data:、http: 等一律只顯示文字
+    html = html.replace(/\[(.*?)\]\((.*?)\)/g, (match, label, target) => {
+      const decoded = target.replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+      const url = safeHttpsUrl(decoded);
+      if (!url) return label;
+      const href = url.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      return `<a href="${href}" target="_blank" rel="noopener noreferrer nofollow" style="color: var(--popup-accent, var(--popup-text-label)); text-decoration: underline; cursor: pointer;">${label}</a>`;
+    });
     return html;
   }
 
