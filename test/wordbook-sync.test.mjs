@@ -4,6 +4,7 @@ import { test, describe } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createWordbookSync, toStringList, isUuid, META_KEY, STATUS_KEY, WORDBOOK_KEY, FOLDERS_KEY, DEFAULT_FOLDER_KEY } from '../wordbook-sync.js';
 import { createServer, memoryStorage, localWord, newUuid, words, word, folders, SUPA } from './helpers/fake-supabase.mjs';
+import { detachFolder, replaceFolders, restoreToFolders, setFolders, addToFolders, removeFromFolder, folderIdsOf } from '../wordbook-membership.js';
 
 /** 一個用戶端（瀏覽器）：自己的 storage、時鐘與同步引擎；storage 改動會像 background 一樣被記錄 */
 function client(server, { initial = {}, user = 'u1', token = 'A1' } = {}) {
@@ -38,7 +39,9 @@ function client(server, { initial = {}, user = 'u1', token = 'A1' } = {}) {
       list.splice(i, 1);
       list.unshift(revived);
     } else {
-      list.unshift(localWord(character, { id: `w_${c.now()}_x`, timestamp: c.now(), ...extra }));
+      const fresh = localWord(character, { id: `w_${c.now()}_x`, timestamp: c.now(), ...extra });
+      setFolders(fresh, folderIdsOf(fresh)); // 與擴展一樣：folderIds 是真相，folderId 是它的第一個
+      list.unshift(fresh);
     }
     await storage.set({ [WORDBOOK_KEY]: list });
   };
@@ -46,10 +49,24 @@ function client(server, { initial = {}, user = 'u1', token = 'A1' } = {}) {
   c.trash = async (character) => storage.set({ [WORDBOOK_KEY]: words(storage).map((w) => (w.character === character && !w.deletedAt ? { ...w, deletedAt: c.now() } : w)) });
   c.emptyTrash = async () => storage.set({ [WORDBOOK_KEY]: words(storage).filter((w) => !w.deletedAt) });
   c.addFolder = async (id, name, color = 'default') => storage.set({ [FOLDERS_KEY]: [...folders(storage), { id, name, color, createdAt: c.now(), isDefault: false }] });
-  c.removeFolder = async (id) => {
+  // 與生詞本頁的 deleteFolder 一樣：由每個詞拿走這個資料夾；只在它裡面的詞搬到預設（或移到廢紙簍）
+  c.removeFolder = async (id, { trash = false } = {}) => {
     await storage.set({ [FOLDERS_KEY]: folders(storage).filter((f) => f.id !== id) });
-    await storage.set({ [WORDBOOK_KEY]: words(storage).map((w) => (w.folderId === id ? { ...w, folderId: 'default' } : w)) });
+    const list = words(storage).map((w) => ({ ...w }));
+    detachFolder(list, id, { fallbackId: 'default', trash, now: c.now() });
+    await storage.set({ [WORDBOOK_KEY]: list });
   };
+  /** 對一個詞做一個成員操作（fn 直接改那個詞的副本） */
+  c.mutate = async (character, fn) => storage.set({ [WORDBOOK_KEY]: words(storage).map((w) => {
+    if (w.character !== character) return w;
+    const copy = { ...w };
+    fn(copy);
+    return copy;
+  }) });
+  c.setLists = (character, ids) => c.mutate(character, (w) => replaceFolders(w, ids, c.now()));
+  c.addLists = (character, ids) => c.mutate(character, (w) => addToFolders(w, ids));
+  c.removeFromList = (character, id) => c.mutate(character, (w) => removeFromFolder(w, id, c.now()));
+  c.restore = (character) => c.mutate(character, (w) => restoreToFolders(w, folders(storage).map((f) => f.id), 'default'));
   return c;
 }
 
@@ -839,5 +856,396 @@ describe('手動「立即同步」', () => {
     assert.match(read('options.js'), /authMessage\('JYUT_WORDBOOK_SYNC', \{ manual: true, full: true \}\)/);
     assert.match(read('wordbook.js'), /authMessage\('JYUT_WORDBOOK_SYNC', \{ manual, full: manual \}\)/);
     assert.match(read('background.js'), /wordbookSync\.sync\(\{ manual: !!request\.manual, full: !!request\.full \}\)/);
+  });
+});
+
+// ==================== 一個詞在幾個資料夾裡（wordbook_items.folder_ids） ====================
+
+const FA = 'folder_1_aaaa';
+const FB = 'folder_2_bbbb';
+/** 伺服器上那個名稱的資料夾的 UUID */
+const uuidOf = (server, name) => server.folders.find((f) => f.name === name).id;
+const defaultUuid = (server) => server.folders.find((f) => f.is_default).id;
+/** 一個用戶端把自己的資料夾 id 換成名稱（各個用戶端的本機 id 不一樣） */
+const listNames = (c, character) => folderIdsOf(word(c.storage, character)).map((id) => folders(c.storage).find((f) => f.id === id)?.name ?? id);
+const itemWrites = (server) => server.countCalls('POST', 'wordbook_items') + server.countCalls('PATCH', 'wordbook_items');
+
+async function twoLists(server) {
+  const a = client(server);
+  await a.addFolder(FA, '歌詞', 'blue');
+  await a.addFolder(FB, '考試', 'red');
+  return a;
+}
+
+describe('一個詞在幾個資料夾裡', () => {
+  test('推送：folder_ids 是全部資料夾的 UUID，folder_id 是第一個；另一個用戶端拉到同樣的成員', async () => {
+    const server = createServer();
+    const a = await twoLists(server);
+    await a.save('落雨', { folderIds: [FB, FA] });
+    await a.save('食飯', { folderId: FA });
+    await a.sync();
+    const row = server.item('落雨');
+    assert.deepEqual(row.folder_ids, [uuidOf(server, '考試'), uuidOf(server, '歌詞')], '次序與本機一樣');
+    assert.equal(row.folder_id, uuidOf(server, '考試'), 'folder_id 是第一個');
+    assert.deepEqual(server.item('食飯').folder_ids, [uuidOf(server, '歌詞')]);
+    const sent = server.calls.find((c) => c.method === 'POST' && c.table === 'wordbook_items').body.find((r) => r.character === '落雨');
+    assert.deepEqual(sent.folder_ids, row.folder_ids, '上傳的就是 UUID 陣列');
+    assert.equal(sent.folder_id, row.folder_id);
+
+    const b = client(server);
+    await b.sync();
+    assert.deepEqual(listNames(b, '落雨'), ['考試', '歌詞']);
+    assert.equal(word(b.storage, '落雨').folderId, word(b.storage, '落雨').folderIds[0], 'folderId 是 folderIds 的第一個');
+    assert.deepEqual(listNames(b, '食飯'), ['歌詞']);
+    assert.equal(itemWrites(server), 1, '另一個用戶端只拉不推');
+  });
+
+  test('成員改了才推送：加進另一個資料夾是一次 PATCH；只是次序不同不算改動', async () => {
+    const server = createServer();
+    const a = await twoLists(server);
+    await a.save('落雨', { folderId: FA });
+    await a.sync();
+    const before = server.calls.length;
+    await a.sync();
+    assert.equal(server.calls.slice(before).filter((c) => c.table === 'wordbook_items' && c.method !== 'GET').length, 0, '沒有改動就不寫');
+
+    await a.addLists('落雨', [FB]);
+    await tick();
+    await a.sync();
+    assert.equal(server.countCalls('PATCH', 'wordbook_items'), 1);
+    const patch = server.calls.filter((c) => c.method === 'PATCH' && c.table === 'wordbook_items').at(-1).body;
+    assert.deepEqual(patch.folder_ids, [uuidOf(server, '歌詞'), uuidOf(server, '考試')]);
+    assert.equal(patch.folder_id, uuidOf(server, '歌詞'));
+    assert.deepEqual(server.item('落雨').folder_ids, patch.folder_ids);
+
+    // 同一組資料夾、次序不同：指紋相同，不產生寫入
+    await a.mutate('落雨', (w) => setFolders(w, [FB, FA]));
+    await tick();
+    await a.sync();
+    assert.equal(server.countCalls('PATCH', 'wordbook_items'), 1, '次序不是成員的改動');
+
+    await a.removeFromList('落雨', FA);
+    await tick();
+    await a.sync();
+    assert.deepEqual(server.item('落雨').folder_ids, [uuidOf(server, '考試')]);
+    assert.equal(server.item('落雨').folder_id, uuidOf(server, '考試'));
+    assert.equal(server.item('落雨').deleted_at, null, '還在另一個資料夾，不進廢紙簍');
+  });
+
+  test('拉取：App 改了 folder_ids，本機跟着改；只有 folder_id 的舊列當作只在那一個資料夾', async () => {
+    const server = createServer();
+    const a = await twoLists(server);
+    await a.save('落雨', { folderId: FA });
+    await a.sync();
+    // App 把這個詞加進第二個資料夾
+    server.upsertItem({ character: '落雨', folder_ids: [uuidOf(server, '歌詞'), uuidOf(server, '考試')] });
+    // App 新收藏的一個詞，還帶着一個伺服器已經沒有的資料夾（觸發器會濾掉）
+    server.upsertItem({ character: '多謝', folder_ids: ['00000000-0000-4000-8000-999999999999', uuidOf(server, '考試')] });
+    await a.sync();
+    assert.deepEqual(listNames(a, '落雨'), ['歌詞', '考試']);
+    assert.deepEqual(listNames(a, '多謝'), ['考試']);
+    assert.equal(itemWrites(server), 1, '拉下來的改動不會再推回去');
+
+    // 遷移還沒套用的伺服器：列上只有 folder_id
+    const old = createServer({ folderIds: false });
+    const c = client(old);
+    await c.addFolder(FA, '歌詞');
+    await c.sync();
+    old.upsertItem({ character: '食飯', folder_id: uuidOf(old, '歌詞') });
+    old.upsertItem({ character: '飲茶', folder_id: null });
+    await c.sync();
+    assert.deepEqual(word(c.storage, '食飯').folderIds, [FA]);
+    assert.deepEqual(word(c.storage, '飲茶').folderIds, ['default'], '沒有資料夾的列放進預設資料夾');
+  });
+
+  test('兩邊同時改同一個詞的資料夾：較新的那一邊整組勝出，兩邊最後一致', async () => {
+    const server = createServer();
+    const a = await twoLists(server);
+    await a.save('落雨', { folderId: FA });
+    await a.sync();
+    const b = client(server);
+    await b.sync();
+    const bList = (name) => folders(b.storage).find((f) => f.name === name).id;
+    await a.addLists('落雨', [FB]);
+    await tick();
+    server.nowMs += 5000;
+    await b.setLists('落雨', [bList('考試')]);
+    await tick();
+    await a.sync();
+    server.nowMs += 5000;
+    await b.sync();
+    await a.sync();
+    assert.deepEqual(listNames(a, '落雨'), listNames(b, '落雨'));
+    assert.deepEqual(server.item('落雨').folder_ids.length, listNames(a, '落雨').length);
+  });
+});
+
+describe('資料夾一定比生詞先上傳', () => {
+  /** 第一個符合條件的請求在 server.calls 的位置 */
+  const firstCall = (server, pred, from = 0) => server.calls.findIndex((c, i) => i >= from && pred(c));
+
+  test('新資料夾與放進它的新詞在同一輪同步：先 POST 資料夾，詞條帶着它的 UUID', async () => {
+    const server = createServer();
+    const a = client(server);
+    await a.addFolder(FA, '歌詞');
+    await a.addFolder(FB, '考試');
+    await a.save('落雨', { folderIds: [FA, FB] });
+    await a.sync();
+    const lastFolderPost = server.calls.map((c, i) => (c.method === 'POST' && c.table === 'wordbook_folders' ? i : -1)).filter((i) => i >= 0).at(-1);
+    const firstItemPost = firstCall(server, (c) => c.method === 'POST' && c.table === 'wordbook_items');
+    assert.ok(lastFolderPost >= 0 && firstItemPost >= 0);
+    assert.ok(lastFolderPost < firstItemPost, '所有資料夾都在第一個詞條之前上傳');
+    const sent = server.calls[firstItemPost].body[0];
+    assert.deepEqual(sent.folder_ids, [uuidOf(server, '歌詞'), uuidOf(server, '考試')]);
+    assert.ok(!sent.folder_ids.includes(defaultUuid(server)), '沒有因為資料夾還沒上傳而退回預設資料夾');
+    for (const id of sent.folder_ids) assert.ok(isUuid(id));
+  });
+
+  test('已同步的詞加進一個剛建立的資料夾：同一輪裡資料夾先 POST，詞條後 PATCH', async () => {
+    const server = createServer();
+    const a = client(server);
+    await a.addFolder(FA, '歌詞');
+    await a.save('落雨', { folderId: FA });
+    await a.sync();
+    const mark = server.calls.length;
+    await a.addFolder(FB, '考試');
+    await a.addLists('落雨', [FB]);
+    await tick();
+    await a.sync();
+    const folderPost = firstCall(server, (c) => c.method === 'POST' && c.table === 'wordbook_folders', mark);
+    const itemPatch = firstCall(server, (c) => c.method === 'PATCH' && c.table === 'wordbook_items', mark);
+    assert.ok(folderPost >= mark && itemPatch >= mark, '兩個請求都在這一輪');
+    assert.ok(folderPost < itemPatch);
+    assert.deepEqual(server.calls[itemPatch].body.folder_ids, [uuidOf(server, '歌詞'), uuidOf(server, '考試')]);
+    assert.deepEqual(server.item('落雨').folder_ids, [uuidOf(server, '歌詞'), uuidOf(server, '考試')], '伺服器沒有濾掉任何一個');
+  });
+
+  test('1000 個以上的新詞分批上傳時也一樣：每一批都在資料夾之後', async () => {
+    const server = createServer();
+    const a = client(server);
+    await a.addFolder(FA, '歌詞');
+    const list = Array.from({ length: 1100 }, (_, i) => {
+      const w = localWord(`詞${i}`, { id: `w_${i}`, timestamp: 1000 + i });
+      setFolders(w, [FA, 'default']);
+      return w;
+    });
+    await a.storage.set({ [WORDBOOK_KEY]: list });
+    await tick();
+    await a.sync();
+    const lastFolderPost = server.calls.map((c, i) => (c.method === 'POST' && c.table === 'wordbook_folders' ? i : -1)).filter((i) => i >= 0).at(-1);
+    const itemPosts = server.calls.map((c, i) => (c.method === 'POST' && c.table === 'wordbook_items' ? i : -1)).filter((i) => i >= 0);
+    assert.ok(itemPosts.length >= 2, '分批');
+    assert.ok(itemPosts.every((i) => i > lastFolderPost));
+    assert.equal(server.items.length, 1100);
+    assert.ok(server.items.every((r) => r.folder_ids.length === 2 && r.folder_id === uuidOf(server, '歌詞')));
+  });
+});
+
+describe('刪除資料夾、取消最後一個資料夾', () => {
+  test('刪除資料夾：只由每個詞拿走它；只在它裡面的詞回到預設資料夾', async () => {
+    const server = createServer();
+    const a = await twoLists(server);
+    await a.save('落雨', { folderIds: [FA, FB] });
+    await a.save('食飯', { folderId: FA });
+    await a.sync();
+    const b = client(server);
+    await b.sync();
+
+    await a.removeFolder(FA);
+    await tick();
+    await a.sync();
+    assert.equal(server.folders.some((f) => f.name === '歌詞'), false, '資料夾在伺服器刪除了');
+    assert.deepEqual(server.item('落雨').folder_ids, [uuidOf(server, '考試')]);
+    assert.equal(server.item('落雨').folder_id, uuidOf(server, '考試'));
+    assert.deepEqual(server.item('食飯').folder_ids, [defaultUuid(server)]);
+    assert.equal(server.item('落雨').deleted_at, null);
+    assert.equal(server.item('食飯').deleted_at, null);
+
+    server.nowMs += 1000;
+    await b.sync();
+    assert.equal(folders(b.storage).some((f) => f.name === '歌詞'), false);
+    assert.deepEqual(listNames(b, '落雨'), ['考試']);
+    assert.deepEqual(word(b.storage, '食飯').folderIds, ['default']);
+    assert.deepEqual(active(b.storage), ['落雨', '食飯'], '一個詞都沒有少');
+    // 穩定：之後的同步不再寫
+    const mark = server.calls.length;
+    await a.sync();
+    await b.sync();
+    assert.equal(server.calls.slice(mark).filter((c) => c.method !== 'GET').length, 0);
+  });
+
+  test('刪除資料夾並把詞移到廢紙簍：只在它裡面的詞才進廢紙簍，還原時回到預設資料夾', async () => {
+    const server = createServer();
+    const a = await twoLists(server);
+    await a.save('落雨', { folderIds: [FA, FB] });
+    await a.save('食飯', { folderId: FA });
+    await a.sync();
+    await a.removeFolder(FA, { trash: true });
+    await tick();
+    await a.sync();
+    assert.equal(server.item('落雨').deleted_at, null, '還在另一個資料夾的詞不受影響');
+    assert.deepEqual(server.item('落雨').folder_ids, [uuidOf(server, '考試')]);
+    assert.ok(server.item('食飯').deleted_at, '只在這個資料夾的詞進廢紙簍');
+    await a.restore('食飯');
+    await tick();
+    await a.sync();
+    assert.equal(server.item('食飯').deleted_at, null);
+    assert.deepEqual(server.item('食飯').folder_ids, [defaultUuid(server)]);
+    assert.deepEqual(word(a.storage, '食飯').folderIds, ['default']);
+  });
+
+  test('另一個用戶端（App）刪除了資料夾：本機的詞只少了那一個資料夾', async () => {
+    const server = createServer();
+    const a = await twoLists(server);
+    await a.save('落雨', { folderIds: [FA, FB] });
+    await a.save('食飯', { folderId: FA });
+    await a.sync();
+    const b = client(server);
+    await b.sync();
+    await b.removeFolder(folders(b.storage).find((f) => f.name === '歌詞').id);
+    await tick();
+    await b.sync();
+    server.nowMs += 1000;
+    await a.sync();
+    assert.equal(folders(a.storage).some((f) => f.id === FA), false);
+    assert.deepEqual(word(a.storage, '落雨').folderIds, [FB]);
+    assert.equal(word(a.storage, '落雨').folderId, FB);
+    assert.deepEqual(word(a.storage, '食飯').folderIds, ['default']);
+    assert.deepEqual(active(a.storage), ['落雨', '食飯']);
+  });
+
+  test('取消最後一個資料夾：進廢紙簍並記得原來的資料夾；還原後回到原來的資料夾，另一邊也一樣', async () => {
+    const server = createServer();
+    const a = await twoLists(server);
+    await a.save('落雨', { folderIds: [FA, FB] });
+    await a.sync();
+    const b = client(server);
+    await b.sync();
+
+    // 資料夾多選一個都不勾
+    await a.setLists('落雨', []);
+    await tick();
+    const trashed = word(a.storage, '落雨');
+    assert.ok(trashed.deletedAt, '進了廢紙簍');
+    assert.deepEqual(trashed.folderIds, [FA, FB], '記得刪除前所在的資料夾');
+    await a.sync();
+    assert.ok(server.item('落雨').deleted_at);
+    assert.deepEqual(server.item('落雨').folder_ids, [uuidOf(server, '歌詞'), uuidOf(server, '考試')], '伺服器上的成員也留着');
+    server.nowMs += 1000;
+    await b.sync();
+    assert.deepEqual(active(b.storage), []);
+
+    await a.restore('落雨');
+    await tick();
+    assert.equal(word(a.storage, '落雨').deletedAt, undefined);
+    assert.deepEqual(word(a.storage, '落雨').folderIds, [FA, FB]);
+    await a.sync();
+    assert.equal(server.item('落雨').deleted_at, null);
+    server.nowMs += 1000;
+    await b.sync();
+    assert.deepEqual(active(b.storage), ['落雨']);
+    assert.deepEqual(listNames(b, '落雨'), ['歌詞', '考試']);
+  });
+
+  test('由一個資料夾移除只在那裡的詞：進廢紙簍；期間那個資料夾被刪除，還原時回到預設資料夾', async () => {
+    const server = createServer();
+    const a = await twoLists(server);
+    await a.save('落雨', { folderId: FA });
+    await a.sync();
+    await a.removeFromList('落雨', FA);
+    await tick();
+    assert.ok(word(a.storage, '落雨').deletedAt);
+    await a.removeFolder(FA);
+    await tick();
+    await a.sync();
+    await a.restore('落雨');
+    await tick();
+    await a.sync();
+    assert.deepEqual(word(a.storage, '落雨').folderIds, ['default']);
+    assert.deepEqual(server.item('落雨').folder_ids, [defaultUuid(server)]);
+    assert.equal(server.item('落雨').deleted_at, null);
+  });
+});
+
+describe('升級與伺服器遷移的先後', () => {
+  const legacyClient = async (server, storage) => {
+    const { createWordbookSync: createOld } = await import('./fixtures/wordbook-sync-before-multilist.mjs');
+    const c = { storage };
+    c.engine = createOld({
+      fetch: (...a) => server.fetch(...a), storage,
+      getAuth: async () => ({ accessToken: 'A1', userId: 'u1' }),
+      supabaseUrl: SUPA, anonKey: 'anon', now: () => server.nowMs, uuid: newUuid,
+    });
+    return c;
+  };
+  const legacyStorage = () => memoryStorage({
+    [FOLDERS_KEY]: [
+      { id: 'default', name: '生詞本', color: 'default', createdAt: 0, isDefault: true },
+      { id: FA, name: '歌詞', color: 'blue', createdAt: 1, isDefault: false },
+    ],
+    [WORDBOOK_KEY]: [
+      localWord('落雨', { folderId: FA, notes: '常用', tags: ['天氣'] }),
+      localWord('食飯'),
+      localWord('舊詞', { deletedAt: Date.parse('2026-10-01T00:00:00Z') }),
+    ],
+  });
+
+  for (const folderIds of [true, false]) {
+    test(`升級前已同步的生詞本（伺服器${folderIds ? '已有' : '還沒有'} folder_ids）：升級後第一次同步一個詞都不重推`, async () => {
+      const server = createServer({ folderIds });
+      const storage = legacyStorage();
+      const old = await legacyClient(server, storage);
+      await old.engine.sync();
+      assert.equal(server.items.length, 3);
+      const stamps = server.items.map((r) => r.updated_at);
+      if (!folderIds) server.applyFolderIdsMigration(); // 遷移在擴展更新之前套用（回填會讓 updated_at 前進）
+
+      // 擴展更新：儲存遷移補上 folderIds，然後新的引擎接手同一份同步記錄
+      const { migrateStorage } = await import('../storage-migration.js');
+      await migrateStorage({ local: storage, sync: memoryStorage(), previousVersion: '1.5.8', version: '1.6.0' });
+      assert.deepEqual(word(storage, '落雨').folderIds, [FA]);
+      const upgraded = client(server, { initial: storage.data });
+      const mark = server.calls.length;
+      const r = await upgraded.sync();
+      assert.equal(r.ok, true);
+      const writes = server.calls.slice(mark).filter((c) => c.method !== 'GET');
+      assert.deepEqual(writes.map((c) => `${c.method} ${c.table}`), [], '指紋與升級前相同：沒有任何寫入');
+      if (folderIds) assert.deepEqual(server.items.map((r) => r.updated_at), stamps);
+      assert.deepEqual(word(upgraded.storage, '落雨').folderIds, [FA]);
+      assert.equal(word(upgraded.storage, '落雨').notes, '常用');
+      assert.ok(word(upgraded.storage, '舊詞').deletedAt);
+    });
+  }
+
+  test('伺服器還沒有 folder_ids 欄位：退回只寫 folder_id，本機的資料夾不丟；欄位出現後補推完整的成員', async () => {
+    const server = createServer({ folderIds: false });
+    const a = await twoLists(server);
+    await a.save('落雨', { folderIds: [FA, FB] });
+    await a.save('食飯', { folderId: FB });
+    const r = await a.sync();
+    assert.equal(r.ok, true, '同步沒有失敗');
+    assert.equal(a.status().state, 'idle');
+    assert.equal(server.item('落雨').folder_id, uuidOf(server, '歌詞'), '舊伺服器只記得第一個資料夾');
+    assert.equal('folder_ids' in server.item('落雨'), false);
+    assert.deepEqual(word(a.storage, '落雨').folderIds, [FA, FB], '本機的成員不變');
+    assert.equal(a.meta().legacyFolders, true);
+    // 之後的同步、其他改動都照常，本機的成員一直留着
+    await a.edit('落雨', { notes: '筆記' });
+    await tick();
+    await a.sync();
+    assert.equal(server.item('落雨').notes, '筆記');
+    assert.deepEqual(word(a.storage, '落雨').folderIds, [FA, FB]);
+
+    // 開發者套用遷移：回填 folder_ids = [folder_id]
+    server.applyFolderIdsMigration();
+    assert.deepEqual(server.item('落雨').folder_ids, [uuidOf(server, '歌詞')]);
+    await a.sync();
+    assert.deepEqual(server.item('落雨').folder_ids, [uuidOf(server, '歌詞'), uuidOf(server, '考試')], '完整的成員補推上去');
+    assert.deepEqual(word(a.storage, '落雨').folderIds, [FA, FB], '沒有被回填的單一資料夾蓋掉');
+    assert.deepEqual(server.item('食飯').folder_ids, [uuidOf(server, '考試')]);
+    assert.equal(a.meta().legacyFolders, false);
+    const mark = server.calls.length;
+    await a.sync();
+    assert.equal(server.calls.slice(mark).filter((c) => c.method !== 'GET').length, 0, '補推一次就夠');
   });
 });

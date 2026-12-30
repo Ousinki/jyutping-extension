@@ -141,6 +141,9 @@ function registerWordbookPopover(opts) {
   // 普通話離線釋義（設定 defTranslationLang，未設定時中文介面預設普通話）
   const ZhT = (typeof window !== 'undefined' && window.JyutZhTranslations) || null;
   const WbSenses = (typeof window !== 'undefined' && window.JyutWordbookSenses) || null;
+  // 一個詞可以同時在幾個資料夾裡：folderIds 是存放的真相，folderId 永遠是它的第一個。
+  // 兩個欄位只經 Membership 的函式寫（wordbook-membership.js，background 同步用的是同一份規則）。
+  const Membership = window.JyutWordbookMembership;
   // 詞典文字的轉義與清理（src/shared/dict-text.js，隨 zh-translations.js 打包）：
   // 釋義只保留 see-also 連結，其餘轉義；儲存、匯出與 AI 提示用不帶 see-also 標記與 [粵] 記號的純文字
   const dictHtml = (ZhT && ZhT.dictHtml) || escapeHtml;
@@ -222,11 +225,11 @@ function registerWordbookPopover(opts) {
           return true;
         });
 
-        // 確保歷史詞條都有 folderId 屬性，隔離不同資料夾的數據
+        // 確保每個詞條都有 folderIds（舊資料只有 folderId，更舊的連它也沒有）
         let hasMissingFolderId = false;
         purged.forEach(w => {
-          if (!w.folderId) {
-            w.folderId = 'default';
+          if (!Membership.hasCanonicalFolders(w)) {
+            Membership.setFolders(w, Membership.folderIdsOf(w));
             hasMissingFolderId = true;
           }
         });
@@ -486,13 +489,33 @@ function registerWordbookPopover(opts) {
       folderSetDefault: '設為預設生詞本',
       folderDefaultBadge: '預設',
       folderMoveTo: '移動至資料夾',
-      folderMoveHere: '移動選中的 $1 個生詞至此',
-      folderMovedSuccess: '已移動 $1 個生詞至「$2」',
+      folderMoveHere: '將選中的 $1 個生詞加入此資料夾',
+      folderMovedSuccess: '已將 $1 個生詞加入「$2」',
       folderNameLabel: '資料夾名稱',
       folderNamePlaceholder: '請輸入資料夾名稱（如：日常口語、餐飲）…',
       folderColorLabel: '標籤顏色',
       folderDeleteConfirmTitle: '刪除資料夾',
-      folderDeleteConfirmDesc: '資料夾「$1」內含有 $2 個生詞，請選擇處理方式：',
+      folderDeleteConfirmDesc: '資料夾「$1」內有 $2 個生詞只在這個資料夾，請選擇處理方式：',
+      folderDeleteSharedNote: '另有 $1 個生詞同時在其他資料夾，不受影響。',
+      folderPickerButton: '資料夾',
+      folderPickerTitleEdit: '所在資料夾',
+      folderPickerTitleAdd: '加入資料夾',
+      folderPickerWordsSelected: '已選 $1 個生詞',
+      folderPickerCount: '已選擇 $1 個資料夾',
+      folderPickerAddHint: '只會加入：生詞原來所在的資料夾不變。',
+      folderPickerTrashWarning: '未選擇任何資料夾：這個生詞會移到廢紙簍，30 天內可以還原。',
+      folderPickerDone: '完成',
+      folderPickerAdd: '加入',
+      folderPickerMoveToTrash: '移到廢紙簍',
+      folderPickerSaved: '已更新所在資料夾',
+      folderPickerTrashed: '已移到廢紙簍',
+      folderAddedToLists: '已將 $1 個生詞加入 $2 個資料夾',
+      folderRemoveConfirm: '將選中的 $1 個生詞由「$2」移除？',
+      folderRemoveConfirmTrash: '其中 $1 個只在這個資料夾，會移到廢紙簍（30 天內可以還原）。',
+      folderRemoveConfirmKeep: '$1 個仍然在其他資料夾。',
+      folderRemovedToast: '已由「$2」移除 $1 個生詞',
+      folderRemovedTrashToast: '已移除 $1 個生詞，其中 $2 個移到廢紙簍',
+      folderAlsoIn: '所在資料夾：$1',
       folderDeleteMoveOption: '保留生詞（移至預設資料夾）',
       folderDeleteMoveOptionDesc: '生詞不會丟失，自動移至預設資料夾中。',
       folderDeletePurgeOption: '同時將資料夾內的生詞移至廢紙簍',
@@ -735,13 +758,33 @@ function registerWordbookPopover(opts) {
       folderSetDefault: '設做預設生詞本',
       folderDefaultBadge: '預設',
       folderMoveTo: '搬去資料夾',
-      folderMoveHere: '搬揀中嘅 $1 個生詞過嚟呢度',
-      folderMovedSuccess: '搬咗 $1 個生詞去「$2」',
+      folderMoveHere: '將揀中嘅 $1 個生詞加入呢個資料夾',
+      folderMovedSuccess: '加咗 $1 個生詞入「$2」',
       folderNameLabel: '資料夾名',
       folderNamePlaceholder: '打個資料夾名（例如：日常口語、茶記飲食）…',
       folderColorLabel: '標籤顏色',
       folderDeleteConfirmTitle: '刪走資料夾',
-      folderDeleteConfirmDesc: '資料夾「$1」入面有 $2 個生詞，你想點處理？',
+      folderDeleteConfirmDesc: '資料夾「$1」入面有 $2 個生詞淨係喺呢個資料夾，你想點處理？',
+      folderDeleteSharedNote: '另外有 $1 個生詞同時喺其他資料夾，唔受影響。',
+      folderPickerButton: '資料夾',
+      folderPickerTitleEdit: '喺邊啲資料夾',
+      folderPickerTitleAdd: '加入資料夾',
+      folderPickerWordsSelected: '揀咗 $1 個生詞',
+      folderPickerCount: '揀咗 $1 個資料夾',
+      folderPickerAddHint: '淨係加入：生詞原本喺嘅資料夾唔變。',
+      folderPickerTrashWarning: '一個資料夾都冇揀：呢個生詞會搬去垃圾桶，30 日內可以救返。',
+      folderPickerDone: '完成',
+      folderPickerAdd: '加入',
+      folderPickerMoveToTrash: '搬去垃圾桶',
+      folderPickerSaved: '更新咗所在資料夾',
+      folderPickerTrashed: '搬咗去垃圾桶',
+      folderAddedToLists: '加咗 $1 個生詞入 $2 個資料夾',
+      folderRemoveConfirm: '將揀中嘅 $1 個生詞喺「$2」度移走？',
+      folderRemoveConfirmTrash: '當中 $1 個淨係喺呢個資料夾，會搬去垃圾桶（30 日內可以救返）。',
+      folderRemoveConfirmKeep: '$1 個仲喺其他資料夾。',
+      folderRemovedToast: '喺「$2」度移走咗 $1 個生詞',
+      folderRemovedTrashToast: '移走咗 $1 個生詞，當中 $2 個搬咗去垃圾桶',
+      folderAlsoIn: '喺呢啲資料夾：$1',
       folderDeleteMoveOption: '留返啲生詞（搬去預設資料夾）',
       folderDeleteMoveOptionDesc: '生詞唔會唔見，會自動搬返去預設資料夾。',
       folderDeletePurgeOption: '連埋入面啲生詞一齊丟落垃圾桶',
@@ -985,13 +1028,33 @@ function registerWordbookPopover(opts) {
       folderSetDefault: '设为默认生词本',
       folderDefaultBadge: '默认',
       folderMoveTo: '移动到文件夹',
-      folderMoveHere: '移动选中的 $1 个生词到此',
-      folderMovedSuccess: '已移动 $1 个生词至「$2」',
+      folderMoveHere: '将选中的 $1 个生词加入此文件夹',
+      folderMovedSuccess: '已将 $1 个生词加入「$2」',
       folderNameLabel: '文件夹名称',
       folderNamePlaceholder: '请输入文件夹名称（如：日常口语、餐饮）…',
       folderColorLabel: '标签颜色',
       folderDeleteConfirmTitle: '删除文件夹',
-      folderDeleteConfirmDesc: '文件夹「$1」内含有 $2 个生词，请选择处理方式：',
+      folderDeleteConfirmDesc: '文件夹「$1」内有 $2 个生词只在这个文件夹，请选择处理方式：',
+      folderDeleteSharedNote: '另有 $1 个生词同时在其他文件夹，不受影响。',
+      folderPickerButton: '文件夹',
+      folderPickerTitleEdit: '所在文件夹',
+      folderPickerTitleAdd: '加入文件夹',
+      folderPickerWordsSelected: '已选 $1 个生词',
+      folderPickerCount: '已选择 $1 个文件夹',
+      folderPickerAddHint: '只会加入：生词原来所在的文件夹不变。',
+      folderPickerTrashWarning: '未选择任何文件夹：这个生词会移到废纸篓，30 天内可以还原。',
+      folderPickerDone: '完成',
+      folderPickerAdd: '加入',
+      folderPickerMoveToTrash: '移到废纸篓',
+      folderPickerSaved: '已更新所在文件夹',
+      folderPickerTrashed: '已移到废纸篓',
+      folderAddedToLists: '已将 $1 个生词加入 $2 个文件夹',
+      folderRemoveConfirm: '将选中的 $1 个生词从「$2」移除？',
+      folderRemoveConfirmTrash: '其中 $1 个只在这个文件夹，会移到废纸篓（30 天内可以还原）。',
+      folderRemoveConfirmKeep: '$1 个仍然在其他文件夹。',
+      folderRemovedToast: '已从「$2」移除 $1 个生词',
+      folderRemovedTrashToast: '已移除 $1 个生词，其中 $2 个移到废纸篓',
+      folderAlsoIn: '所在文件夹：$1',
       folderDeleteMoveOption: '保留生词（移至默认文件夹）',
       folderDeleteMoveOptionDesc: '生词不会丢失，自动移至默认文件夹中。',
       folderDeletePurgeOption: '同时将文件夹内的生词移至废纸篓',
@@ -1235,13 +1298,33 @@ function registerWordbookPopover(opts) {
       folderSetDefault: 'Set as Default Wordbook',
       folderDefaultBadge: 'Default',
       folderMoveTo: 'Move to Folder',
-      folderMoveHere: 'Move $1 selected words here',
-      folderMovedSuccess: 'Moved $1 words to "$2"',
+      folderMoveHere: 'Add $1 selected words to this folder',
+      folderMovedSuccess: 'Added $1 words to "$2"',
       folderNameLabel: 'Folder Name',
       folderNamePlaceholder: 'Enter folder name (e.g. Daily, Food)...',
       folderColorLabel: 'Label Color',
       folderDeleteConfirmTitle: 'Delete Folder',
-      folderDeleteConfirmDesc: 'Folder "$1" contains $2 words. Please choose an action:',
+      folderDeleteConfirmDesc: '$2 words are only in folder "$1". Please choose what happens to them:',
+      folderDeleteSharedNote: '$1 other words are also in other folders and stay there.',
+      folderPickerButton: 'Folders',
+      folderPickerTitleEdit: 'Folders for this word',
+      folderPickerTitleAdd: 'Add to folders',
+      folderPickerWordsSelected: '$1 words selected',
+      folderPickerCount: '$1 folders selected',
+      folderPickerAddHint: 'Words are only added; the folders they are already in do not change.',
+      folderPickerTrashWarning: 'No folder selected: this word will move to Trash and can be restored for 30 days.',
+      folderPickerDone: 'Done',
+      folderPickerAdd: 'Add',
+      folderPickerMoveToTrash: 'Move to Trash',
+      folderPickerSaved: 'Folders updated',
+      folderPickerTrashed: 'Moved to Trash',
+      folderAddedToLists: 'Added $1 words to $2 folders',
+      folderRemoveConfirm: 'Remove $1 selected words from "$2"?',
+      folderRemoveConfirmTrash: '$1 of them are only in this folder and will move to Trash (restorable for 30 days).',
+      folderRemoveConfirmKeep: '$1 stay in their other folders.',
+      folderRemovedToast: 'Removed $1 words from "$2"',
+      folderRemovedTrashToast: 'Removed $1 words; $2 moved to Trash',
+      folderAlsoIn: 'In folders: $1',
       folderDeleteMoveOption: 'Keep words (move to default folder)',
       folderDeleteMoveOptionDesc: 'Words will not be lost and will be moved to the default folder.',
       folderDeletePurgeOption: 'Move words to trash',
@@ -1485,13 +1568,33 @@ function registerWordbookPopover(opts) {
       folderSetDefault: 'デフォルト単語帳に設定',
       folderDefaultBadge: 'デフォルト',
       folderMoveTo: 'フォルダへ移動',
-      folderMoveHere: '選択した $1 個の単語をここに移動',
-      folderMovedSuccess: '$1 個の単語を「$2」に移動しました',
+      folderMoveHere: '選択した $1 個の単語をこのフォルダに追加',
+      folderMovedSuccess: '$1 個の単語を「$2」に追加しました',
       folderNameLabel: 'フォルダ名',
       folderNamePlaceholder: 'フォルダ名を入力（例：日常会話、グルメなど）…',
       folderColorLabel: 'ラベル色',
       folderDeleteConfirmTitle: 'フォルダの削除',
-      folderDeleteConfirmDesc: 'フォルダ「$1」には $2 個の単語が含まれています：',
+      folderDeleteConfirmDesc: 'フォルダ「$1」にだけ入っている単語が $2 個あります。処理方法を選んでください：',
+      folderDeleteSharedNote: 'ほかのフォルダにも入っている単語 $1 個はそのまま残ります。',
+      folderPickerButton: 'フォルダ',
+      folderPickerTitleEdit: 'この単語のフォルダ',
+      folderPickerTitleAdd: 'フォルダに追加',
+      folderPickerWordsSelected: '$1 個の単語を選択中',
+      folderPickerCount: '$1 個のフォルダを選択中',
+      folderPickerAddHint: '追加のみ行います。すでに入っているフォルダは変わりません。',
+      folderPickerTrashWarning: 'フォルダが選択されていません：この単語はゴミ箱に移動します（30 日以内なら復元できます）。',
+      folderPickerDone: '完了',
+      folderPickerAdd: '追加',
+      folderPickerMoveToTrash: 'ゴミ箱に移動',
+      folderPickerSaved: 'フォルダを更新しました',
+      folderPickerTrashed: 'ゴミ箱に移動しました',
+      folderAddedToLists: '$1 個の単語を $2 個のフォルダに追加しました',
+      folderRemoveConfirm: '選択した $1 個の単語を「$2」から外しますか？',
+      folderRemoveConfirmTrash: 'そのうち $1 個はこのフォルダにしかないため、ゴミ箱に移動します（30 日以内なら復元できます）。',
+      folderRemoveConfirmKeep: '$1 個はほかのフォルダに残ります。',
+      folderRemovedToast: '$1 個の単語を「$2」から外しました',
+      folderRemovedTrashToast: '$1 個の単語を外し、うち $2 個をゴミ箱に移動しました',
+      folderAlsoIn: 'フォルダ：$1',
       folderDeleteMoveOption: '単語を保持（デフォルトフォルダに移動）',
       folderDeleteMoveOptionDesc: '単語は保持され、デフォルトフォルダに自動移動します。',
       folderDeletePurgeOption: '単語をごみ箱に移動',
@@ -1733,13 +1836,33 @@ function registerWordbookPopover(opts) {
       folderSetDefault: '기본 단어장으로 설정',
       folderDefaultBadge: '기본',
       folderMoveTo: '폴더로 이동',
-      folderMoveHere: '선택한 단어 $1개를 여기로 이동',
-      folderMovedSuccess: '$1개의 단어를 \'$2\'(으)로 이동했습니다',
+      folderMoveHere: '선택한 단어 $1개를 이 폴더에 추가',
+      folderMovedSuccess: '$1개의 단어를 \'$2\'에 추가했습니다',
       folderNameLabel: '폴더 이름',
       folderNamePlaceholder: '폴더 이름을 입력하세요 (예: 일상 회화, 음식 등)…',
       folderColorLabel: '라벨 색상',
       folderDeleteConfirmTitle: '폴더 삭제',
-      folderDeleteConfirmDesc: '\'$1\' 폴더에 단어 $2개가 포함되어 있습니다：',
+      folderDeleteConfirmDesc: '\'$1\' 폴더에만 있는 단어가 $2개 있습니다. 처리 방법을 선택하세요：',
+      folderDeleteSharedNote: '다른 폴더에도 있는 단어 $1개는 그대로 남습니다.',
+      folderPickerButton: '폴더',
+      folderPickerTitleEdit: '이 단어의 폴더',
+      folderPickerTitleAdd: '폴더에 추가',
+      folderPickerWordsSelected: '단어 $1개 선택됨',
+      folderPickerCount: '폴더 $1개 선택됨',
+      folderPickerAddHint: '추가만 합니다. 이미 들어 있는 폴더는 바뀌지 않습니다.',
+      folderPickerTrashWarning: '선택한 폴더가 없습니다. 이 단어는 휴지통으로 이동하며 30일 안에 복원할 수 있습니다.',
+      folderPickerDone: '완료',
+      folderPickerAdd: '추가',
+      folderPickerMoveToTrash: '휴지통으로 이동',
+      folderPickerSaved: '폴더를 업데이트했습니다',
+      folderPickerTrashed: '휴지통으로 이동했습니다',
+      folderAddedToLists: '단어 $1개를 폴더 $2개에 추가했습니다',
+      folderRemoveConfirm: '선택한 단어 $1개를 \'$2\'에서 제거할까요?',
+      folderRemoveConfirmTrash: '그중 $1개는 이 폴더에만 있어 휴지통으로 이동합니다(30일 안에 복원 가능).',
+      folderRemoveConfirmKeep: '$1개는 다른 폴더에 남습니다.',
+      folderRemovedToast: '단어 $1개를 \'$2\'에서 제거했습니다',
+      folderRemovedTrashToast: '단어 $1개를 제거했고, 그중 $2개는 휴지통으로 이동했습니다',
+      folderAlsoIn: '폴더: $1',
       folderDeleteMoveOption: '단어 유지 (기본 폴더로 이동)',
       folderDeleteMoveOptionDesc: '단어가 삭제되지 않고 기본 폴더로 자동 이동됩니다.',
       folderDeletePurgeOption: '단어를 휴지통으로 이동',
@@ -2194,38 +2317,34 @@ function registerWordbookPopover(opts) {
       currentFolderId = 'default';
     }
 
-    let modified = false;
-    const now = Date.now();
-    for (const w of wordbook) {
-      if ((w.folderId || 'default') === id) {
-        if (moveToDefault) {
-          w.folderId = nextDef;
-        } else {
-          w.deletedAt = now;
-        }
-        modified = true;
-      }
-    }
-    if (modified) {
+    // 只由每個詞的 folderIds 拿走這個資料夾：還在其他資料夾的詞不受影響。
+    // 只在這個資料夾的詞才照 moveToDefault 處理（搬到預設資料夾，或移到廢紙簍）。
+    const report = Membership.detachFolder(wordbook, id, { fallbackId: nextDef, trash: !moveToDefault });
+    if (report.detached + report.moved + report.trashed > 0) {
       await saveWordbook(wordbook);
     }
     return true;
   }
 
-  async function moveWordsToFolder(wordIds, targetFolderId) {
+  /** 把生詞加進資料夾（只會加：它們原來所在的資料夾不變）。回傳實際改了幾個 */
+  async function addWordsToFolders(wordIds, targetFolderIds) {
     const idSet = new Set(wordIds);
     let count = 0;
     for (const w of wordbook) {
-      if (idSet.has(w.id)) {
-        w.folderId = targetFolderId;
-        count++;
-      }
+      if (idSet.has(w.id) && !w.deletedAt && Membership.addToFolders(w, targetFolderIds)) count++;
     }
     if (count > 0) {
       await saveWordbook(wordbook);
     }
     return count;
   }
+
+  /** 由廢紙簍還原：回到刪除前所在、現在還存在的資料夾；都不在了就放進預設資料夾 */
+  function restoreWord(w) {
+    Membership.restoreToFolders(w, folders.map(f => f.id), defaultFolderId || 'default');
+  }
+
+  const folderDisplayName = (f) => (f.id === 'default') ? (t('folderDefault') || '生詞本') : f.name;
 
   // ==================== DOM References ====================
 
@@ -2259,6 +2378,7 @@ function registerWordbookPopover(opts) {
   const bulkAiText = document.getElementById('bulkAiText');
   const linkSelectUnannotated = document.getElementById('linkSelectUnannotated');
   const bulkDeleteBtn = document.getElementById('bulkDeleteBtn');
+  const bulkFoldersBtn = document.getElementById('bulkFoldersBtn');
   const bulkBtnsAll = document.getElementById('bulkBtnsAll');
   const bulkBtnsTrash = document.getElementById('bulkBtnsTrash');
   const bulkRestoreBtn = document.getElementById('bulkRestoreBtn');
@@ -2399,7 +2519,7 @@ function registerWordbookPopover(opts) {
       if (currentView === 'trash') return !!w.deletedAt;
       if (w.deletedAt) return false;
       if (currentFolderId && currentFolderId !== 'all') {
-        return (w.folderId || 'default') === currentFolderId;
+        return Membership.isInFolder(w, currentFolderId);
       }
       return true;
     });
@@ -2514,7 +2634,7 @@ function registerWordbookPopover(opts) {
       if (isTrash) return !!w.deletedAt;
       if (w.deletedAt) return false;
       if (currentFolderId && currentFolderId !== 'all') {
-        return (w.folderId || 'default') === currentFolderId;
+        return Membership.isInFolder(w, currentFolderId);
       }
       return true;
     });
@@ -2551,6 +2671,7 @@ function registerWordbookPopover(opts) {
       const englishText = exportGloss(word.english) || '—';
       const isChecked = selectedIds.has(word.id) ? 'checked' : '';
       const displayId = idSeqMap.get(word.id) || (index + 1);
+      const listsChip = isTrash ? '' : wordListsChipHTML(word);
 
       const colsHTML = colOrder.map(c => {
         if (c === 'col-date' && isTrash) {
@@ -2575,7 +2696,9 @@ function registerWordbookPopover(opts) {
             </div>
           `;
         }
-        return getRowColHTML(c, word, date, englishText);
+        const cell = getRowColHTML(c, word, date, englishText);
+        // 在幾個資料夾裡的詞：釋義欄開頭標出第一個資料夾的名稱與「+N」
+        return (c === 'col-meaning' && listsChip) ? cell.replace('<div class="col-meaning">', '<div class="col-meaning">' + listsChip) : cell;
       }).join('');
 
       return `
@@ -2595,6 +2718,39 @@ function registerWordbookPopover(opts) {
 
     updateSelectionUI();
     applyColumnVisibility();
+  }
+
+  /** 「日常 +2」：這個詞所在的第一個資料夾與其餘的數目；只在一個資料夾的詞不顯示 */
+  function wordListsChipHTML(word) {
+    const names = Membership.folderIdsOf(word)
+      .map(id => folders.find(f => f.id === id))
+      .filter(Boolean)
+      .map(folderDisplayName);
+    if (names.length < 2) return '';
+    const title = (t('folderAlsoIn') || '所在資料夾：$1').replace('$1', names.join('、'));
+    return `<span class="word-lists-chip" title="${escapeHtml(title)}"><span class="word-lists-chip-name">${escapeHtml(names[0])}</span> +${names.length - 1}</span>`;
+  }
+
+  /**
+   * 頁面底部的短訊息（幾秒後自己消失）。type 'error' 用警示色。
+   * 讀屏會讀出來（role="status"）；新的訊息取代舊的。
+   */
+  let toastTimer = null;
+  function showToast(message, duration = 2400, type = '') {
+    let el = document.getElementById('wordbookToast');
+    if (!el) {
+      el = document.createElement('div');
+      el.id = 'wordbookToast';
+      el.className = 'wordbook-toast';
+      el.setAttribute('role', 'status');
+      el.setAttribute('aria-live', 'polite');
+      document.body.appendChild(el);
+    }
+    el.textContent = message;
+    el.classList.toggle('is-error', type === 'error');
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), duration);
   }
 
   function updateStats() {
@@ -2651,6 +2807,7 @@ function registerWordbookPopover(opts) {
       }
     }
     if (bulkDeleteBtn) bulkDeleteBtn.disabled = count === 0;
+    if (bulkFoldersBtn) bulkFoldersBtn.disabled = count === 0;
     if (bulkRestoreBtn) bulkRestoreBtn.disabled = count === 0;
     if (bulkDeletePermanentBtn) bulkDeletePermanentBtn.disabled = count === 0;
     selectAllCheckbox.checked = filteredWords.length > 0 && filteredWords.every(w => selectedIds.has(w.id));
@@ -4191,7 +4348,7 @@ function registerWordbookPopover(opts) {
       const id = restoreSingleBtn.dataset.id;
       const target = wordbook.find(w => w.id === id);
       if (target && target.deletedAt) {
-        delete target.deletedAt;
+        restoreWord(target);
         selectedIds.delete(id);
         await saveWordbook(wordbook);
         renderList();
@@ -4470,18 +4627,38 @@ function registerWordbookPopover(opts) {
   // Bulk delete (Normal mode: soft delete to trash)
   bulkDeleteBtn.addEventListener('click', async () => {
     if (selectedIds.size === 0) return;
-    const msg = (t('wordbookDeleteConfirm') || '確定要刪除選中的 {n} 個詞嗎？').replace('{n}', selectedIds.size);
-    if (!confirm(msg)) return;
-
     const now = Date.now();
-    wordbook.forEach(w => {
-      if (selectedIds.has(w.id)) {
-        w.deletedAt = now;
-      }
-    });
-    selectedIds.clear();
-    await saveWordbook(wordbook);
-    trackWordbookEvent('wordbook_action', { action: 'remove', source: 'wordbook_page' });
+    const picked = wordbook.filter(w => selectedIds.has(w.id) && !w.deletedAt);
+    const inFolder = (currentFolderId && currentFolderId !== 'all') ? folders.find(f => f.id === currentFolderId) : null;
+
+    const toTrash = inFolder ? picked.filter(w => Membership.folderIdsOf(w).filter(id => id !== inFolder.id).length === 0).length : picked.length;
+    const staying = picked.length - toTrash;
+
+    if (inFolder && staying > 0) {
+      // 選中的詞有些還在其他資料夾：只由這個資料夾拿走，它們留在那裡；
+      // 只在這個資料夾的詞移到廢紙簍。確認時把兩種各有幾個說清楚。
+      const name = folderDisplayName(inFolder);
+      const parts = [(t('folderRemoveConfirm') || '將選中的 $1 個生詞由「$2」移除？').replace('$1', picked.length).replace('$2', name)];
+      if (toTrash > 0) parts.push((t('folderRemoveConfirmTrash') || '其中 $1 個只在這個資料夾，會移到廢紙簍（30 天內可以還原）。').replace('$1', toTrash));
+      if (staying > 0) parts.push((t('folderRemoveConfirmKeep') || '$1 個仍然在其他資料夾。').replace('$1', staying));
+      if (!confirm(parts.join('\n'))) return;
+
+      for (const w of picked) Membership.removeFromFolder(w, inFolder.id, now);
+      selectedIds.clear();
+      await saveWordbook(wordbook);
+      trackWordbookEvent('wordbook_action', { action: 'remove', source: 'wordbook_page' });
+      showToast(toTrash > 0
+        ? (t('folderRemovedTrashToast') || '已移除 $1 個生詞，其中 $2 個移到廢紙簍').replace('$1', picked.length).replace('$2', toTrash)
+        : (t('folderRemovedToast') || '已由「$2」移除 $1 個生詞').replace('$1', picked.length).replace('$2', name));
+    } else {
+      const msg = (t('wordbookDeleteConfirm') || '確定要刪除選中的 {n} 個詞嗎？').replace('{n}', selectedIds.size);
+      if (!confirm(msg)) return;
+      // 選中的詞都只在這個資料夾：與以前一樣，移到廢紙簍（所在的資料夾留着，還原時回去）
+      picked.forEach(w => { w.deletedAt = now; });
+      selectedIds.clear();
+      await saveWordbook(wordbook);
+      trackWordbookEvent('wordbook_action', { action: 'remove', source: 'wordbook_page' });
+    }
     renderFolderTabs();
     initFolderEvents();
     renderList();
@@ -4495,7 +4672,7 @@ function registerWordbookPopover(opts) {
       if (selectedIds.size === 0) return;
       wordbook.forEach(w => {
         if (selectedIds.has(w.id) && w.deletedAt) {
-          delete w.deletedAt;
+          restoreWord(w);
         }
       });
       selectedIds.clear();
@@ -4531,7 +4708,7 @@ function registerWordbookPopover(opts) {
       if (!confirm(msg)) return;
 
       wordbook.forEach(w => {
-        if (w.deletedAt) delete w.deletedAt;
+        if (w.deletedAt) restoreWord(w);
       });
       selectedIds.clear();
       await saveWordbook(wordbook);
@@ -4746,9 +4923,12 @@ function registerWordbookPopover(opts) {
         sourceUrl: item.sourceUrl || '',
         sourceTitle: item.sourceTitle || '',
         tags: item.tags || [],
-        notes: item.notes || '',
-        folderId: item.folderId || targetFolder
+        notes: item.notes || ''
       });
+      // 匯入檔的資料夾（folderIds，舊檔只有 folderId）只留這裡真的有的，都沒有就放進目前的資料夾
+      const hasFolderInfo = Array.isArray(item.folderIds) || !!item.folderId;
+      const known = hasFolderInfo ? Membership.folderIdsOf(item).filter(id => folders.some(f => f.id === id)) : [];
+      Membership.setFolders(wordbook[0], known, targetFolder);
       existingChars.add(item.character);
       added++;
     }
@@ -6362,10 +6542,12 @@ function registerWordbookPopover(opts) {
     updateSpellingQuizBtn();
 
     let html = '';
+    // 一個詞在幾個資料夾裡，就在每一個都算一次（生詞總數另外數，每個詞一次）
+    const folderCounts = Membership.countByFolder(activeWords);
 
     folders.forEach(f => {
       const isDef = (f.id === defaultFolderId);
-      const count = activeWords.filter(w => (w.folderId || 'default') === f.id).length;
+      const count = folderCounts.get(f.id) || 0;
       const fName = (f.id === 'default') ? (t('folderDefault') || '生詞本') : f.name;
       const fColor = (f.color && f.color !== 'default') ? f.color : 'var(--primary)';
 
@@ -6591,9 +6773,10 @@ function registerWordbookPopover(opts) {
     const targetFolder = folders.find(f => f.id === folderId);
     if (!targetFolder || targetFolder.id === 'default') return;
 
-    const activeWordsInFolder = wordbook.filter(w => !w.deletedAt && (w.folderId || 'default') === folderId).length;
+    // 要決定去向的只是「只在這個資料夾」的詞；還在其他資料夾的詞刪除後照樣留在那裡
+    const activeWordsInFolder = Membership.wordsOnlyInFolder(wordbook, folderId).length;
 
-    // 如果生詞本中沒有生詞的話，直接進行刪除
+    // 沒有只在這個資料夾的生詞：直接刪除
     if (activeWordsInFolder === 0) {
       const fName = targetFolder.name;
       await deleteFolder(folderId, true);
@@ -6618,13 +6801,18 @@ function registerWordbookPopover(opts) {
     const descEl = document.getElementById('folderDeleteDesc');
     if (!modal) return;
 
-    const activeWordsInFolder = wordbook.filter(w => !w.deletedAt && (w.folderId || 'default') === folderId).length;
+    const activeWordsInFolder = Membership.wordsOnlyInFolder(wordbook, folderId).length;
+    const sharedWords = Membership.wordsInFolder(wordbook, folderId).length - activeWordsInFolder;
     const fName = targetFolder.name;
 
     if (descEl) {
-      descEl.textContent = (t('folderDeleteConfirmDesc') || '資料夾「$1」內含有 $2 個生詞，請選擇處理方式：')
+      let desc = (t('folderDeleteConfirmDesc') || '資料夾「$1」內有 $2 個生詞只在這個資料夾，請選擇處理方式：')
         .replace('$1', fName)
         .replace('$2', activeWordsInFolder);
+      if (sharedWords > 0) {
+        desc += ' ' + (t('folderDeleteSharedNote') || '另有 $1 個生詞同時在其他資料夾，不受影響。').replace('$1', sharedWords);
+      }
+      descEl.textContent = desc;
     }
 
     const optionMove = document.getElementById('folderDeleteOptionMove');
@@ -6687,14 +6875,14 @@ function registerWordbookPopover(opts) {
     const moveHereBtn = document.getElementById('folderCtxMoveHereBtn');
     const moveDivider = document.getElementById('folderCtxMoveDivider');
     const moveHereText = document.getElementById('folderCtxMoveHereText');
-    const movableWords = wordbook.filter(w => !w.deletedAt && selectedIds.has(w.id) && (w.folderId || 'default') !== folderId);
+    const movableWords = wordbook.filter(w => !w.deletedAt && selectedIds.has(w.id) && !Membership.isInFolder(w, folderId));
     const hasMovable = (movableWords.length > 0);
 
     if (moveHereBtn) {
       moveHereBtn.style.display = hasMovable ? 'flex' : 'none';
       if (moveDivider) moveDivider.style.display = hasMovable ? 'block' : 'none';
       if (moveHereText) {
-        moveHereText.textContent = (t('folderMoveHere') || '移動選中的 $1 個生詞至此').replace('$1', movableWords.length);
+        moveHereText.textContent = (t('folderMoveHere') || '將選中的 $1 個生詞加入此資料夾').replace('$1', movableWords.length);
       }
     }
 
@@ -6754,6 +6942,154 @@ function registerWordbookPopover(opts) {
     activeCtxFolderId = null;
   }
 
+  // ==================== 資料夾多選（一個詞可以在幾個資料夾裡） ====================
+  //
+  // 選了一個生詞：改它所在的資料夾（打開時勾着它現在所在的；一個都不勾＝移到廢紙簍，按鈕會寫明）。
+  // 選了幾個生詞：只會加（打開時甚麼都不勾；它們原來所在的資料夾不變）。
+  const folderPickerModal = document.getElementById('folderPickerModal');
+  let folderPickerState = null; // { mode: 'edit' | 'add', wordIds: string[], checked: Set<string> }
+
+  function renderFolderPicker() {
+    if (!folderPickerState || !folderPickerModal) return;
+    const { mode, checked, wordIds } = folderPickerState;
+    const listEl = document.getElementById('folderPickerList');
+    const titleEl = document.getElementById('folderPickerTitle');
+    const subEl = document.getElementById('folderPickerSubtitle');
+    const countEl = document.getElementById('folderPickerCount');
+    const warnEl = document.getElementById('folderPickerWarning');
+    const confirmBtn = document.getElementById('folderPickerConfirmBtn');
+    const counts = Membership.countByFolder(wordbook);
+    // 只數仍然存在的資料夾：已刪除的資料夾的 id 可能還留在一個詞上
+    const selected = folders.filter(f => checked.has(f.id)).length;
+
+    if (titleEl) titleEl.textContent = mode === 'edit' ? (t('folderPickerTitleEdit') || '所在資料夾') : (t('folderPickerTitleAdd') || '加入資料夾');
+    if (subEl) {
+      if (mode === 'edit') {
+        const word = wordbook.find(w => w.id === wordIds[0]);
+        subEl.textContent = word ? word.character : '';
+      } else {
+        subEl.textContent = (t('folderPickerWordsSelected') || '已選 $1 個生詞').replace('$1', wordIds.length)
+          + ' · ' + (t('folderPickerAddHint') || '只會加入：生詞原來所在的資料夾不變。');
+      }
+    }
+    if (listEl) {
+      listEl.innerHTML = folders.map(f => {
+        const on = checked.has(f.id);
+        const fColor = (f.color && f.color !== 'default') ? f.color : 'var(--primary)';
+        return `
+          <label class="folder-picker-option ${on ? 'active' : ''}" data-folder="${escapeHtml(f.id)}">
+            <input type="checkbox" class="folder-picker-input" ${on ? 'checked' : ''}>
+            <span class="folder-picker-box" aria-hidden="true"></span>
+            <span class="folder-picker-dot" style="background: ${fColor};"></span>
+            <span class="folder-picker-name">${escapeHtml(folderDisplayName(f))}</span>
+            <span class="folder-picker-count">${counts.get(f.id) || 0}</span>
+          </label>
+        `;
+      }).join('');
+    }
+    if (countEl) countEl.textContent = (t('folderPickerCount') || '已選擇 $1 個資料夾').replace('$1', selected);
+
+    const willTrash = mode === 'edit' && selected === 0;
+    if (warnEl) {
+      warnEl.textContent = willTrash ? (t('folderPickerTrashWarning') || '未選擇任何資料夾：這個生詞會移到廢紙簍，30 天內可以還原。') : '';
+      warnEl.style.display = willTrash ? 'block' : 'none';
+    }
+    if (confirmBtn) {
+      confirmBtn.textContent = willTrash
+        ? (t('folderPickerMoveToTrash') || '移到廢紙簍')
+        : mode === 'add' ? (t('folderPickerAdd') || '加入') : (t('folderPickerDone') || '完成');
+      confirmBtn.classList.toggle('btn-danger', willTrash);
+      confirmBtn.classList.toggle('btn-primary', !willTrash);
+      confirmBtn.disabled = mode === 'add' && selected === 0;
+    }
+  }
+
+  function openFolderPicker() {
+    if (!folderPickerModal) return;
+    const wordIds = wordbook.filter(w => !w.deletedAt && selectedIds.has(w.id)).map(w => w.id);
+    if (wordIds.length === 0) return;
+    const single = wordIds.length === 1 ? wordbook.find(w => w.id === wordIds[0]) : null;
+    folderPickerState = {
+      mode: single ? 'edit' : 'add',
+      wordIds,
+      checked: new Set(single ? Membership.folderIdsOf(single) : []),
+    };
+    renderFolderPicker();
+    folderPickerModal.classList.add('show');
+    document.body.classList.add('modal-open');
+  }
+
+  function closeFolderPicker() {
+    if (folderPickerModal) folderPickerModal.classList.remove('show');
+    document.body.classList.remove('modal-open');
+    folderPickerState = null;
+  }
+
+  async function confirmFolderPicker() {
+    if (!folderPickerState) return;
+    const { mode, wordIds, checked } = folderPickerState;
+    // 照資料夾列的次序；原來排第一的（folderId）如果還勾着就留在最前
+    const chosen = folders.filter(f => checked.has(f.id)).map(f => f.id);
+    let message = '';
+    if (mode === 'edit') {
+      const word = wordbook.find(w => w.id === wordIds[0]);
+      if (!word) return closeFolderPicker();
+      const before = Membership.folderIdsOf(word);
+      const ordered = [...before.filter(id => chosen.includes(id)), ...chosen.filter(id => !before.includes(id))];
+      const result = Membership.replaceFolders(word, ordered);
+      if (result === 'unchanged') return closeFolderPicker();
+      await saveWordbook(wordbook);
+      if (result === 'trashed') trackWordbookEvent('wordbook_action', { action: 'remove', source: 'wordbook_page' });
+      message = result === 'trashed' ? (t('folderPickerTrashed') || '已移到廢紙簍') : (t('folderPickerSaved') || '已更新所在資料夾');
+    } else {
+      if (chosen.length === 0) return;
+      const changed = await addWordsToFolders(wordIds, chosen);
+      if (chosen.length === 1) {
+        const target = folders.find(f => f.id === chosen[0]);
+        message = (t('folderMovedSuccess') || '已將 $1 個生詞加入「$2」').replace('$1', changed).replace('$2', target ? folderDisplayName(target) : '');
+      } else {
+        message = (t('folderAddedToLists') || '已將 $1 個生詞加入 $2 個資料夾').replace('$1', changed).replace('$2', chosen.length);
+      }
+    }
+    closeFolderPicker();
+    selectedIds.clear();
+    renderFolderTabs();
+    renderList();
+    updateStats();
+    updateStorage();
+    updateSelectionUI();
+    if (message) showToast(message);
+  }
+
+  function initFolderPickerEvents() {
+    if (!folderPickerModal) return;
+    if (bulkFoldersBtn) bulkFoldersBtn.addEventListener('click', openFolderPicker);
+    const listEl = document.getElementById('folderPickerList');
+    if (listEl) {
+      listEl.addEventListener('change', (e) => {
+        const option = e.target.closest('.folder-picker-option');
+        if (!option || !folderPickerState) return;
+        const id = option.getAttribute('data-folder');
+        if (e.target.checked) folderPickerState.checked.add(id);
+        else folderPickerState.checked.delete(id);
+        renderFolderPicker();
+      });
+    }
+    const cancel = document.getElementById('folderPickerCancelBtn');
+    const close = document.getElementById('closeFolderPickerBtn');
+    const confirmBtn = document.getElementById('folderPickerConfirmBtn');
+    if (cancel) cancel.addEventListener('click', closeFolderPicker);
+    if (close) close.addEventListener('click', closeFolderPicker);
+    if (confirmBtn) confirmBtn.addEventListener('click', confirmFolderPicker);
+    folderPickerModal.addEventListener('click', (e) => {
+      if (e.target === folderPickerModal) closeFolderPicker();
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && folderPickerState) closeFolderPicker();
+    });
+  }
+  initFolderPickerEvents();
+
   function initFolderEvents() {
     // Folder Modal Events
     if (closeFolderModalBtn) closeFolderModalBtn.addEventListener('click', closeFolderModal);
@@ -6806,19 +7142,20 @@ function registerWordbookPopover(opts) {
         const fId = activeCtxFolderId;
         if (!fId) return;
         const movableIds = wordbook
-          .filter(w => !w.deletedAt && selectedIds.has(w.id) && (w.folderId || 'default') !== fId)
+          .filter(w => !w.deletedAt && selectedIds.has(w.id) && !Membership.isInFolder(w, fId))
           .map(w => w.id);
         closeFolderContextMenu();
         if (movableIds.length === 0) return;
 
         const targetFolder = folders.find(f => f.id === fId);
-        const targetName = targetFolder ? ((targetFolder.id === 'default') ? (t('folderDefault') || '生詞本') : targetFolder.name) : '';
-        const movedCount = await moveWordsToFolder(movableIds, fId);
+        const targetName = targetFolder ? folderDisplayName(targetFolder) : '';
+        // 只會加：生詞原來所在的資料夾不變
+        const movedCount = await addWordsToFolders(movableIds, [fId]);
         selectedIds.clear();
         renderFolderTabs();
         renderList();
         updateSelectionUI();
-        showToast((t('folderMovedSuccess') || '已移動 $1 個生詞至「$2」')
+        showToast((t('folderMovedSuccess') || '已將 $1 個生詞加入「$2」')
           .replace('$1', movedCount)
           .replace('$2', targetName)
         );

@@ -1638,10 +1638,10 @@
     "message": "Move to Folder"
   },
   "folderMoveHere": {
-    "message": "Move $1 selected words here"
+    "message": "Add $1 selected words to this folder"
   },
   "folderMovedSuccess": {
-    "message": "Moved $1 words to \"$2\""
+    "message": "Added $1 words to \"$2\""
   },
   "folderNameLabel": {
     "message": "Folder Name"
@@ -1656,7 +1656,67 @@
     "message": "Delete Folder"
   },
   "folderDeleteConfirmDesc": {
-    "message": "Folder \"$1\" contains $2 words. Please choose an action:"
+    "message": "$2 words are only in folder \"$1\". Please choose what happens to them:"
+  },
+  "folderDeleteSharedNote": {
+    "message": "$1 other words are also in other folders and stay there."
+  },
+  "folderPickerButton": {
+    "message": "Folders"
+  },
+  "folderPickerTitleEdit": {
+    "message": "Folders for this word"
+  },
+  "folderPickerTitleAdd": {
+    "message": "Add to folders"
+  },
+  "folderPickerWordsSelected": {
+    "message": "$1 words selected"
+  },
+  "folderPickerCount": {
+    "message": "$1 folders selected"
+  },
+  "folderPickerAddHint": {
+    "message": "Words are only added; the folders they are already in do not change."
+  },
+  "folderPickerTrashWarning": {
+    "message": "No folder selected: this word will move to Trash and can be restored for 30 days."
+  },
+  "folderPickerDone": {
+    "message": "Done"
+  },
+  "folderPickerAdd": {
+    "message": "Add"
+  },
+  "folderPickerMoveToTrash": {
+    "message": "Move to Trash"
+  },
+  "folderPickerSaved": {
+    "message": "Folders updated"
+  },
+  "folderPickerTrashed": {
+    "message": "Moved to Trash"
+  },
+  "folderAddedToLists": {
+    "message": "Added $1 words to $2 folders"
+  },
+  "folderRemoveConfirm": {
+    "message": "Remove $1 selected words from \"$2\"?"
+  },
+  "folderRemoveConfirmTrash": {
+    "message": "$1 of them are only in this folder and will move to Trash (restorable for 30 days)."
+  },
+  "folderRemoveConfirmKeep": {
+    "message": "$1 stay in their other folders."
+  },
+  "folderRemovedToast": {
+    "message": "Removed $1 words from \"$2\""
+  },
+  "folderRemovedTrashToast": {
+    "message": "Removed $1 words; $2 moved to Trash"
+  },
+  "folderAlsoIn": {
+    "message": "In folders: $1"
   },
   "folderDeleteMoveOption": {
     "message": "Keep words (Move to Default folder)"

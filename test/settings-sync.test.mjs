@@ -7,6 +7,7 @@ import '../settings-sync.js';
 
 const { readAuth, buildRows, uploadSettings, LOCAL_ONLY_KEYS } = globalThis.JyutSettingsSync;
 const USER = '11111111-1111-4111-8111-111111111111';
+const readSource = (f) => readFileSync(new URL(`../${f}`, import.meta.url), 'utf8');
 
 /** 各登入途徑實際寫入 chrome.storage.local 的形狀：session 只有 token，user 另存 */
 const signedIn = () => ({
@@ -71,6 +72,50 @@ describe('設定上傳到帳號', () => {
 
   test('不認識的鍵與空白值不上傳', () => {
     assert.deepEqual(buildRows(USER, { translate_ai_model: '  ', something_else: 'x', translate_ai_prompt: null }), []);
+  });
+
+  test('App 的 topic_packs_saved（已收藏的主題卡片）：擴展不認得這個鍵，不上傳、不讀取、不刪除', async () => {
+    const saved = JSON.stringify({ v: 1, packs: { greetings: { saved_at: '2026-12-30T00:00:00.000Z', removed_at: null } } });
+    // 一、混在要上傳的設定裡也不會送出：帳號裡 App 寫的那一列不會被擴展覆寫
+    assert.deepEqual(buildRows(USER, { topic_packs_saved: saved }), []);
+    assert.deepEqual(
+      buildRows(USER, { topic_packs_saved: saved, translate_engine: 'ai' }),
+      [{ owner_id: USER, key: 'translate_engine', value: 'ai' }],
+    );
+    const only = recorder();
+    const result = await uploadSettings({
+      fetch: only.fetch, storage: storageOf(signedIn()), supabaseUrl: 'https://supa.test', anonKey: 'anon',
+      settings: { topic_packs_saved: saved },
+    });
+    assert.deepEqual(result, { ok: true, sent: 0 });
+    assert.equal(only.calls.length, 0, '只有這個鍵時不發任何請求');
+    const mixed = recorder();
+    await uploadSettings({
+      fetch: mixed.fetch, storage: storageOf(signedIn()), supabaseUrl: 'https://supa.test', anonKey: 'anon',
+      settings: { topic_packs_saved: saved, translate_ai_model: 'm' },
+    });
+    assert.deepEqual(mixed.calls[0].body.map((r) => r.key), ['translate_ai_model']);
+    assert.ok(!JSON.stringify(mixed.calls[0].body).includes('topic_packs_saved'));
+
+    // 二、讀取：設定頁只向伺服器要它認得的四個鍵，其他列（包括這一個）根本不會下載
+    const options = readSource('options.js');
+    const pulls = options.match(/user_settings\?select=key,value&key=in\.\(([^)]*)\)/g) || [];
+    assert.equal(pulls.length, 1, '只有一處讀取 user_settings');
+    assert.equal(
+      pulls[0],
+      'user_settings?select=key,value&key=in.(translate_engine,translate_ai_base_url,translate_ai_model,translate_ai_prompt)',
+    );
+    // 即使伺服器多回了一列，套用時也只看那四個鍵
+    const apply = options.slice(options.indexOf('async function pullTranslationSettingsFromCloud'), options.indexOf('async function pullTranslationSettingsFromCloud') + 2600);
+    assert.match(apply, /const keyMap = \{\s*'translate_ai_base_url': 'aiBaseUrl',\s*'translate_ai_model': 'aiModel',\s*'translate_ai_prompt': 'aiPrompt',\s*\};/);
+    assert.doesNotMatch(apply, /topic_packs/);
+
+    // 三、擴展沒有任何地方刪除 user_settings 的列，也沒有任何檔案提到這個鍵
+    for (const file of ['options.js', 'background.js', 'settings-sync.js', 'wordbook-sync.js', 'wordbook.js', 'auth-session.js']) {
+      const src = readSource(file);
+      assert.ok(!src.includes('topic_packs_saved'), `${file} 不處理 topic_packs_saved`);
+      assert.doesNotMatch(src, /user_settings[^'"`]*['"`][\s\S]{0,200}method:\s*'DELETE'/, `${file} 不刪除 user_settings`);
+    }
   });
 
   test('未登入：不發任何請求', async () => {

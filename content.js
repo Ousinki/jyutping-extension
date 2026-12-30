@@ -5204,12 +5204,82 @@ ${rubyLyricsText}` : rubyLyricsText;
     return selected;
   }
 
+  // wordbook-membership.js
+  var DEFAULT_FOLDER_ID = "default";
+  function normalizeFolderIds(ids) {
+    const out = [];
+    if (!Array.isArray(ids)) return out;
+    for (const id of ids) {
+      if (typeof id === "string" && id && !out.includes(id)) out.push(id);
+    }
+    return out;
+  }
+  function folderIdsOf(word) {
+    const ids = normalizeFolderIds(word && word.folderIds);
+    if (ids.length) return ids;
+    const single = word && typeof word.folderId === "string" && word.folderId ? word.folderId : DEFAULT_FOLDER_ID;
+    return [single];
+  }
+  function setFolders(word, ids, fallbackId = DEFAULT_FOLDER_ID) {
+    const next = normalizeFolderIds(ids);
+    if (!next.length) next.push(fallbackId || DEFAULT_FOLDER_ID);
+    word.folderIds = next;
+    word.folderId = next[0];
+    return word;
+  }
+  function restoreToFolders(word, knownIds, fallbackId = DEFAULT_FOLDER_ID) {
+    const known = knownIds instanceof Set ? knownIds : new Set(knownIds || []);
+    const kept = folderIdsOf(word).filter((id) => known.has(id));
+    setFolders(word, kept, fallbackId);
+    delete word.deletedAt;
+    return word;
+  }
+
   // src/content/wordbook-storage.js
   var WORDBOOK_KEY = "wordbook";
+  var WORDBOOK_FOLDERS_KEY = "wordbook_folders";
   var WORDBOOK_DEFAULT_FOLDER_KEY = "wordbook_default_folder_id";
   var TRASH_AUTO_PURGE_MS = 30 * 24 * 60 * 60 * 1e3;
+  var DEFAULT_FOLDER = {
+    id: "default",
+    name: "生詞本",
+    nameI18nKey: "folderDefault",
+    color: "default",
+    createdAt: 0,
+    isDefault: true
+  };
   function generateId() {
     return "w_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6);
+  }
+  async function getFolders() {
+    return new Promise((resolve) => {
+      chrome.storage.local.get([WORDBOOK_FOLDERS_KEY, WORDBOOK_DEFAULT_FOLDER_KEY], (res) => {
+        let folders = res[WORDBOOK_FOLDERS_KEY];
+        let defaultId = res[WORDBOOK_DEFAULT_FOLDER_KEY] || "default";
+        if (!Array.isArray(folders) || folders.length === 0) {
+          folders = [{ ...DEFAULT_FOLDER }];
+          chrome.storage.local.set({
+            [WORDBOOK_FOLDERS_KEY]: folders,
+            [WORDBOOK_DEFAULT_FOLDER_KEY]: "default"
+          });
+        }
+        let hasDefault = false;
+        folders.forEach((f) => {
+          if (f.id === defaultId) {
+            f.isDefault = true;
+            hasDefault = true;
+          } else {
+            f.isDefault = false;
+          }
+        });
+        if (!hasDefault && folders.length > 0) {
+          folders[0].isDefault = true;
+          defaultId = folders[0].id;
+          chrome.storage.local.set({ [WORDBOOK_DEFAULT_FOLDER_KEY]: defaultId });
+        }
+        resolve(folders);
+      });
+    });
   }
   async function getDefaultFolderId() {
     return new Promise((resolve) => {
@@ -5248,12 +5318,12 @@ ${rubyLyricsText}` : rubyLyricsText;
     if (existingIndex !== -1) {
       const existing = wordbook[existingIndex];
       if (existing.deletedAt) {
-        delete existing.deletedAt;
         existing.timestamp = Date.now();
         if (wordData.jyutping) existing.jyutping = wordData.jyutping;
         if (wordData.yale) existing.yale = wordData.yale;
         if (wordData.english && wordData.english.length > 0) existing.english = wordData.english;
-        if (!existing.folderId) existing.folderId = wordData.folderId || defaultFolderId || "default";
+        const known = (await getFolders()).map((f) => f.id);
+        restoreToFolders(existing, known, wordData.folderId || defaultFolderId || "default");
         wordbook.splice(existingIndex, 1);
         wordbook.unshift(existing);
         return new Promise((resolve) => {
@@ -5275,11 +5345,11 @@ ${rubyLyricsText}` : rubyLyricsText;
       sourceUrl: wordData.sourceUrl || "",
       sourceTitle: wordData.sourceTitle || "",
       tags: [],
-      folderId: wordData.folderId || defaultFolderId || "default",
       notes: "",
       entry_id: wordData.entry_id || null
       // APP-compatible dictionary entry ID
     };
+    setFolders(entry, normalizeFolderIds(wordData.folderIds).length ? wordData.folderIds : [wordData.folderId], defaultFolderId || "default");
     wordbook.unshift(entry);
     return new Promise((resolve) => {
       chrome.storage.local.set({ [WORDBOOK_KEY]: wordbook }, () => {

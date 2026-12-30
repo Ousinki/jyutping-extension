@@ -3,9 +3,12 @@
  *
  * 伺服器結構（app/supabase/migrations/20261003000000_baseline_user_data.sql）：
  *   wordbook_folders(id UUID, owner_id, name, color, sort_order, is_default, created_at, updated_at)
- *   wordbook_items(id UUID, owner_id, folder_id UUID?, entry_id, character, simplified, jyutping, yale,
+ *   wordbook_items(id UUID, owner_id, folder_id UUID?, folder_ids JSONB, entry_id, character, simplified, jyutping, yale,
  *                  english JSONB, notes, tags JSONB, source_url, source_title, created_at, updated_at, deleted_at)
  *   UNIQUE(owner_id, character)；更新時觸發器把 updated_at 設為 now()。
+ *   folder_ids（20261231000000_wordbook_items_folder_ids.sql）：一個詞所在的全部詞單，folder_id 永遠是第一個。
+ *   伺服器的觸發器（wordbook_items_sync_folders）會把不是這個帳號現有資料夾的 id 靜靜丟掉，
+ *   所以每一輪同步一定先推資料夾、後推詞條（runSync：syncFolders 完成之後才 syncItems）。
  *
  * 做法：
  *  - 本機資料格式不變（chrome.storage.local 的 wordbook / wordbook_folders，與 1.5.7 相同）。
@@ -17,11 +20,16 @@
  *    伺服器那一列在拉取後又被別人改過時不覆寫，留待下一輪合併。
  *  - 衝突：兩邊都改 → 較新的贏；一邊刪除、另一邊編輯 → 刪除贏（已刪的詞不會復活）；
  *    只有「刪除之後」明確還原 / 重新收藏才會把詞救回。
+ *  - 詞單：本機詞條的 folderIds（本機資料夾 id）↔ 伺服器的 folder_ids（UUID），兩邊都寫 folder_id = 第一個。
+ *    成員有變就算改動（指紋包含排序後的成員；只有次序不同不算）。整組以較新的為準，沒有逐個詞單合併。
+ *    伺服器還沒有 folder_ids 欄位時（遷移未套用）自動退回只寫 folder_id。
  *  - english / tags 以真正的 JSON 陣列傳送；讀取時容許舊版寫入的字串（'["a","b"]'）並順手修正。
  *  - 錯誤不再只寫 console：狀態（STATUS_KEY）記錄最後錯誤、待同步數、被拒絕的詞與下次重試時間。
  *
  * 以 createWordbookSync({ fetch, storage, getAuth, ... }) 建立，方便在 Node 中以假的 fetch / storage 測試。
  */
+
+import { folderIdsOf, setFolders, detachFolder } from './wordbook-membership.js';
 
 export const META_KEY = 'wordbook_sync_meta';
 export const STATUS_KEY = 'wordbook_sync_status';
@@ -112,7 +120,7 @@ const ms = (iso) => {
 };
 
 function emptyMeta(userId) {
-  return { v: 1, userId, cursor: null, lastFullAt: 0, needFull: true, folderMap: {}, base: {}, folderBase: {}, dirty: {}, purged: {}, folderDirty: {}, folderDeleted: {}, rejected: {} };
+  return { v: 1, userId, cursor: null, lastFullAt: 0, needFull: true, folderMap: {}, base: {}, folderBase: {}, dirty: {}, purged: {}, folderDirty: {}, folderDeleted: {}, folderGone: {}, rejected: {}, legacyFolders: false };
 }
 
 function normalizeMeta(meta, userId) {
@@ -125,8 +133,37 @@ function normalizeMeta(meta, userId) {
   return base;
 }
 
-/** 本機詞條 → 同步用的標準形狀（folder 為伺服器 UUID 或 null） */
-function canonLocalItem(item, folderOf) {
+const uniq = (list) => [...new Set(list)];
+
+/**
+ * 詞條的指紋。成員（folders）以排序後的樣子計入，所以加進 / 拿出一個詞單一定算改動，只有次序不同不算。
+ *
+ * 只在一個詞單的詞，指紋與 1.6.0 之前（標準形狀只有單一的 `folder`）完全相同：升級後
+ * 上次同步記下的指紋仍然對得上，不會把整本生詞本當成改過而重推一次（那會蓋掉別的裝置的改動）。
+ */
+function itemFp(c) {
+  const sorted = [...c.folders].sort();
+  return fingerprint({
+    simplified: c.simplified,
+    jyutping: c.jyutping,
+    yale: c.yale,
+    english: c.english,
+    notes: c.notes,
+    tags: c.tags,
+    folder: sorted.length <= 1 ? (sorted[0] ?? null) : sorted,
+    sourceUrl: c.sourceUrl,
+    sourceTitle: c.sourceTitle,
+    entryId: c.entryId,
+    deleted: c.deleted,
+  });
+}
+
+/**
+ * 本機詞條 → 同步用的標準形狀。
+ * folders：它所在的詞單，伺服器 UUID，次序照本機（第一個就是 folder_id）。
+ * @param {(localIds: string[]) => string[]} foldersOf 本機資料夾 id → 伺服器 UUID
+ */
+function canonLocalItem(item, foldersOf) {
   return {
     simplified: item.simplified || item.character,
     jyutping: item.jyutping || '',
@@ -134,7 +171,7 @@ function canonLocalItem(item, folderOf) {
     english: cleanGlossList(item.english),
     notes: item.notes || '',
     tags: toStringList(item.tags),
-    folder: folderOf(item.folderId),
+    folders: foldersOf(folderIdsOf(item)),
     sourceUrl: item.sourceUrl || '',
     sourceTitle: item.sourceTitle || '',
     entryId: Number.isInteger(item.entry_id) ? item.entry_id : null,
@@ -142,8 +179,16 @@ function canonLocalItem(item, folderOf) {
   };
 }
 
-function canonRemoteItem(row, defaultFolderUuid, knownFolder) {
-  const folder = row.folder_id && knownFolder(row.folder_id) ? row.folder_id : defaultFolderUuid;
+/**
+ * 伺服器的列 → 標準形狀。
+ * folders 取自 folder_ids；沒有這個欄位（遷移未套用）或是空的時退回 [folder_id]。
+ * 只留本機認得的資料夾（resolveFolder 回傳 UUID，不認得的回傳 null）；一個都不剩就是預設資料夾。
+ */
+function canonRemoteItem(row, defaultFolderUuid, resolveFolder) {
+  const listed = Array.isArray(row.folder_ids) ? row.folder_ids.filter((id) => typeof id === 'string' && id) : [];
+  const raw = listed.length ? listed : row.folder_id ? [row.folder_id] : [];
+  const folders = uniq(raw.map(resolveFolder).filter(Boolean));
+  if (!folders.length && defaultFolderUuid) folders.push(defaultFolderUuid);
   return {
     simplified: row.simplified || row.character,
     jyutping: row.jyutping || '',
@@ -151,7 +196,7 @@ function canonRemoteItem(row, defaultFolderUuid, knownFolder) {
     english: toStringList(row.english),
     notes: row.notes || '',
     tags: toStringList(row.tags),
-    folder,
+    folders,
     sourceUrl: row.source_url || '',
     sourceTitle: row.source_title || '',
     entryId: Number.isInteger(row.entry_id) ? row.entry_id : null,
@@ -162,6 +207,7 @@ function canonRemoteItem(row, defaultFolderUuid, knownFolder) {
 /** 舊版把陣列寫成 JSON 字串；這種列需要重寫一次 */
 const isLegacyEncoded = (row) => typeof row.english === 'string' || typeof row.tags === 'string';
 
+/** folder_ids 與 folder_id 一起寫：folder_id 永遠是第一個，沒有就是 null */
 function rowBody(character, c, deletedAtMs) {
   return {
     character,
@@ -171,12 +217,30 @@ function rowBody(character, c, deletedAtMs) {
     english: c.english,
     notes: c.notes,
     tags: c.tags,
-    folder_id: c.folder,
+    folder_id: c.folders[0] || null,
+    folder_ids: c.folders,
     source_url: c.sourceUrl,
     source_title: c.sourceTitle,
     entry_id: c.entryId,
     deleted_at: c.deleted ? new Date(deletedAtMs || Date.now()).toISOString() : null,
   };
+}
+
+/**
+ * 本機資料夾 id → 伺服器 UUID（次序保留、不重複）。
+ * 還沒有對照的（資料夾建立失敗，或 id 指向不存在的資料夾）與 skip 裡的（已被別的裝置刪除）拿走；
+ * 一個都不剩就是預設資料夾，與只有單一 folderId 時的做法相同。
+ */
+function mapLocalFolders(localIds, folderMap, defaultUuid, skip = null) {
+  const out = [];
+  for (const localId of localIds) {
+    const id = localId || LOCAL_DEFAULT_FOLDER;
+    if (skip && skip.has(id)) continue;
+    const mapped = id === LOCAL_DEFAULT_FOLDER ? defaultUuid : folderMap[id];
+    if (mapped && !out.includes(mapped)) out.push(mapped);
+  }
+  if (!out.length && defaultUuid) out.push(defaultUuid);
+  return out;
 }
 
 class SyncError extends Error {
@@ -261,6 +325,36 @@ export function createWordbookSync({
     throw new SyncError('rejected', detail.code || `http_${res.status}`, message, res.status);
   }
 
+  // 伺服器有沒有 folder_ids 欄位。遷移還沒套用的伺服器會以 PGRST204 拒絕帶這個欄位的寫入：
+  // 那時退回只寫 folder_id（伺服器只記得第一個詞單，本機的 folderIds 不變），並在 meta 記下來，
+  // 等伺服器有了這個欄位再把多於一個詞單的詞補推一次。
+  let serverHasFolderIds = true;
+  const withoutFolderIds = (body) => {
+    const strip = ({ folder_ids: _dropped, ...rest }) => rest;
+    return Array.isArray(body) ? body.map(strip) : strip(body);
+  };
+  async function writeItems(auth, meta, method, opts) {
+    if (!serverHasFolderIds) return rest(auth, method, 'wordbook_items', { ...opts, body: withoutFolderIds(opts.body) });
+    try {
+      return await rest(auth, method, 'wordbook_items', opts);
+    } catch (e) {
+      const missingColumn = e.kind === 'rejected' && (e.code === 'PGRST204' || e.code === '42703') && /folder_ids/.test(e.message || '');
+      if (!missingColumn) throw e;
+      serverHasFolderIds = false;
+      meta.legacyFolders = true;
+      return rest(auth, method, 'wordbook_items', { ...opts, body: withoutFolderIds(opts.body) });
+    }
+  }
+
+  /** 詞條推送之後：刪除本機已刪除的資料夾在伺服器上的那一列 */
+  async function deleteGoneFolders(auth, meta, report) {
+    for (const id of Object.keys(meta.folderGone)) {
+      await rest(auth, 'DELETE', 'wordbook_folders', { query: { id: `eq.${id}`, owner_id: `eq.${auth.userId}` } });
+      delete meta.folderGone[id];
+      report.pushed++;
+    }
+  }
+
   /** 依 updated_at 增量（cursor 為 null 時全量），分頁取完 */
   async function pullItems(auth, cursor) {
     const rows = [];
@@ -290,7 +384,7 @@ export function createWordbookSync({
       const meta = normalizeMeta(stored, stored.userId);
       const at = now();
       let touched = false;
-      const folderOf = (localId) => meta.folderMap[localId || LOCAL_DEFAULT_FOLDER] || meta.folderMap[LOCAL_DEFAULT_FOLDER] || null;
+      const foldersOf = (localIds) => mapLocalFolders(localIds, meta.folderMap, meta.folderMap[LOCAL_DEFAULT_FOLDER] || null);
 
       const items = changes[WORDBOOK_KEY];
       if (items) {
@@ -298,9 +392,9 @@ export function createWordbookSync({
         const newMap = new Map((Array.isArray(items.newValue) ? items.newValue : []).map((w) => [w.character, w]));
         for (const [ch, w] of newMap) {
           if (!ch) continue;
-          const fp = fingerprint(canonLocalItem(w, folderOf));
+          const fp = itemFp(canonLocalItem(w, foldersOf));
           const old = oldMap.get(ch);
-          if (old && fingerprint(canonLocalItem(old, folderOf)) === fp) continue; // 沒有實質改動
+          if (old && itemFp(canonLocalItem(old, foldersOf)) === fp) continue; // 沒有實質改動
           if (meta.base[ch] && meta.base[ch].fp === fp && !meta.base[ch].gone) continue; // 同步寫回的資料
           meta.dirty[ch] = at;
           delete meta.purged[ch];
@@ -348,6 +442,11 @@ export function createWordbookSync({
       query: { select: '*', owner_id: `eq.${auth.userId}`, order: 'created_at.asc,id.asc', limit: '1000' },
     })) || [];
     const remoteById = new Map(remote.map((r) => [r.id, r]));
+    // 本機已刪除、伺服器那一列還沒刪的資料夾（上一輪在刪除之前中斷）：當作已經不在
+    for (const id of Object.keys(meta.folderGone)) {
+      if (remoteById.has(id)) remoteById.delete(id);
+      else delete meta.folderGone[id];
+    }
 
     const stored = await storage.get([FOLDERS_KEY, DEFAULT_FOLDER_KEY]);
     let local = Array.isArray(stored[FOLDERS_KEY]) ? stored[FOLDERS_KEY].map((f) => ({ ...f })) : [];
@@ -391,13 +490,14 @@ export function createWordbookSync({
       meta.folderBase[defaultUuid] = { u: remoteById.get(defaultUuid).updated_at, fp: '' };
     }
 
-    // 本機已刪除的資料夾 → 刪除伺服器那一列（詞條的 folder_id 由外鍵設為 NULL，本機已移到預設資料夾）
+    // 本機已刪除的資料夾：這裡只把它當作已經不在，伺服器那一列留到詞條推送之後才刪（deleteGoneFolders）。
+    // 本機刪除時已經把它由每個詞拿走（detachFolder）；詞條先推上去，伺服器刪除資料夾時就沒有列要改。
+    // 反過來先刪資料夾的話，伺服器的觸發器會改那些詞的列（updated_at 前進），接着的推送全部變成衝突。
     for (const localId of Object.keys(meta.folderDeleted)) {
       const id = meta.folderMap[localId];
       if (id && id !== defaultUuid && remoteById.has(id)) {
-        await rest(auth, 'DELETE', 'wordbook_folders', { query: { id: `eq.${id}`, owner_id: `eq.${auth.userId}` } });
+        meta.folderGone[id] = now();
         remoteById.delete(id);
-        report.pushed++;
       }
       if (id) delete meta.folderBase[id];
       delete meta.folderMap[localId];
@@ -532,12 +632,14 @@ export function createWordbookSync({
       if (targetLocal && Array.isArray(list)) {
         let moved = false;
         const next = list.map((w) => {
-          if (!w || !w.character || (w.folderId && w.folderId !== LOCAL_DEFAULT_FOLDER)) return w;
+          if (!w || !w.character) return w;
+          const ids = folderIdsOf(w);
+          if (ids.length !== 1 || ids[0] !== LOCAL_DEFAULT_FOLDER) return w; // 只在「生詞本」裡的詞
           const b = meta.base[w.character];
           if (!b || b.gone || meta.dirty[w.character]) return w;
-          if (fingerprint(canonLocalItem(w, () => previousDefault)) !== b.fp) return w;
+          if (itemFp(canonLocalItem(w, () => [previousDefault])) !== b.fp) return w;
           moved = true;
-          return { ...w, folderId: targetLocal };
+          return setFolders({ ...w }, [targetLocal]);
         });
         if (moved) {
           movedItems = next;
@@ -564,25 +666,22 @@ export function createWordbookSync({
     }
     // 別名資料夾不算已知資料夾：裡面的詞在本機歸入預設資料夾，不會因此把 folder_id 推回伺服器
     const knownRemote = new Set([...remoteById.keys()].filter((id) => !defaultAliases.has(id)));
-    return { defaultUuid, removedLocalIds, knownRemote };
+    return { defaultUuid, removedLocalIds, knownRemote, defaultAliases };
   }
 
   // ------------------------------------------------------------------
   // 詞條
   // ------------------------------------------------------------------
   async function syncItems(auth, meta, folders, report, { full }) {
-    const { defaultUuid, removedLocalIds, knownRemote } = folders;
-    const folderOf = (localId) => {
-      const id = localId || LOCAL_DEFAULT_FOLDER;
-      if (removedLocalIds.has(id)) return defaultUuid;
-      return meta.folderMap[id] || defaultUuid;
-    };
+    const { defaultUuid, removedLocalIds, knownRemote, defaultAliases } = folders;
+    const foldersOf = (localIds) => mapLocalFolders(localIds, meta.folderMap, defaultUuid, removedLocalIds);
     const localFolderOf = (folderUuid) => {
       if (!folderUuid || folderUuid === defaultUuid) return LOCAL_DEFAULT_FOLDER;
       for (const [l, u] of Object.entries(meta.folderMap)) if (u === folderUuid) return l;
       return LOCAL_DEFAULT_FOLDER;
     };
-    const knownFolder = (id) => knownRemote.has(id);
+    // 伺服器的資料夾 id → 本機認得的 UUID：重複的預設資料夾（別名）算作預設資料夾，不認得的不要
+    const resolveFolder = (id) => (knownRemote.has(id) ? id : defaultAliases.has(id) ? defaultUuid : null);
 
     const readLocal = async () => {
       const list = (await storage.get([WORDBOOK_KEY]))[WORDBOOK_KEY];
@@ -606,6 +705,25 @@ export function createWordbookSync({
     const rows = await pullItems(auth, useFull ? null : meta.cursor);
     report.pulledRows = rows.length;
     report.full = useFull;
+
+    // 伺服器的列帶着 folder_ids：欄位已經在了
+    if (rows.some((r) => r && Array.isArray(r.folder_ids))) {
+      serverHasFolderIds = true;
+      if (meta.legacyFolders) {
+        // 之前只寫得上 folder_id：在幾個詞單裡的詞當作本機剛改過，這一輪把完整的成員補推上去
+        // （不這樣做的話，伺服器回填出來的 [folder_id] 會被當成較新的改動，把本機的其他詞單蓋掉）
+        // 回填是一次 UPDATE，那些列的 updated_at 是遷移套用的時間：本機的改動要算得比它新
+        let after = now();
+        for (const r of rows) after = Math.max(after, ms(r.updated_at) + 1);
+        for (const [ch, w] of local) {
+          if (folderIdsOf(w).length > 1 && meta.base[ch]) {
+            meta.base[ch] = { ...meta.base[ch], fp: '' };
+            meta.dirty[ch] = after;
+          }
+        }
+        meta.legacyFolders = false;
+      }
+    }
 
     // 伺服器的列 id → 本機上次同步時它在哪個字之下。同一列換了字（App 把簡體寫法改回繁體詞頭）時用來認出改名
     const baseCharsById = new Map();
@@ -648,7 +766,7 @@ export function createWordbookSync({
     const updates = []; // { ch, canon, item, id, u }
     const deletes = []; // { ch, id, u }
     const adoptBase = (ch, r, canon, extra = {}) => {
-      meta.base[ch] = { id: r.id, u: r.updated_at, fp: fingerprint(canon), ...(canon.deleted ? { del: 1 } : {}), ...extra };
+      meta.base[ch] = { id: r.id, u: r.updated_at, fp: itemFp(canon), ...(canon.deleted ? { del: 1 } : {}), ...extra };
       delete meta.dirty[ch];
       delete meta.rejected[ch];
     };
@@ -662,11 +780,12 @@ export function createWordbookSync({
         english: canon.english,
         notes: canon.notes,
         tags: canon.tags,
-        folderId: localFolderOf(canon.folder),
         sourceUrl: canon.sourceUrl,
         sourceTitle: canon.sourceTitle,
         entry_id: canon.entryId,
       };
+      // folderIds 與 folderId 一起寫（folderId 是第一個）
+      setFolders(item, canon.folders.map(localFolderOf), LOCAL_DEFAULT_FOLDER);
       if (canon.deleted) item.deletedAt = ms(r.deleted_at) || now();
       else delete item.deletedAt;
       return item;
@@ -718,9 +837,9 @@ export function createWordbookSync({
       const l = local.get(ch);
       const r = remoteChanged.get(ch);
       const b = meta.base[ch];
-      const lc = l ? canonLocalItem(l, folderOf) : null;
-      const lfp = lc ? fingerprint(lc) : null;
-      const rc = r ? canonRemoteItem(r, defaultUuid, knownFolder) : null;
+      const lc = l ? canonLocalItem(l, foldersOf) : null;
+      const lfp = lc ? itemFp(lc) : null;
+      const rc = r ? canonRemoteItem(r, defaultUuid, resolveFolder) : null;
 
       // 伺服器端已永久刪除
       if (remoteGone.has(ch)) {
@@ -778,7 +897,7 @@ export function createWordbookSync({
         continue;
       }
 
-      const rfp = fingerprint(rc);
+      const rfp = itemFp(rc);
       const remoteAt = ms(r.updated_at);
       if (!kind || lfp === rfp) {
         // 只有伺服器改過，或兩邊結果相同
@@ -805,8 +924,9 @@ export function createWordbookSync({
         let canon = lc;
         if (kind === 'create' && !rc.deleted) {
           // 兩邊各自收藏了同一個詞：以較新的為主，空白欄位由另一邊補上
-          const filled = { ...lc, notes: lc.notes || rc.notes, tags: lc.tags.length ? lc.tags : rc.tags, english: lc.english.length ? lc.english : rc.english, entryId: lc.entryId ?? rc.entryId };
-          if (fingerprint(filled) !== lfp) {
+          // 兩邊所在的詞單都留着（較新那一邊的在前）
+          const filled = { ...lc, notes: lc.notes || rc.notes, tags: lc.tags.length ? lc.tags : rc.tags, english: lc.english.length ? lc.english : rc.english, entryId: lc.entryId ?? rc.entryId, folders: uniq([...lc.folders, ...rc.folders]) };
+          if (itemFp(filled) !== lfp) {
             canon = filled;
             const item = toLocalItem(r, canon, l);
             if (l.deletedAt) item.deletedAt = l.deletedAt;
@@ -818,8 +938,8 @@ export function createWordbookSync({
         let canon = rc;
         let merged = false;
         if (kind === 'create' && !rc.deleted) {
-          const filled = { ...rc, notes: rc.notes || lc.notes, tags: rc.tags.length ? rc.tags : lc.tags, english: rc.english.length ? rc.english : lc.english, entryId: rc.entryId ?? lc.entryId };
-          merged = fingerprint(filled) !== rfp;
+          const filled = { ...rc, notes: rc.notes || lc.notes, tags: rc.tags.length ? rc.tags : lc.tags, english: rc.english.length ? rc.english : lc.english, entryId: rc.entryId ?? lc.entryId, folders: uniq([...rc.folders, ...lc.folders]) };
+          merged = itemFp(filled) !== rfp;
           canon = filled;
         }
         applyLocal.set(ch, toLocalItem(r, canon, l));
@@ -832,13 +952,23 @@ export function createWordbookSync({
       }
     }
 
-    // 所在資料夾已被別的裝置刪除的詞：移到預設資料夾
+    // 所在資料夾已被別的裝置刪除的詞：只由那個詞單拿走，還在其他詞單的留在那裡；
+    // 一個詞單都不剩的回到預設資料夾（伺服器的觸發器對那一列做的是同一件事）
     if (removedLocalIds.size) {
+      const detach = (w) => {
+        if (!folderIdsOf(w).some((id) => removedLocalIds.has(id))) return null;
+        const next = { ...w };
+        for (const id of removedLocalIds) detachFolder([next], id, { fallbackId: LOCAL_DEFAULT_FOLDER });
+        return next;
+      };
       for (const [ch, l] of local) {
-        if (removedLocalIds.has(l.folderId) && !applyLocal.has(ch)) applyLocal.set(ch, { ...l, folderId: LOCAL_DEFAULT_FOLDER });
+        if (applyLocal.has(ch)) continue;
+        const next = detach(l);
+        if (next) applyLocal.set(ch, next);
       }
-      for (const [ch, next] of applyLocal) {
-        if (next && removedLocalIds.has(next.folderId)) applyLocal.set(ch, { ...next, folderId: LOCAL_DEFAULT_FOLDER });
+      for (const [ch, cur] of applyLocal) {
+        const next = cur && detach(cur);
+        if (next) applyLocal.set(ch, next);
       }
     }
 
@@ -871,7 +1001,7 @@ export function createWordbookSync({
     };
     const skipRejected = (ch, fp) => meta.rejected[ch] && meta.rejected[ch].fp === fp && !report.retryRejected;
 
-    const pendingCreates = creates.filter((c) => !skipRejected(c.ch, fingerprint(c.canon)));
+    const pendingCreates = creates.filter((c) => !skipRejected(c.ch, itemFp(c.canon)));
     const insertRow = (c) => ({
       id: uuid(),
       owner_id: auth.userId,
@@ -879,7 +1009,7 @@ export function createWordbookSync({
       created_at: new Date(c.item.timestamp || now()).toISOString(),
     });
     const afterInsert = (c, row) => {
-      meta.base[c.ch] = { id: row.id, u: row.updated_at, fp: fingerprint(c.canon), ...(c.canon.deleted ? { del: 1 } : {}) };
+      meta.base[c.ch] = { id: row.id, u: row.updated_at, fp: itemFp(c.canon), ...(c.canon.deleted ? { del: 1 } : {}) };
       delete meta.dirty[c.ch];
       delete meta.rejected[c.ch];
       report.pushed++;
@@ -889,19 +1019,19 @@ export function createWordbookSync({
       const batch = pendingCreates.slice(i, i + PUSH_BATCH);
       let returned;
       try {
-        returned = (await rest(auth, 'POST', 'wordbook_items', { ...insertOpts, body: batch.map(insertRow) })) || [];
+        returned = (await writeItems(auth, meta, 'POST', { ...insertOpts, body: batch.map(insertRow) })) || [];
       } catch (e) {
         if (e.kind !== 'rejected') throw e;
         // 整批被拒絕（其中一列有問題）：逐列重試，找出是哪一列
         returned = [];
         for (const c of batch) {
           try {
-            const one = await rest(auth, 'POST', 'wordbook_items', { ...insertOpts, body: [insertRow(c)] });
+            const one = await writeItems(auth, meta, 'POST', { ...insertOpts, body: [insertRow(c)] });
             if (one?.[0]) returned.push(one[0]);
             else meta.needFull = true;
           } catch (e2) {
             if (e2.kind !== 'rejected') throw e2;
-            reject(c.ch, fingerprint(c.canon), e2);
+            reject(c.ch, itemFp(c.canon), e2);
           }
         }
       }
@@ -914,10 +1044,10 @@ export function createWordbookSync({
     }
 
     for (const u of updates) {
-      const fp = fingerprint(u.canon);
+      const fp = itemFp(u.canon);
       if (skipRejected(u.ch, fp)) continue;
       try {
-        const res = await rest(auth, 'PATCH', 'wordbook_items', {
+        const res = await writeItems(auth, meta, 'PATCH', {
           query: { id: `eq.${u.id}`, owner_id: `eq.${auth.userId}`, updated_at: `eq.${u.u}` },
           body: rowBody(u.ch, u.canon, u.item.deletedAt),
           prefer: 'return=representation',
@@ -966,7 +1096,7 @@ export function createWordbookSync({
     for (const ch of Object.keys(meta.rejected)) if (!local.has(ch) && !meta.purged[ch]) delete meta.rejected[ch];
     const waiting = new Set(Object.keys(meta.rejected));
     for (const c of creates) if (!meta.base[c.ch]) waiting.add(c.ch);
-    for (const u of updates) if (!u.repair && meta.base[u.ch]?.fp !== fingerprint(u.canon)) waiting.add(u.ch);
+    for (const u of updates) if (!u.repair && meta.base[u.ch]?.fp !== itemFp(u.canon)) waiting.add(u.ch);
     for (const d of deletes) if (meta.base[d.ch]) waiting.add(d.ch);
     report.pending = waiting.size;
   }
@@ -994,6 +1124,7 @@ export function createWordbookSync({
         const folders = await syncFolders(auth, meta, report);
         // 手動同步一律全量：增量只拉 updated_at 在游標之後的列，別的裝置遲上傳的詞要全量才拉得到
         await syncItems(auth, meta, folders, report, { full: !!(opts.full || opts.manual) });
+        await deleteGoneFolders(auth, meta, report);
       } finally {
         await storage.set({ [META_KEY]: meta }); // 已完成的部分保留，下次從這裡繼續
       }

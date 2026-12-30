@@ -8,8 +8,11 @@
  *  1. Edge 語音伺服器：1.5.7 的預設是 http://114.55.243.162:8090（明文 HTTP）。
  *     程式內的預設已改為 https://jyut.hk/api/tts；如果使用者的「自訂伺服器」填的正是舊預設，
  *     改回預設模式。真正自訂的網址不動。
- *  2. 生詞本：補上缺少的 folderId、把字串型的 english / tags 轉成陣列、去掉同一個字的重複項
- *     （保留較新的），確保內建預設資料夾存在。詞條本身不刪除。
+ *  2. 生詞本：把字串型的 english / tags 轉成陣列、去掉同一個字的重複項（保留較新的，
+ *     兩邊所在的詞單合起來），確保內建預設資料夾存在。詞條本身不刪除。
+ *     詞單：每個詞補上 folderIds（它所在的全部詞單；wordbook-membership.js）。1.5.7 / 1.5.8 的詞只有
+ *     folderId，變成 folderIds: [folderId]；更早的連 folderId 也沒有，變成 ['default']；
+ *     指向不存在資料夾的 id 拿走，一個都不剩就回到預設資料夾。folderId 永遠是 folderIds[0]。
  *  3. 清除開發版留下、已不再使用的鍵（定時把 session 推給桌面 App 的記錄等）。
  *  4. 懸浮窗主題：舊主題（經典 / 香港紅 / 深邃夜色 / 墨韻 / 海洋藍 / 暖陽 / 薄荷綠 / 毛玻璃）
  *     換成 JHK 書布版本 + 紙面明暗（bookcloth-editions.js 的 migrateLegacyThemeSettings），寫上版本標記。
@@ -19,6 +22,7 @@
  */
 import { toStringList, WORDBOOK_KEY, FOLDERS_KEY, DEFAULT_FOLDER_KEY, LOCAL_DEFAULT_FOLDER } from './wordbook-sync.js';
 import { migrateLegacyThemeSettings } from './bookcloth-editions.js';
+import { folderIdsOf, hasCanonicalFolders, normalizeFolderIds, setFolders } from './wordbook-membership.js';
 
 /** 主題遷移讀取的 chrome.storage.sync 鍵 */
 export const THEME_KEYS = ['popupTheme', 'popupThemeMode', 'popupThemeDay', 'popupThemeNight', 'popupSurface', 'popupThemeVersion'];
@@ -71,7 +75,7 @@ export const OBSOLETE_LOCAL_KEYS = ['desktop_handoff_offered_for', 'desktop_brid
 const stripSlash = (url) => String(url || '').trim().replace(/\/+$/, '');
 
 export async function migrateStorage({ local, sync, previousVersion = '', version = '' }) {
-  const report = { from: previousVersion, to: version, ttsReset: false, wordsFixed: 0, duplicatesMerged: 0, foldersFixed: false, removedKeys: [], theme: null, azureKeyMoved: false };
+  const report = { from: previousVersion, to: version, ttsReset: false, wordsFixed: 0, foldersAdded: 0, duplicatesMerged: 0, foldersFixed: false, removedKeys: [], theme: null, azureKeyMoved: false };
 
   // ---- 1. Edge 語音伺服器 ----
   const tts = await sync.get(['edgeTtsMode', 'edgeTtsUrl']);
@@ -128,9 +132,15 @@ export async function migrateStorage({ local, sync, previousVersion = '', versio
         w.tags = toStringList(w.tags);
         fixed = true;
       }
-      if (!w.folderId || !folderIds.has(w.folderId)) {
-        w.folderId = LOCAL_DEFAULT_FOLDER;
-        fixed = true;
+      // 詞單：補上 folderIds，拿走指向不存在資料夾的 id
+      const before = folderIdsOf(w);
+      const kept = before.filter((id) => folderIds.has(id));
+      if (kept.length !== before.length) fixed = true; // 真的修正了資料（不只是補上新欄位）
+      if (!hasCanonicalFolders(w) || kept.length !== before.length) {
+        if (!w.folderId) fixed = true;
+        setFolders(w, kept, LOCAL_DEFAULT_FOLDER);
+        report.foldersAdded++;
+        changed = true;
       }
       if (typeof w.notes !== 'string') {
         w.notes = w.notes === null || w.notes === undefined ? '' : String(w.notes);
@@ -152,6 +162,8 @@ export async function migrateStorage({ local, sync, previousVersion = '', versio
         const loser = keepNew ? existing : w;
         if (!winner.notes && loser.notes) winner.notes = loser.notes;
         winner.tags = [...new Set([...(winner.tags || []), ...(loser.tags || [])])];
+        // 兩個重複項各自所在的詞單都留着
+        setFolders(winner, normalizeFolderIds([...folderIdsOf(winner), ...folderIdsOf(loser)]), LOCAL_DEFAULT_FOLDER);
         if (keepNew) {
           out[out.indexOf(existing)] = w;
           byChar.set(w.character, w);

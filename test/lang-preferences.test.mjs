@@ -249,6 +249,7 @@ describe('lang-preferences', () => {
     spellingDom.window.eval(themeInitSrc);
     spellingDom.window.eval(edgeTtsSrc);
     spellingDom.window.eval(zhTransSrc);
+    spellingDom.window.eval(readFileSync(new URL('wordbook-membership.page.js', root), 'utf8'));
     spellingDom.window.eval(spellingJs);
     await new Promise((r) => setTimeout(r, 25));
 
@@ -324,6 +325,7 @@ describe('lang-preferences', () => {
     wbDom.window.eval(zhTransSrc);
     wbDom.window.eval(popoverDismissSrc);
     wbDom.window.eval(wordbookSensesSrc);
+    wbDom.window.eval(readFileSync(new URL('wordbook-membership.page.js', root), 'utf8'));
     wbDom.window.eval(wordbookJs);
     await new Promise((r) => setTimeout(r, 30));
 
@@ -404,6 +406,7 @@ describe('lang-preferences', () => {
     wbDom.window.eval(zhTransSrc);
     wbDom.window.eval(popoverDismissSrc);
     wbDom.window.eval(wordbookSensesSrc);
+    wbDom.window.eval(readFileSync(new URL('wordbook-membership.page.js', root), 'utf8'));
     wbDom.window.eval(wordbookJs);
     await new Promise((r) => setTimeout(r, 30));
 

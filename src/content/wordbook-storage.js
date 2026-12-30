@@ -4,6 +4,13 @@
  */
 
 import { cleanGlossList, csvCell, exportGloss, markdownCell, tsvCell } from '../shared/dict-text.js';
+// 一個詞可以同時在幾個詞單裡：folderIds 是存放的真相，folderId 永遠是它的第一個。
+// 兩個欄位只經這些函式寫（規則在根目錄的 wordbook-membership.js，background 與生詞本頁用的是同一份）。
+import {
+  addToFolders, detachFolder, folderIdsOf, normalizeFolderIds, replaceFolders, restoreToFolders, setFolders,
+} from '../../wordbook-membership.js';
+
+export { folderIdsOf, isInFolder, wordsInFolder, countByFolder } from '../../wordbook-membership.js';
 
 const WORDBOOK_KEY = 'wordbook';
 const WORDBOOK_FOLDERS_KEY = 'wordbook_folders';
@@ -167,20 +174,11 @@ export async function deleteFolder(id, moveToDefault = true) {
   const filteredFolders = folders.filter(f => f.id !== id);
   await saveFolders(filteredFolders);
 
+  // 只由每個詞的 folderIds 拿走這個詞單：還在其他詞單的詞不受影響。
+  // 只在這個詞單的詞才照 moveToDefault 處理（搬到預設詞單，或移到廢紙簍）。
   const wordbook = await getWordbook();
-  let modified = false;
-  const now = Date.now();
-
-  for (const w of wordbook) {
-    if (w.folderId === id) {
-      if (moveToDefault) {
-        w.folderId = nextDefaultId;
-      } else {
-        w.deletedAt = now;
-      }
-      modified = true;
-    }
-  }
+  const report = detachFolder(wordbook, id, { fallbackId: nextDefaultId, trash: !moveToDefault });
+  const modified = report.detached + report.moved + report.trashed > 0;
 
   if (modified) {
     await new Promise(resolve => {
@@ -192,21 +190,19 @@ export async function deleteFolder(id, moveToDefault = true) {
 }
 
 /**
- * 批量移動生詞至指定資料夾
+ * 把生詞加進詞單（只會加：它們原來所在的詞單不變）
  * @param {Array<string>} wordIds - 生詞 ID 數組
- * @param {string} targetFolderId - 目標資料夾 ID
- * @returns {Promise<number>} 移動的生詞數
+ * @param {string|Array<string>} targetFolderIds - 要加進去的詞單 ID
+ * @returns {Promise<number>} 實際改了幾個生詞
  */
-export async function moveWordsToFolder(wordIds, targetFolderId) {
+export async function addWordsToFolders(wordIds, targetFolderIds) {
   const idSet = new Set(wordIds);
+  const targets = normalizeFolderIds(Array.isArray(targetFolderIds) ? targetFolderIds : [targetFolderIds]);
   const wordbook = await getWordbook();
   let count = 0;
 
   for (const w of wordbook) {
-    if (idSet.has(w.id)) {
-      w.folderId = targetFolderId;
-      count++;
-    }
+    if (idSet.has(w.id) && !w.deletedAt && addToFolders(w, targets)) count++;
   }
 
   if (count > 0) {
@@ -275,12 +271,13 @@ export async function addWord(wordData) {
     const existing = wordbook[existingIndex];
     if (existing.deletedAt) {
       // 處於廢紙簍中，自動還原並置頂
-      delete existing.deletedAt;
       existing.timestamp = Date.now();
       if (wordData.jyutping) existing.jyutping = wordData.jyutping;
       if (wordData.yale) existing.yale = wordData.yale;
       if (wordData.english && wordData.english.length > 0) existing.english = wordData.english;
-      if (!existing.folderId) existing.folderId = wordData.folderId || defaultFolderId || 'default';
+      // 回到它刪除前所在、現在還存在的詞單；都不在了就放進這次指定的（或預設的）詞單
+      const known = (await getFolders()).map(f => f.id);
+      restoreToFolders(existing, known, wordData.folderId || defaultFolderId || 'default');
       wordbook.splice(existingIndex, 1);
       wordbook.unshift(existing);
       return new Promise((resolve) => {
@@ -303,10 +300,11 @@ export async function addWord(wordData) {
     sourceUrl: wordData.sourceUrl || '',
     sourceTitle: wordData.sourceTitle || '',
     tags: [],
-    folderId: wordData.folderId || defaultFolderId || 'default',
     notes: '',
     entry_id: wordData.entry_id || null, // APP-compatible dictionary entry ID
   };
+  // 快速收藏放進一個詞單（指定的，否則預設的）；要放進幾個詞單時傳 folderIds
+  setFolders(entry, normalizeFolderIds(wordData.folderIds).length ? wordData.folderIds : [wordData.folderId], defaultFolderId || 'default');
 
   // 新詞插入到頭部（最新的在前面）
   wordbook.unshift(entry);
@@ -386,9 +384,12 @@ export async function restoreWords(ids) {
   const wordbook = await getWordbook();
   let count = 0;
 
+  // 回到刪除前所在、現在還存在的詞單；都不在了就放進預設詞單
+  const known = new Set((await getFolders()).map(f => f.id));
+  const fallback = await getDefaultFolderId();
   for (const w of wordbook) {
     if (idSet.has(w.id) && w.deletedAt) {
-      delete w.deletedAt;
+      restoreToFolders(w, known, fallback || 'default');
       count++;
     }
   }
@@ -439,9 +440,10 @@ export async function emptyTrash() {
 }
 
 /**
- * 更新一個詞條的備注、標籤或所屬資料夾
+ * 更新一個詞條的備注、標籤或所在的詞單
  * @param {string} id - 詞條 ID
- * @param {Object} updates - 要更新的字段
+ * @param {Object} updates - 要更新的字段。folderIds：它所在的全部詞單（空陣列＝移到廢紙簍，
+ *   刪除前的詞單留着，還原時回去）；folderId：只放在這一個詞單
  * @returns {Promise<boolean>}
  */
 export async function updateWord(id, updates) {
@@ -450,12 +452,15 @@ export async function updateWord(id, updates) {
   if (index === -1) return false;
 
   // 只允許更新安全的字段
-  const safeFields = ['notes', 'tags', 'folderId'];
+  const safeFields = ['notes', 'tags'];
   for (const key of safeFields) {
     if (key in updates) {
       wordbook[index][key] = updates[key];
     }
   }
+  // 詞單：兩個欄位一起寫
+  if ('folderIds' in updates) replaceFolders(wordbook[index], updates.folderIds);
+  else if ('folderId' in updates) replaceFolders(wordbook[index], [updates.folderId]);
 
   return new Promise((resolve) => {
     chrome.storage.local.set({ [WORDBOOK_KEY]: wordbook }, () => {
@@ -530,6 +535,8 @@ export async function exportWordbook(format) {
   const folders = await getFolders();
   const defaultFolderId = await getDefaultFolderId();
   const folderMap = new Map(folders.map(f => [f.id, f.name]));
+  // 一個詞在幾個詞單裡時，名稱以「; 」分隔
+  const folderNames = (w) => folderIdsOf(w).map(id => folderMap.get(id)).filter(Boolean).join('; ') || '預設生詞';
 
   switch (format) {
     case 'json':
@@ -548,7 +555,7 @@ export async function exportWordbook(format) {
       const header = '漢字,粵拼,Yale,英文釋義,資料夾,添加日期,來源\n';
       const rows = wordbook.map(w => [
         w.character, w.jyutping, w.yale || '', exportGloss(w.english),
-        folderMap.get(w.folderId) || '預設生詞', new Date(w.timestamp).toLocaleDateString(), w.sourceUrl || '',
+        folderNames(w), new Date(w.timestamp).toLocaleDateString(), w.sourceUrl || '',
       ].map(csvCell).join(',')).join('\n');
       return {
         content: '\uFEFF' + header + rows,  // BOM for Excel UTF-8
@@ -560,7 +567,7 @@ export async function exportWordbook(format) {
     case 'markdown': {
       const mdHeader = '| 漢字 | 粵拼 | 英文 | 資料夾 | 日期 |\n|------|------|------|--------|------|\n';
       const mdRows = wordbook.map(w =>
-        `| ${[w.character, w.jyutping, exportGloss(w.english), folderMap.get(w.folderId) || '預設生詞', new Date(w.timestamp).toLocaleDateString()].map(markdownCell).join(' | ')} |`
+        `| ${[w.character, w.jyutping, exportGloss(w.english), folderNames(w), new Date(w.timestamp).toLocaleDateString()].map(markdownCell).join(' | ')} |`
       ).join('\n');
       return {
         content: `# 我的粵語生詞本\n\n共 ${wordbook.length} 詞\n\n${mdHeader}${mdRows}\n`,
@@ -571,7 +578,7 @@ export async function exportWordbook(format) {
 
     case 'txt': {
       const txtRows = wordbook.map(w =>
-        [w.character, w.jyutping, exportGloss(w.english), folderMap.get(w.folderId) || '預設生詞'].map(tsvCell).join('\t')
+        [w.character, w.jyutping, exportGloss(w.english), folderNames(w)].map(tsvCell).join('\t')
       ).join('\n');
       return {
         content: txtRows,
@@ -592,6 +599,8 @@ export async function exportWordbook(format) {
  */
 export async function importWordbook(data) {
   let wordsData = [];
+  // 匯入檔裡的詞單 id → 這裡的詞單 id（同名的詞單不另建，檔裡的詞要跟到這裡同名的那一個）
+  const folderIdRemap = new Map();
   if (Array.isArray(data)) {
     wordsData = data;
   } else if (data && typeof data === 'object') {
@@ -600,9 +609,13 @@ export async function importWordbook(data) {
       const existingFolders = await getFolders();
       const existingNames = new Set(existingFolders.map(f => f.name));
       for (const f of data.folders) {
+        if (!f || !f.id) continue;
         if (f.name && !existingNames.has(f.name) && f.id !== 'default') {
           existingFolders.push(f);
           existingNames.add(f.name);
+        } else if (f.name && f.id !== 'default') {
+          const same = existingFolders.find(e => e.name === f.name);
+          if (same) folderIdRemap.set(f.id, same.id);
         }
       }
       await saveFolders(existingFolders);
@@ -614,6 +627,7 @@ export async function importWordbook(data) {
   const wordbook = await getWordbook();
   const defaultFolderId = await getDefaultFolderId();
   const existingChars = new Set(wordbook.map(w => w.character));
+  const knownFolderIds = new Set((await getFolders()).map(f => f.id));
 
   let added = 0;
   let skipped = 0;
@@ -637,9 +651,10 @@ export async function importWordbook(data) {
       sourceUrl: item.sourceUrl || '',
       sourceTitle: item.sourceTitle || '',
       tags: item.tags || [],
-      folderId: item.folderId || defaultFolderId || 'default',
       notes: item.notes || ''
     };
+    // 匯入檔的詞單（folderIds，舊檔只有 folderId）只留這裡真的有的，都沒有就放進預設詞單
+    setFolders(entry, folderIdsOf(item).map(id => folderIdRemap.get(id) || id).filter(id => knownFolderIds.has(id)), defaultFolderId || 'default');
 
     wordbook.unshift(entry);
     existingChars.add(item.character);

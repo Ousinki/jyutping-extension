@@ -920,6 +920,28 @@
     }
   }
 
+  /**
+   * 生詞自己帶着的釋義：詞典沒有收錄這個詞（短句、自訂的詞、由 iPhone 同步過來的主題卡片短句）時用。
+   * 依次取 explanation（舊欄位）、儲存的英文釋義的第一個、筆記的第一行；都沒有就是空字串。
+   *
+   * 以前只讀 explanation，而收藏的詞沒有這個欄位（它們的釋義在 english 與 notes）：
+   * 釋義於是變成空的，再退回詞頭本身，題目就把答案當成題幹顯示出來。
+   */
+  function storedDefinitionOf(word) {
+    if (!word) return '';
+    const text = (v) => (typeof v === 'string' ? v.trim() : '');
+    if (text(word.explanation)) return text(word.explanation);
+    const english = Array.isArray(word.english) ? word.english : [word.english];
+    for (const gloss of english) {
+      if (text(gloss)) return text(gloss);
+    }
+    // 筆記可以很長、有幾行：只取第一行非空的
+    for (const line of text(word.notes).split(/\r?\n/)) {
+      if (line.trim()) return line.trim();
+    }
+    return '';
+  }
+
   function getAllCleanQuizDefinitions(entry, fallback = '') {
     if (!entry && !fallback) return [];
     const list = (entry && Array.isArray(entry.english) && entry.english.length > 0)
@@ -991,7 +1013,7 @@
       if (distractors.length >= count) break;
       const e = dictionary[w.character];
       if (!e) continue;
-      const allDefs = getAllCleanQuizDefinitions(e, w.explanation || '');
+      const allDefs = getAllCleanQuizDefinitions(e, storedDefinitionOf(w));
       // 嚴格保證語言一致性：中文題干只匹中文字義，英文題干只配英文字義
       const matchedDefs = allDefs.filter(d => isChineseText(d) === targetIsChinese);
       if (matchedDefs.length === 0) continue;
@@ -1042,14 +1064,8 @@
   function generateQuizQuestions(wb, dict, customSettings) {
     const settings = customSettings || quizSettings;
     const targetFolder = (settings && settings.folderId) || 'all';
-    const activeWords = wb.filter(w => {
-      if (w.deletedAt) return false;
-      if (targetFolder !== 'all') {
-        const fId = w.folderId || 'default';
-        return fId === targetFolder;
-      }
-      return true;
-    });
+    // 一個詞可以在幾個資料夾裡：選了資料夾就取在它裡面的詞（wordbook-membership.js）
+    const activeWords = window.JyutWordbookMembership.wordsInFolder(wb, targetFolder);
     if (activeWords.length === 0) return [];
 
     const rawBank = [];
@@ -1059,13 +1075,13 @@
       const trad = (entry && entry.traditional) || word.character;
       const simp = (entry && entry.simplified) || word.character;
       const jyutping = (entry && entry.jyutping) || word.jyutping || '';
-      const allDefs = getAllCleanQuizDefinitions(entry, word.explanation || '');
+      const allDefs = getAllCleanQuizDefinitions(entry, storedDefinitionOf(word));
       // 優先抽取地道中文釋義，若無中文釋義則使用英文釋義
       const chineseDefs = allDefs.filter(d => isChineseText(d));
       const poolDefs = (chineseDefs.length > 0) ? chineseDefs : allDefs;
       const primaryDef = poolDefs.length > 0
         ? poolDefs[Math.floor(Math.random() * poolDefs.length)]
-        : (word.explanation || trad);
+        : (storedDefinitionOf(word) || trad);
 
       // 收集該詞的所有可用例句並隨機選取一條
       const matchedExamples = [];
@@ -1233,13 +1249,7 @@
 
   function startQuiz(questionsOverride) {
     const targetFolder = quizSettings.folderId || 'all';
-    const scopedWords = wordbook.filter(w => {
-      if (w.deletedAt) return false;
-      if (targetFolder !== 'all') {
-        return (w.folderId || 'default') === targetFolder;
-      }
-      return true;
-    });
+    const scopedWords = window.JyutWordbookMembership.wordsInFolder(wordbook, targetFolder);
 
     if (scopedWords.length < 3) {
       const folderObj = folders.find(f => f.id === targetFolder);
@@ -2116,8 +2126,9 @@
         </button>
       `;
 
+      const folderCounts = window.JyutWordbookMembership.countByFolder(activeWb);
       folders.forEach(f => {
-        const count = activeWb.filter(w => (w.folderId || 'default') === f.id).length;
+        const count = folderCounts.get(f.id) || 0;
         const fName = (f.id === 'default') ? (t('folderDefault') || '預設生詞') : f.name;
         pillsHtml += `
           <button type="button" class="sq-radio-pill ${tempSettings.folderId === f.id ? 'is-active' : ''}" data-folder="${f.id}">

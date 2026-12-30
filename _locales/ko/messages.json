@@ -1578,10 +1578,10 @@
     "message": "폴더로 이동"
   },
   "folderMoveHere": {
-    "message": "선택한 단어 $1개를 여기로 이동"
+    "message": "선택한 단어 $1개를 이 폴더에 추가"
   },
   "folderMovedSuccess": {
-    "message": "$1개의 단어를 '$2'(으)로 이동했습니다"
+    "message": "$1개의 단어를 '$2'에 추가했습니다"
   },
   "folderNameLabel": {
     "message": "폴더 이름"
@@ -1596,7 +1596,67 @@
     "message": "폴더 삭제"
   },
   "folderDeleteConfirmDesc": {
-    "message": "'$1' 폴더에 $2개의 단어가 있습니다. 처리 방식을 선택하세요:"
+    "message": "'$1' 폴더에만 있는 단어가 $2개 있습니다. 처리 방법을 선택하세요："
+  },
+  "folderDeleteSharedNote": {
+    "message": "다른 폴더에도 있는 단어 $1개는 그대로 남습니다."
+  },
+  "folderPickerButton": {
+    "message": "폴더"
+  },
+  "folderPickerTitleEdit": {
+    "message": "이 단어의 폴더"
+  },
+  "folderPickerTitleAdd": {
+    "message": "폴더에 추가"
+  },
+  "folderPickerWordsSelected": {
+    "message": "단어 $1개 선택됨"
+  },
+  "folderPickerCount": {
+    "message": "폴더 $1개 선택됨"
+  },
+  "folderPickerAddHint": {
+    "message": "추가만 합니다. 이미 들어 있는 폴더는 바뀌지 않습니다."
+  },
+  "folderPickerTrashWarning": {
+    "message": "선택한 폴더가 없습니다. 이 단어는 휴지통으로 이동하며 30일 안에 복원할 수 있습니다."
+  },
+  "folderPickerDone": {
+    "message": "완료"
+  },
+  "folderPickerAdd": {
+    "message": "추가"
+  },
+  "folderPickerMoveToTrash": {
+    "message": "휴지통으로 이동"
+  },
+  "folderPickerSaved": {
+    "message": "폴더를 업데이트했습니다"
+  },
+  "folderPickerTrashed": {
+    "message": "휴지통으로 이동했습니다"
+  },
+  "folderAddedToLists": {
+    "message": "단어 $1개를 폴더 $2개에 추가했습니다"
+  },
+  "folderRemoveConfirm": {
+    "message": "선택한 단어 $1개를 '$2'에서 제거할까요?"
+  },
+  "folderRemoveConfirmTrash": {
+    "message": "그중 $1개는 이 폴더에만 있어 휴지통으로 이동합니다(30일 안에 복원 가능)."
+  },
+  "folderRemoveConfirmKeep": {
+    "message": "$1개는 다른 폴더에 남습니다."
+  },
+  "folderRemovedToast": {
+    "message": "단어 $1개를 '$2'에서 제거했습니다"
+  },
+  "folderRemovedTrashToast": {
+    "message": "단어 $1개를 제거했고, 그중 $2개는 휴지통으로 이동했습니다"
+  },
+  "folderAlsoIn": {
+    "message": "폴더: $1"
   },
   "folderDeleteMoveOption": {
     "message": "단어 유지 (기본 폴더로 이동)"

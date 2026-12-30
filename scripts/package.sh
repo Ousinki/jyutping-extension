@@ -77,6 +77,8 @@ zip -r "$OUTPUT" \
     auth-session.js \
     wordbook-sync.js \
     storage-migration.js \
+    wordbook-membership.js \
+    wordbook-membership.page.js \
     bookcloth-editions.js \
     edge-tts-client.js \
     otp-input.js \

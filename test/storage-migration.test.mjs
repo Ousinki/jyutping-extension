@@ -41,7 +41,8 @@ describe('1.5.7 → 1.6.0 儲存遷移', () => {
     const report = await run(local, sync);
     assert.equal(words(local).length, 4);
     assert.deepEqual(words(local).map((w) => w.character), ['落雨', '食飯', '多謝', '舊詞']);
-    assert.deepEqual(word(local, '落雨'), v157Local().wordbook[0], '完整的詞條原封不動');
+    // 完整的詞條只多了 folderIds（由 folderId 得出），其他欄位原封不動
+    assert.deepEqual(word(local, '落雨'), { ...v157Local().wordbook[0], folderIds: ['folder_1755000000000_k3x9'] }, '完整的詞條只多了 folderIds');
     assert.equal(local.data[FOLDERS_KEY].length, 2);
     assert.equal(local.data[DEFAULT_FOLDER_KEY], 'folder_1755000000000_k3x9');
     assert.equal(local.data.aiApiKey, 'sk-user-own-key');
@@ -132,6 +133,121 @@ describe('1.5.7 → 1.6.0 儲存遷移', () => {
     assert.equal(local.data.desktop_bridge_synced_at, undefined);
     assert.deepEqual(report.removedKeys.sort(), ['desktop_bridge_synced_at', 'desktop_handoff_offered_for']);
     assert.equal(local.data[FOLDERS_KEY][0].id, 'default');
+  });
+});
+
+describe('多個資料夾：每個詞都得到 folderIds（1.5.8 與 1.6.0 開發版都不丟資料）', () => {
+  /** 1.5.8 寫入的資料：格式與 1.5.7 相同（一個詞一個 folderId），多了幾個資料夾與較多的詞 */
+  function v158Local() {
+    const base = v157Local();
+    return {
+      ...base,
+      lastSeenVersion: '1.5.8',
+      wordbook_folders: [...base.wordbook_folders, { id: 'folder_1757000000000_p0q1', name: '考試', color: 'blue', createdAt: 1757000000000, isDefault: false }],
+      wordbook: [
+        ...base.wordbook,
+        { id: 'w_1757100000000_i9j0', character: '飲茶', simplified: '饮茶', jyutping: 'jam2 caa4', yale: 'yám chàh', english: ['to have tea'], timestamp: 1757100000000, sourceUrl: 'https://example.com/b', sourceTitle: 'B', tags: ['飲食', '日常'], folderId: 'folder_1757000000000_p0q1', notes: '一盅兩件', entry_id: 12345 },
+        // 所屬的資料夾已經刪除（1.5.x 刪資料夾時沒搬走的詞）
+        { id: 'w_1757200000000_k1l2', character: '孤兒', jyutping: 'gu1 ji4', english: ['orphan'], timestamp: 1757200000000, tags: [], folderId: 'folder_gone', notes: '留着' },
+      ],
+    };
+  }
+  const membership = (local) => Object.fromEntries(words(local).map((w) => [w.character, [w.folderIds, w.folderId]]));
+
+  test('1.5.8：一個詞都不少，每個欄位原封不動，只多了 folderIds = [folderId]', async () => {
+    const local = memoryStorage(v158Local());
+    const report = await run(local, syncArea(), '1.5.8');
+    const before = v158Local().wordbook;
+    assert.deepEqual(words(local).map((w) => w.character), before.map((w) => w.character), '數目與次序不變');
+    for (const old of before) {
+      const now = word(local, old.character);
+      for (const [key, value] of Object.entries(old)) {
+        if (key === 'folderId' && old.character === '孤兒') continue; // 見下
+        assert.deepEqual(now[key], value, `${old.character}.${key}`);
+      }
+      assert.ok(Array.isArray(now.folderIds) && now.folderIds.length >= 1, `${old.character} 有 folderIds`);
+      assert.equal(now.folderId, now.folderIds[0], `${old.character} 的 folderId 是第一個`);
+    }
+    assert.deepEqual(membership(local), {
+      落雨: [['folder_1755000000000_k3x9'], 'folder_1755000000000_k3x9'],
+      食飯: [['default'], 'default'],
+      多謝: [['default'], 'default'], // 更早的資料：沒有 folderId
+      舊詞: [['default'], 'default'],
+      飲茶: [['folder_1757000000000_p0q1'], 'folder_1757000000000_p0q1'],
+      孤兒: [['default'], 'default'], // 資料夾已經不在：回到預設資料夾，詞與筆記都在
+    });
+    assert.equal(word(local, '孤兒').notes, '留着');
+    assert.ok(word(local, '舊詞').deletedAt, '廢紙簍的詞仍在廢紙簍');
+    assert.equal(word(local, '飲茶').entry_id, 12345);
+    assert.equal(report.foldersAdded, 6);
+    assert.equal(local.data[FOLDERS_KEY].length, 3, '資料夾一個都不少');
+  });
+
+  test('可以重複執行：第二次甚麼都不改', async () => {
+    const local = memoryStorage(v158Local());
+    await run(local, syncArea(), '1.5.8');
+    const once = JSON.stringify(local.data);
+    const again = await run(local, syncArea(), '1.5.8');
+    assert.equal(JSON.stringify(local.data), once);
+    assert.equal(again.foldersAdded, 0);
+    assert.equal(again.wordsFixed, 0);
+  });
+
+  test('1.6.0 開發版（已經跑過舊的遷移、MIGRATED_KEY 已寫）：照樣補上 folderIds', async () => {
+    const local = memoryStorage({ ...v158Local(), [MIGRATED_KEY]: '1.6.0' });
+    await run(local, syncArea(), '1.6.0');
+    assert.ok(words(local).every((w) => Array.isArray(w.folderIds) && w.folderId === w.folderIds[0]));
+    assert.deepEqual(word(local, '飲茶').folderIds, ['folder_1757000000000_p0q1']);
+  });
+
+  test('已經在幾個資料夾裡的詞不動；已刪除的資料夾由成員拿走；folderId 與 folderIds 不一致時以 folderIds 為準', async () => {
+    const data = v158Local();
+    const A = 'folder_1755000000000_k3x9';
+    const B = 'folder_1757000000000_p0q1';
+    data.wordbook = [
+      { id: 'w1', character: '落雨', jyutping: 'lok6 jyu5', english: ['rain'], timestamp: 3, tags: [], notes: '', folderIds: [B, A], folderId: B },
+      { id: 'w2', character: '食飯', jyutping: 'sik6 faan6', english: ['eat'], timestamp: 2, tags: [], notes: '', folderIds: [A, 'folder_gone', B, A], folderId: A },
+      { id: 'w3', character: '多謝', jyutping: 'do1 ze6', english: ['thanks'], timestamp: 1, tags: [], notes: '', folderIds: [A, B], folderId: B },
+    ];
+    const local = memoryStorage(data);
+    await run(local, syncArea(), '1.6.0');
+    assert.deepEqual(membership(local), { 落雨: [[B, A], B], 食飯: [[A, B], A], 多謝: [[A, B], A] });
+  });
+
+  test('重複的字合併時，兩邊所在的資料夾都留着', async () => {
+    const data = v158Local();
+    const A = 'folder_1755000000000_k3x9';
+    const B = 'folder_1757000000000_p0q1';
+    data.wordbook = [
+      { id: 'w1', character: '落雨', jyutping: 'lok6 jyu5', english: ['rain'], timestamp: 3, tags: [], notes: '新', folderId: A },
+      { id: 'w2', character: '落雨', jyutping: 'lok6 jyu5', english: ['rain'], timestamp: 2, tags: ['天氣'], notes: '', folderId: B },
+    ];
+    const local = memoryStorage(data);
+    await run(local, syncArea(), '1.5.8');
+    assert.equal(words(local).length, 1);
+    assert.deepEqual([...word(local, '落雨').folderIds].sort(), [A, B].sort());
+    assert.equal(word(local, '落雨').folderId, word(local, '落雨').folderIds[0]);
+  });
+
+  test('1.5.8 升級後第一次同步：每個詞的 folder_ids 與 folder_id 都上到伺服器', async () => {
+    const server = createServer();
+    const local = memoryStorage(v158Local());
+    await run(local, syncArea(), '1.5.8');
+    const engine = createWordbookSync({
+      fetch: (...a) => server.fetch(...a), storage: local,
+      getAuth: async () => ({ accessToken: 'A1', userId: 'u1' }),
+      supabaseUrl: SUPA, anonKey: 'anon', now: () => server.nowMs, uuid: newUuid,
+    });
+    const r = await engine.sync();
+    assert.equal(r.ok, true);
+    assert.equal(server.items.length, 6, '六個詞全部上傳');
+    const uuid = (name) => server.folders.find((f) => f.name === name).id;
+    assert.deepEqual(server.item('飲茶').folder_ids, [uuid('考試')]);
+    assert.equal(server.item('飲茶').folder_id, uuid('考試'));
+    assert.deepEqual(server.item('落雨').folder_ids, [uuid('粵語歌')]);
+    assert.ok(server.items.every((row) => row.folder_ids.length === 1 && row.folder_id === row.folder_ids[0] && isUuid(row.folder_id)));
+    assert.ok(server.item('舊詞').deleted_at, '廢紙簍狀態跟着上去');
+    assert.equal(words(local).length, 6, '本機一個都不少');
   });
 });
 

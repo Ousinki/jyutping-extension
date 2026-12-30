@@ -1638,10 +1638,10 @@
     "message": "移动到文件夹"
   },
   "folderMoveHere": {
-    "message": "移动选中的 $1 个生词到此"
+    "message": "将选中的 $1 个生词加入此文件夹"
   },
   "folderMovedSuccess": {
-    "message": "已移动 $1 个生词至「$2」"
+    "message": "已将 $1 个生词加入「$2」"
   },
   "folderNameLabel": {
     "message": "文件夹名称"
@@ -1656,7 +1656,67 @@
     "message": "删除文件夹"
   },
   "folderDeleteConfirmDesc": {
-    "message": "文件夹「$1」内含有 $2 个生词，请选择处理方式："
+    "message": "文件夹「$1」内有 $2 个生词只在这个文件夹，请选择处理方式："
+  },
+  "folderDeleteSharedNote": {
+    "message": "另有 $1 个生词同时在其他文件夹，不受影响。"
+  },
+  "folderPickerButton": {
+    "message": "文件夹"
+  },
+  "folderPickerTitleEdit": {
+    "message": "所在文件夹"
+  },
+  "folderPickerTitleAdd": {
+    "message": "加入文件夹"
+  },
+  "folderPickerWordsSelected": {
+    "message": "已选 $1 个生词"
+  },
+  "folderPickerCount": {
+    "message": "已选择 $1 个文件夹"
+  },
+  "folderPickerAddHint": {
+    "message": "只会加入：生词原来所在的文件夹不变。"
+  },
+  "folderPickerTrashWarning": {
+    "message": "未选择任何文件夹：这个生词会移到废纸篓，30 天内可以还原。"
+  },
+  "folderPickerDone": {
+    "message": "完成"
+  },
+  "folderPickerAdd": {
+    "message": "加入"
+  },
+  "folderPickerMoveToTrash": {
+    "message": "移到废纸篓"
+  },
+  "folderPickerSaved": {
+    "message": "已更新所在文件夹"
+  },
+  "folderPickerTrashed": {
+    "message": "已移到废纸篓"
+  },
+  "folderAddedToLists": {
+    "message": "已将 $1 个生词加入 $2 个文件夹"
+  },
+  "folderRemoveConfirm": {
+    "message": "将选中的 $1 个生词从「$2」移除？"
+  },
+  "folderRemoveConfirmTrash": {
+    "message": "其中 $1 个只在这个文件夹，会移到废纸篓（30 天内可以还原）。"
+  },
+  "folderRemoveConfirmKeep": {
+    "message": "$1 个仍然在其他文件夹。"
+  },
+  "folderRemovedToast": {
+    "message": "已从「$2」移除 $1 个生词"
+  },
+  "folderRemovedTrashToast": {
+    "message": "已移除 $1 个生词，其中 $2 个移到废纸篓"
+  },
+  "folderAlsoIn": {
+    "message": "所在文件夹：$1"
   },
   "folderDeleteMoveOption": {
     "message": "保留生词（移至默认文件夹）"

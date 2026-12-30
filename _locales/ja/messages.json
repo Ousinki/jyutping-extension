@@ -1635,10 +1635,10 @@
     "message": "フォルダへ移動"
   },
   "folderMoveHere": {
-    "message": "選択した $1 個の単語をここに移動"
+    "message": "選択した $1 個の単語をこのフォルダに追加"
   },
   "folderMovedSuccess": {
-    "message": "$1 個の単語を「$2」に移動しました"
+    "message": "$1 個の単語を「$2」に追加しました"
   },
   "folderNameLabel": {
     "message": "フォルダ名"
@@ -1653,7 +1653,67 @@
     "message": "フォルダの削除"
   },
   "folderDeleteConfirmDesc": {
-    "message": "フォルダ「$1」には $2 個の単語が含まれています。処理方法を選択してください："
+    "message": "フォルダ「$1」にだけ入っている単語が $2 個あります。処理方法を選んでください："
+  },
+  "folderDeleteSharedNote": {
+    "message": "ほかのフォルダにも入っている単語 $1 個はそのまま残ります。"
+  },
+  "folderPickerButton": {
+    "message": "フォルダ"
+  },
+  "folderPickerTitleEdit": {
+    "message": "この単語のフォルダ"
+  },
+  "folderPickerTitleAdd": {
+    "message": "フォルダに追加"
+  },
+  "folderPickerWordsSelected": {
+    "message": "$1 個の単語を選択中"
+  },
+  "folderPickerCount": {
+    "message": "$1 個のフォルダを選択中"
+  },
+  "folderPickerAddHint": {
+    "message": "追加のみ行います。すでに入っているフォルダは変わりません。"
+  },
+  "folderPickerTrashWarning": {
+    "message": "フォルダが選択されていません：この単語はゴミ箱に移動します（30 日以内なら復元できます）。"
+  },
+  "folderPickerDone": {
+    "message": "完了"
+  },
+  "folderPickerAdd": {
+    "message": "追加"
+  },
+  "folderPickerMoveToTrash": {
+    "message": "ゴミ箱に移動"
+  },
+  "folderPickerSaved": {
+    "message": "フォルダを更新しました"
+  },
+  "folderPickerTrashed": {
+    "message": "ゴミ箱に移動しました"
+  },
+  "folderAddedToLists": {
+    "message": "$1 個の単語を $2 個のフォルダに追加しました"
+  },
+  "folderRemoveConfirm": {
+    "message": "選択した $1 個の単語を「$2」から外しますか？"
+  },
+  "folderRemoveConfirmTrash": {
+    "message": "そのうち $1 個はこのフォルダにしかないため、ゴミ箱に移動します（30 日以内なら復元できます）。"
+  },
+  "folderRemoveConfirmKeep": {
+    "message": "$1 個はほかのフォルダに残ります。"
+  },
+  "folderRemovedToast": {
+    "message": "$1 個の単語を「$2」から外しました"
+  },
+  "folderRemovedTrashToast": {
+    "message": "$1 個の単語を外し、うち $2 個をゴミ箱に移動しました"
+  },
+  "folderAlsoIn": {
+    "message": "フォルダ：$1"
   },
   "folderDeleteMoveOption": {
     "message": "単語を保持（デフォルトフォルダへ移動）"
